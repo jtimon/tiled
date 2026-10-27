@@ -12,12 +12,18 @@ and primitive test are removed; editor/prompt/renderer callers use the installed
 core/std API. Terminal cell-width policy stays in libterminal, whose UTF-8
 encoder/decoder now delegate to core Str. Editor integration tests remain here.
 
-Til work is isolated in =til_worktrees/unicode-std=, based on =d2e52f609=,
-and tracked in [[https://github.com/jtimon/til/blob/master/issues/fixed/443.org][Til #443]]. The extraction is preserved in =e9f6e30e6=;
-=85cce10bd= adds the central =LICENSE/unicode.txt= notice and SDK license
-packaging. Tiled was verified against a private installed SDK stamped
-=0.0.1-85cce10bd=. Upstream integration/system installation is a separate step;
-build this Tiled revision with an installed SDK containing that work.
+Til work is isolated in =til_worktrees/unicode-std=, now rebased on =a9d3a8fde=
+and squashed as =91728baca=. The handoff is in
+[[https://github.com/jtimon/til/blob/master/issues/fixed/448.org][Til #448]]. It was renumbered from #443 because master allocated that number
+to a separate compiler bug. The commit includes the central =LICENSE/unicode.txt=
+notice and SDK license packaging.
+
+The Tiled verification below used the earlier private SDK =0.0.1-85cce10bd=;
+the generated dependency record deliberately retains that actual build identity.
+The rebased Til worktree passed 470/470 correctness checks. Installed Til
+=a9d3a8fde= includes #370's native enum/binding-composition fixes, but not yet
+the pending Unicode API. Recheck Tiled when a merged SDK containing #448 is
+installed; no current-base Tiled application verification is claimed here.
 
 The Tiled bundle now includes the SDK's central LICENSE directory. Validation
 with a fresh compiler-only SDK also exposed the installer's assumption that an

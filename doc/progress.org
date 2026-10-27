@@ -4,7 +4,7 @@
 
 ** Implemented and exercised
 
-- [[file:unicode.org][Unicode primitives]] now come from Til core/std (#443): one Str
+- [[file:unicode.org][Unicode primitives]] now come from Til core/std (#448): one Str
   representation, shared UTF-8 decoding/encoding, and Unicode 17.0 grapheme
   operations. Tiled retains editor/terminal integration tests; Til owns the
   generator, property data/license and official conformance corpus. Both hosts,

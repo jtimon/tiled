@@ -8,7 +8,7 @@ The generated [[file:til-dependency.org][Til build dependency]] records the comp
 last successful full build. The =til= executable must be on =PATH=, with its standard library
 and GUI support installed. Til's native build also requires a C compiler.
 
-Unicode editing now requires Til #443: core =Str.read_utf8=,
+Unicode editing now requires Til #448: core =Str.read_utf8=,
 =Str.is_valid_utf8=, =Str.from_codepoint= and =std/unicode=. See [[file:unicode.org][Unicode support]].
 An older SDK cannot build this revision. For a private compiler installation,
 put its =bin/= first on PATH before running =./make.til=; std/core and the
