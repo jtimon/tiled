@@ -11,6 +11,7 @@
 *** [[./open/12.org][#12]] Add a tiled-cli interactive terminal host using mode cli
 *** [[./open/23.org][#23]] Make Tiled installation and runtime packaging multiplatform
 *** [[./open/25.org][#25]] Add a Magit/egg-style Git mode to Tiled
+*** [[./open/27.org][#27]] Provide Emacs/Vim preset modules and first-install configuration examples
 ** Low
 *** [[./open/11.org][#11]] Offer an optional Vim/Evil-style editing mode
 * Examples
