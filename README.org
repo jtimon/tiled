@@ -25,9 +25,9 @@ compiler bootstrap is needed here. =./make.til clean= removes build outputs
 and =tmp/=, preserving reference repositories under =.inspirations/=.
 
 Tiled starts fresh by default. Opt in to saving/restoring opened files and tabs
-in =~/.tiled/init.til=; see [[file:doc/sessions.org][saved sessions]]. After building, copy
-=gen/tiled_init.til= to that path. It is generated from [[file:defaults/init.til][defaults/init.til]] with
-the shared-library binding path filled in. Tiled interprets it in-process.
+in =~/.tiled/init.til=; see [[file:doc/sessions.org][saved sessions]]. Copy [[file:defaults/init.til][defaults/init.til]]
+to that path as a starting point. Tiled interprets it in-process and supplies
+its API automatically to init and user helper modules; no binding import is needed.
 Use =--no-session= to bypass persistence for one launch.
 
 ** Documentation

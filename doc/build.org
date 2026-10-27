@@ -126,14 +126,16 @@ That entry point combines Til-generated native bindings with the checked
 =lib/libtiled/live_api.til= wrappers. The wrappers keep typed error handling
 local to the caller while native dispatch exchanges value-only replies.
 =gen/tiled_runtime.til= records the matching SDK beside the selected installed
-compiler (=<prefix>/bin/til= and =<prefix>/lib/til=). The build generates
-=gen/tiled_init.til= as a ready-to-copy example with the binding path filled in.
+compiler (=<prefix>/bin/til= and =<prefix>/lib/til=) and the API prelude's base
+directory. The build keeps =gen/tiled_init.til= as a convenience copy of
+=defaults/init.til=; both now work without path substitution.
 The library-only terminal target does not build these startup assets.
 
 At runtime Tiled needs that SDK's source assets, the generated binding and
 shared library, but no Til/C compiler executable. The current development
-layout uses build-time absolute paths; rebuild and update the config's binding
-import if the build is moved. Tilminal's compiled init loader still needs the
+layout uses build-time absolute paths internally; rebuild if it is moved. The
+host supplies the API import as a prelude, so user init/helper files need no
+binding paths. Tilminal's compiled init loader still needs the
 compiler and source checkout. See [[file:configuration.org][configuration and migration]].
 
 To use an already installed library rather than rebuilding its implementation:

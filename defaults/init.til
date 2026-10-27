@@ -1,8 +1,7 @@
 mode lib
-import("../gen/tiled_startup_api")
 
-// Run ./make.til, then copy gen/tiled_init.til to ~/.tiled/init.til.
-// The generated copy has the correct binding path for this build.
+// Copy this file to ~/.tiled/init.til; Tiled supplies its API as a host prelude.
+// User helper modules can be imported relative to this file.
 // Tiled interprets init() in-process before opening its window.
 // The command-line filename takes precedence over config.initial_file.
 // Optional selected-text transform. The callback contract is proc(Str) -> Str;

@@ -1,7 +1,6 @@
 mode gui
 import("../src/tiled_init")
 import("../gen/tiled_runtime")
-import("config_helpers")
 live := import("../gen/tiled_startup_api")
 
 select_all := func(mut editor: EditorState) { editor.move_cursor(268); editor.select_move(269, true) }
@@ -56,7 +55,7 @@ main := proc() {
     assert(selection.text == "XYé界") // API values are owned snapshots.
 
     home := format(get_cwd_str(), "/tmp/live-buffers-", process_id().to_str()); assert(mkdir_p(format(home, "/.tiled")) == 0)
-    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\n", fixture_api(),
+    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\n",
         "mut remembered : I64 = 0\nremember := proc() { remembered = tiled_current_buffer()! }\n",
         "rewrite := proc() { h := tiled_current_buffer()!; text := tiled_buffer_text(h)!; selection := tiled_buffer_selection(h)!; assert(selection.start + selection.count <= text.len()); tiled_buffer_replace(h, 0, text.len(), format(\"(\", text, \")\"))!; tiled_buffer_insert(h, \"✓\")! }\n",
         "stale := proc() { text := tiled_buffer_text(remembered)!; assert(text.len() >= 0) }\n",

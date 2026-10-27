@@ -14,13 +14,16 @@
 - Startup checks only =~/.tiled/init.til=, with imports for modular config.
   A missing file prints the defaults notice; Tiled starts fresh unless session
   saving/restoration is explicitly enabled. A working config lives at
-  [[file:../defaults/init.til][defaults/init.til]]; the build's ready-to-copy version is =gen/tiled_init.til=.
+  [[file:../defaults/init.til][defaults/init.til]], directly usable without binding-path imports.
   Tiled now interprets =init()= in-process against a shared startup settings
   library. Isolated GUI fixtures verify file/tab restoration,
   imported settings, ignored =~/.tiled.til=, and preservation of disabled sessions.
 - Startup integration tests pass with empty compiler PATH, checking settings,
   imported modules, same-process identity, built-in bindings, rejected bad init,
   and version bypass. An ASAN model test checks rollback, owned snapshots and retry.
+- A host-supplied =tiled-api= prelude makes the API implicit in init and relative
+  user helpers. Tests check an unrelated cwd, spaces in paths, exact diagnostics,
+  explicit-import deduplication and retained callbacks without compiler PATH.
 - =tiled_text_command(name, symbol)= registers retained guest selected-text
   transforms. The VM lives through the GUI loop; keybindings and M-x use a
   typed guest registry with context checks, one-step undo and recoverable errors.

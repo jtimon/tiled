@@ -19,12 +19,10 @@ tiled_bind("terminal", "C-v", "paste")
 tiled_bind("terminal", "C-S-v", "forward-key", true)
 #+end_src
 
-A Tiled configuration using built-in commands (copy the binding import from
-=gen/tiled_init.til=):
+A Tiled configuration using built-in commands (the host supplies the API):
 
 #+begin_src til
 mode lib
-import("/path/to/tiled/gen/tiled_startup_api")
 init := proc() {
     tiled_bind("text", "F8", "save-buffer")
     tiled_unbind("text-selection", "C-x") // Always keep C-x as prefix.

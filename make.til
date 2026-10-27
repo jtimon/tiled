@@ -39,7 +39,8 @@ startup_library := proc(opt: Str) {
     sdk := format(prefix, "/lib/til")
     if !File.is_file(format(sdk, "/src/std/tilvm.til")) { panic("installed Til SDK not found beside compiler: ", sdk) }
     File.writefile("gen/tiled_runtime.til", format("mode lib\n// Generated installed SDK location; rebuild after changing the Til installation.\nTILED_SDK := \"",
-        sdk.replace("\\", "\\\\").replace("\"", "\\\""), "\"\n"))
+        sdk.replace("\\", "\\\\").replace("\"", "\\\""), "\"\nTILED_API_BASE := \"",
+        format(get_cwd_str(), "/gen").replace("\\", "\\\\").replace("\"", "\\\""), "\"\n"))
     Cmd.new("til", "build", "--cpu=baseline", "--usize=64", opt,
         "-c", "gen/tiled_startup.c", "lib/libtiled/tiled_startup.til").run_checked()
     mut suffix := ".so"
@@ -52,10 +53,8 @@ startup_library := proc(opt: Str) {
     helpers := helper_source.strip_prefix("mode lib\n").replace("import(\"../../gen/til/tiled_startup\")\n", "")
     File.writefile("gen/tiled_startup_api.til", format("mode lib\n",
         binding.replace("link(\"tiled_startup\")", format("link(\"", library.replace("\\", "\\\\").replace("\"", "\\\""), "\")")), "\n", helpers))
-    // A ready-to-copy config uses the built binding, not editor implementation
-    // sources. TilVm currently resolves imports relative to the guest/SDK only.
-    api := format(get_cwd_str(), "/gen/tiled_startup_api").replace("\\", "\\\\").replace("\"", "\\\"")
-    File.writefile("gen/tiled_init.til", File.readfile("defaults/init.til").replace("../gen/tiled_startup_api", api))
+    // Retain the convenience copy; the canonical example needs no path rewriting.
+    File.writefile("gen/tiled_init.til", File.readfile("defaults/init.til"))
 }
 
 select_api := proc(mode: Str, prefix: Str = "") {

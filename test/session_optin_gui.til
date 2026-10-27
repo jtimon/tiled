@@ -1,6 +1,5 @@
 mode gui
 import("terminal_gui_helpers")
-import("config_helpers")
 import("../src/editor_session")
 
 tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(70) }
@@ -17,12 +16,12 @@ launch := proc(home: Str, args: ..Str) returns Cmd {
 quoted := func(path: Str) returns Str { return format("\"", path.replace("\\", "\\\\").replace("\"", "\\\""), "\"") }
 write_init := proc(home: Str, first: Str) {
     File.writefile(format(home, "/.tiled/init.til"), format(
-        "mode lib\n", fixture_api(), "import(\"session_settings\")\n",
+        "mode lib\nimport(\"session_settings\")\n",
         "init := proc() { mut config := tiled_options(); configure_sessions(config); config.tile_left = false; config.initial_file = ", quoted(first), "; tiled_configure(config) }\n"))
 }
 write_settings := proc(home: Str, enabled: Bool, restore: Bool) {
     File.writefile(format(home, "/.tiled/session_settings.til"), format(
-        "mode lib\n", fixture_api(), "configure_sessions := func(mut config: TiledSettings) { config.session.enabled = ", enabled.to_str(),
+        "mode lib\nconfigure_sessions := func(mut config: TiledSettings) { config.session.enabled = ", enabled.to_str(),
         "; config.session.restore = ", restore.to_str(), "; config.session.interval_ms = 100 }\n"))
 }
 main := proc() {

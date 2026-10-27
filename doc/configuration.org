@@ -208,8 +208,6 @@ Tiled's [[file:sessions.org][workspace persistence]] is opt-in. Enable it in =~/
 
 #+begin_src til
 mode lib
-// Use the binding import from gen/tiled_init.til for your build.
-import("/path/to/tiled/gen/tiled_startup_api")
 init := proc() {
     mut config := tiled_options()
     config.session.enabled = true
@@ -225,14 +223,14 @@ automatic saving/restoration defaults. Both config types expose
 =--fresh= bypasses restoration and =--no-session= disables persistence for that launch.
 Dirty-buffer exit prompts offer =keep= when a session checkpoint is available.
 
-The build generates a ready-to-copy =gen/tiled_init.til= from
-[[file:../defaults/init.til][defaults/init.til]], filling in the generated binding's absolute path.
+[[file:../defaults/init.til][defaults/init.til]] is directly usable; Tiled supplies the application API
+as a host prelude. The build also keeps an identical =gen/tiled_init.til= convenience copy.
 From the repository root:
 
 #+begin_src sh
 ./make.til
 mkdir -p ~/.tiled
-cp gen/tiled_init.til ~/.tiled/init.til
+cp defaults/init.til ~/.tiled/init.til
 #+end_src
 
 It defines a zero-argument =init()=, interpreted before the editor opens.
@@ -262,7 +260,6 @@ under =~/.tiled/=, using relative imports from =init.til=. For example:
 #+begin_src til
 // ~/.tiled/init.til
 mode lib
-import("/path/to/tiled/gen/tiled_startup_api")
 import("session_settings")
 init := proc() {
     mut config := tiled_options()
@@ -274,7 +271,6 @@ init := proc() {
 #+begin_src til
 // ~/.tiled/session_settings.til
 mode lib
-import("/path/to/tiled/gen/tiled_startup_api")
 configure_sessions := func(mut config: TiledSettings) {
     config.session.enabled = true
     config.session.restore = true
@@ -365,11 +361,18 @@ VM at shutdown. Startup errors stop with diagnostics and reset staged settings
 and registrations; partial results are not adopted.
 
 Runtime assets are the matching installed Til SDK sources, generated startup
-binding and shared library. Their locations are fixed by the build. TilVm
-currently has no application import-root setting, so the example uses an
-explicit binding path; rebuild and update that import after moving the build.
-The build records the SDK next to the selected installed compiler; user startup
-does not search PATH for Til. Fontconfig is still used unless =font_path= is set.
+binding and shared library. Their locations are fixed by the build. The host
+supplies a named =tiled-api= prelude importing that binding, with its base set
+to the build's runtime directory. Init and user helpers receive it implicitly;
+relative helper imports still resolve from their own files and diagnostics
+retain their original filenames/line numbers. SDK modules and the prelude's
+dependencies are not recursively given the application prelude.
+
+Existing explicit imports of the same binding are deduplicated, but new configs
+need none. Prelude-provided public names cannot be redeclared by user modules.
+The build records the SDK and API directory; rebuild after moving runtime
+assets. User startup does not search PATH for Til. Fontconfig is still used
+unless =font_path= is set. Runtime packaging remains separate from this feature.
 
 The old Tiled =init(mut config: TiledConfig)= signature is no longer loaded.
 Guest selected-text and general commands run through normal keybindings and M-x.

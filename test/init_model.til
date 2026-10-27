@@ -20,13 +20,13 @@ main := proc() {
     assert(config.width == 910 && config.draft_text == "owned config" && config.session.enabled && config.session.restore)
     mut keys := KeyState()
     assert(keys.event(config.commands.keys, "text", false, true, 297, 0, 1).command == "save-buffer")
-    File.writefile(path, format("mode lib\n", fixture_api(),
+    File.writefile(path, format("mode lib\n",
         "init := proc() { mut config := tiled_options(); config.draft_text = \"partial\"; tiled_configure(config); tiled_bind(\"text\", \"F8\", \"newline\"); panic(\"init failure\") }\n"))
     failure := load_options(path)
     assert(failure.is_some())
     error := failure.unwrap()
     assert(error.phase == "call" && error.to_str().contains("init failure"))
-    assert(error.diagnostics[0].path.ends_with("init.til") && error.diagnostics[0].line > 0)
+    assert(error.diagnostics[0].path.ends_with("init.til") && error.diagnostics[0].line == 2)
     defaults := tiled_startup_config()
     assert(defaults.width == 800 && defaults.draft_text == "" && !defaults.session.enabled)
     keys.cancel()
@@ -43,5 +43,25 @@ main := proc() {
     missing := load_options(path)
     assert(missing.is_some() && missing.unwrap().phase == "lookup")
     assert(tiled_startup_config().draft_text == "")
-    println("PASS: shared startup snapshots, bindings, failed-init rollback, owned diagnostics and retry")
+    File.writefile(format(home, "/.tiled/bad_helper.til"), "mode lib\nhelper := proc() { no_such_tiled_function() }\n")
+    File.writefile(path, "mode lib\nimport(\"bad_helper\")\ninit := proc() { helper() }\n")
+    helper_failure := load_options(path)
+    assert(helper_failure.is_some())
+    helper_error := helper_failure.unwrap()
+    mut located := false
+    for d : TilVmDiagnostic in helper_error.diagnostics { if d.path.ends_with("bad_helper.til") && d.line == 2 { located = true } }
+    assert(located)
+    // Explicit imports from an older init still reuse the same dependency.
+    File.writefile(path, format("mode lib\nimport(", fixture_quote(format(get_cwd_str(), "/gen/tiled_startup_api")), ")\n",
+        "init := proc() { mut config := tiled_options(); config.width = 930; tiled_configure(config) }\n"))
+    assert(load_options(path).is_none() && tiled_startup_config().width == 930)
+    mut probe := TilVm.new(TILED_SDK)
+    mut bad_prelude := false
+    probe.load_file(path, prelude_source = "import(\"missing-tiled-api\")\n", prelude_name = "test-prelude", prelude_base = home)?
+    catch (err: TilVmError) {
+        bad_prelude = true
+        assert(err.phase == "load" && err.diagnostics[0].path == "test-prelude" && err.diagnostics[0].line == 1)
+    }
+    assert(bad_prelude)
+    println("PASS: implicit prelude, unchanged diagnostic locations, import deduplication, owned snapshots and retry")
 }

@@ -1,6 +1,7 @@
 mode lib
 import("std/tilvm")
 import("editor")
+import("../gen/tiled_runtime")
 startup := import("../gen/tiled_startup_api")
 
 tiled_startup_config := proc() returns TiledConfig {
@@ -24,7 +25,8 @@ tiled_startup_config := proc() returns TiledConfig {
     return config
 }
 priv tiled_eval_init := proc(mut vm: TilVm, mut guests: EditorGuestCommands, path: Str) throws TilVmError {
-    vm.load_file(path)?
+    vm.load_file(path, prelude_source = "import(\"tiled_startup_api\")\n",
+        prelude_name = "tiled-api", prelude_base = TILED_API_BASE)?
     mut callback := vm.lookup("init")?
     callback.call()?
     mut commands := EditorCommands.new()

@@ -17,7 +17,7 @@ bad_init := proc(home: Str, body: Str, expected: Str) {
 main := proc() {
     home := format(get_cwd_str(), "/tmp/guest-commands-model-", process_id().to_str())
     assert(mkdir_p(format(home, "/.tiled")) == 0)
-    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\n", fixture_api(),
+    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\n",
         "Transform := proc(Str) returns Str\nmake := func() returns Transform { calls := 0; return proc(text: Str) returns Str [own mut calls] { ",
         "noop_proc(); calls = calls + 1; if text == \"fail\" { panic(\"guest failed\") }; if text == \"exit\" { exit(0) }; return format(\"[\", text, \":\", calls.to_str(), \"]\") } }\n",
         "transform := make()\ninit := proc() { tiled_text_command(\"tag-region\", \"missing\"); tiled_text_command(\"tag-region\", \"transform\"); tiled_bind(\"text\", \"F8\", \"tag-region\") }\n"))
@@ -72,7 +72,7 @@ main := proc() {
     bad_init(home, "config.width = 999; tiled_text_command(\"\", \"init\")", "empty")
     bad_init(home, "config.width = 999; tiled_text_command(\"missing-command\", \"missing\")", "not found")
     bad_init(home, "config.width = 999; tiled_text_command(\"wrong-signature\", \"init\")", "signature mismatch")
-    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\n", fixture_api(),
+    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\n",
         "valid := proc(text: Str) returns Str { noop_proc(); return text.clone() }\n",
         "init := proc() { tiled_text_command(\"first-command\", \"valid\"); tiled_text_command(\"second-command\", \"missing\") }\n"))
     mut partial_vm := TilVm.new(TILED_SDK); mut partial := EditorGuestCommands()

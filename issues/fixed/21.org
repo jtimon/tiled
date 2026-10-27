@@ -1,0 +1,39 @@
+# priority: medium
+# category: features
+** FIXED #21 Supply Tiled's API through a host prelude
+
+Tiled now calls the installed TilVm load_file API with a named =tiled-api=
+prelude importing the application binding from the host-owned runtime base.
+The build records that base alongside the SDK location. Defaults and user
+helper fixtures no longer import the generated API; defaults/init.til is
+directly copyable. The existing gen/tiled_init.til is an identical convenience
+copy, with no path substitution.
+
+Verification:
+- =./make.til= built both hosts and libraries using installed Til ab5a9f7d6;
+  the compiler dependency record was regenerated automatically.
+- ASAN =init_model= passed with empty PATH: original user/helper diagnostic
+  lines, named-prelude import errors, explicit-import deduplication, rollback,
+  owned snapshots and retry.
+- ASAN =live_buffers_model= and =guest_commands_model= passed with no user API
+  imports and empty PATH. Existing =guest_transform= and =guest_shared= ASAN
+  drivers passed too, retaining no-prelude SDK coverage.
+- Xvfb =init_gui= passed with private HOME, spaces in paths, unrelated cwd and
+  empty PATH. It proves implicit API visibility in init/helpers, same-process
+  execution, settings, bindings, bad-init handling and version bypass.
+- Xvfb =live_buffers_gui= passed with commands in a relative helper using the
+  implicit API after init returns. =guest_commands_gui=, =session_optin_gui=,
+  =session_gui=, =keymap_gui= and =command_discovery_gui= also passed.
+
+Runtime packaging remains separate; this change hides application binding
+paths from user source but does not make a copied executable self-contained.
+
+*** Request
+
+Adopt the installed TilVm host-prelude API. Init and relative user helpers
+should use Tiled's configuration, command and buffer API without an explicit
+generated-binding import. Preserve source diagnostics, owned callback lifetimes
+and no-compiler runtime behavior. Keep mode lib and the current init protocol.
+
+Update examples, isolated tests and documentation. Application runtime packaging
+remains a separate task; do not introduce mode config or alter the Til SDK here.

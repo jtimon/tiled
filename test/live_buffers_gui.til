@@ -22,13 +22,14 @@ main := proc() {
     File.writefile(file, "é界")
     query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
     font := query.out()
-    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\nimport(\"std/file\")\n", fixture_api(),
+    File.writefile(format(home, "/.tiled/commands.til"), format("mode lib\nimport(\"std/file\")\n",
         "mut remembered : I64 = 0\nremember := proc() { remembered = tiled_current_buffer()! }\n",
         "wrap := proc() { h := tiled_current_buffer()!; text := tiled_buffer_text(h)!; tiled_buffer_replace(h, 0, text.len(), format(\"<\", text, \">\"))!; tiled_buffer_insert(h, \"✓\")! }\n",
         "partial := proc() { tiled_buffer_insert(tiled_current_buffer()!, \"P\")!; panic(\"partial edit\") }\n",
         "check_stale := proc() { tiled_buffer_text(remembered)?; catch (err: TiledBufferError) { File.writefile(", fixture_quote(stale), ", err.message); panic(err.message) } }\n",
         "fresh := proc() { tiled_buffer_insert(tiled_current_buffer()!, \"fresh\")! }\n",
-        "report := proc() { File.writefile(", fixture_quote(report), ", tiled_buffer_text(tiled_current_buffer()!)!) }\n",
+        "report := proc() { File.writefile(", fixture_quote(report), ", tiled_buffer_text(tiled_current_buffer()!)!) }\n"))
+    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\nimport(\"commands\")\n",
         "init := proc() { mut config := tiled_options(); config.tile_left = false; config.font_path = ", fixture_quote(font), "; tiled_configure(config); ",
         "tiled_command(\"wrap-buffer\", \"wrap\"); tiled_command(\"remember-buffer\", \"remember\"); tiled_command(\"check-stale\", \"check_stale\"); tiled_command(\"partial-edit\", \"partial\"); tiled_command(\"fresh-buffer\", \"fresh\"); tiled_command(\"report-buffer\", \"report\"); ",
         "tiled_bind(\"text\", \"F8\", \"wrap-buffer\"); tiled_bind(\"text\", \"F7\", \"remember-buffer\"); tiled_bind(\"text\", \"F6\", \"check-stale\"); tiled_bind(\"text\", \"F10\", \"partial-edit\"); tiled_bind(\"text\", \"F4\", \"fresh-buffer\"); tiled_bind(\"text\", \"F5\", \"report-buffer\"); tiled_bind(\"text\", \"F9\", \"save-buffer\") }\n"))

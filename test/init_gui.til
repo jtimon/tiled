@@ -18,17 +18,21 @@ checkpoint := proc(app: Cmd, pid: I64, path: Str, expected: Str) returns EditorC
 }
 main := proc() {
     // The actual application was built before any of these guest files exist.
-    home := format(get_cwd_str(), "/tmp/init-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.tiled")) == 0)
+    root := get_cwd_str()
+    home := format(root, "/tmp/init gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.tiled")) == 0)
+    work := format(home, "/unrelated cwd"); assert(mkdir_p(work) == 0)
+    binary := format(root, "/bin/tiled")
+    log := format(root, "/tmp/terminal-gui-app.log")
     query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
     font_path := query.out()
-    File.writefile(format(home, "/.tiled/options.til"), format("mode lib\nimport(\"std/sys\")\n", fixture_api(),
+    File.writefile(format(home, "/.tiled/options.til"), format("mode lib\nimport(\"std/sys\")\n",
         "configure := proc() { mut settings := tiled_options(); settings.width = 900; settings.height = 640; settings.tile_left = false; ",
         "settings.font_path = ", fixture_quote(font_path), "; settings.draft_text = format(\"INTERPRETED:\", process_id().to_str()); settings.tabs_visible = false; ",
         "settings.session.enabled = true; settings.session.restore = false; settings.session.name = \"init-check\"; settings.session.interval_ms = 100; tiled_configure(settings) }\n"))
-    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\n", fixture_api(), "import(\"options\")\n",
+    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\nimport(\"options\")\n",
         "init := proc() { configure(); tiled_unbind(\"text\", \"Enter\"); tiled_bind(\"text\", \"F8\", \"newline\") }\n"))
-    app := Cmd.new("./bin/tiled"); app.env("HOME", home).env("PATH", "")
-    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
+    app := Cmd.new(binary); app.cwd(work).env("HOME", home).env("PATH", "")
+    app.stdout_to(log).stderr_to_stdout()
     pid := app.start(); window := wait_window(app, pid, "Tiled - *draft*")
     name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(name.c_str)
     if is_null(display) { panic("run under xvfb-run") }
@@ -43,20 +47,20 @@ main := proc() {
     request_close(display, window); sleep_ms(150); type_text(display, "keep")
     for _ in 0..100 { if app.poll() { break }; sleep_ms(50) }
     require(app, pid, app.poll(), "interpreted-config editor did not exit"); assert(app.wait() == 0)
-    println("PASS: in-process interpreted imports, shared settings and built-in bindings with empty compiler PATH")
+    println("PASS: implicit API in init/helpers, same-process settings and bindings from unrelated cwd with empty PATH")
 
     file := format(home, "/notes.txt"); File.writefile(file, "FILE")
     fixture_tiled_init(home, format("config.tile_left = false; config.font_path = ", fixture_quote(font_path), "; config.initial_file = ", fixture_quote(file)))
-    again := Cmd.new("./bin/tiled"); again.env("HOME", home).env("PATH", "").stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
+    again := Cmd.new(binary); again.cwd(work).env("HOME", home).env("PATH", "").stdout_to(log).stderr_to_stdout()
     again_pid := again.start(); again_window := wait_window(again, again_pid, "Tiled - notes.txt")
     sleep_ms(200); close_app(again, again_pid, display, again_window)
     for bad : Str in array(Str, "mode lib\ninit := func(value: Str) { assert(value.len() == 0) }\n", "mode lib\ninit := proc() { noop_proc(); panic(\"bad init\") }\n", "mode lib\nthis is invalid\n") {
         File.writefile(format(home, "/.tiled/init.til"), bad)
-        rejected := Cmd.new("./bin/tiled"); rejected.env("HOME", home).env("PATH", "").capture()
+        rejected := Cmd.new(binary); rejected.cwd(work).env("HOME", home).env("PATH", "").capture()
         assert(rejected.run() != 0)
         assert(rejected.out().contains("init") || rejected.err().contains("init"))
     }
-    version := Cmd.new("./bin/tiled", "-v"); version.env("HOME", home).env("PATH", "").capture()
+    version := Cmd.new(binary, "-v"); version.cwd(work).env("HOME", home).env("PATH", "").capture()
     assert(version.run() == 0 && version.out().starts_with("0.0.1-"))
     XCloseDisplay(display)
     println("PASS: interpreted initial file, rejected bad/legacy init and version bypass without compiler PATH")

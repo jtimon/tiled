@@ -9,7 +9,7 @@ result or throws clause. Unlike =tiled_text_command=, it does not require a
 selection. It is available through ordinary bindings and M-x in text buffers;
 terminal and minibuffer contexts remain excluded.
 
-Keep the binding import from =gen/tiled_init.til= and, for example, define:
+Tiled supplies the API automatically. In =init.til=, for example, define:
 
 #+begin_src til
 append_newline := proc() {

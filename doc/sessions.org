@@ -7,8 +7,6 @@ in through =~/.tiled/init.til=:
 
 #+begin_src til
 mode lib
-// Copy gen/tiled_init.til first; it contains the binding path for your build.
-import("/path/to/tiled/gen/tiled_startup_api")
 init := proc() {
     mut config := tiled_options()
     config.session.enabled = true

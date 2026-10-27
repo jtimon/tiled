@@ -29,7 +29,7 @@ main := proc() {
         "Transform := proc(Str) returns Str\nmake := func() returns Transform { calls := 0; return proc(text: Str) returns Str [own mut calls] { noop_proc(); calls = calls + 1; return format(\"[\", text, \":\", calls.to_str(), \"]\") } }\n",
         "tag := make()\nexplode := proc(text: Str) returns Str { noop_proc(); if text.len() > 0 { panic(\"guest boom\") }; return text.clone() }\n",
         "leave := proc(text: Str) returns Str { noop_proc(); if text.len() > 0 { exit(0) }; return text.clone() }\n"))
-    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\n", fixture_api(), "import(\"transforms\")\n",
+    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\nimport(\"transforms\")\n",
         "init := proc() { mut config := tiled_options(); config.tile_left = false; config.font_path = ", fixture_quote(font), "; tiled_configure(config); ",
         "tiled_text_command(\"tag-region\", \"tag\"); tiled_text_command(\"explode-region\", \"explode\"); tiled_text_command(\"exit-region\", \"leave\"); ",
         "tiled_bind(\"global\", \"F8\", \"tag-region\"); tiled_bind(\"text\", \"F7\", \"explode-region\"); tiled_bind(\"text\", \"F6\", \"exit-region\"); tiled_bind(\"text\", \"F9\", \"save-buffer\") }\n"))
