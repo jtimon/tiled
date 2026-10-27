@@ -41,7 +41,7 @@ main := proc() {
     type_keys(display, "abc"); chord(display, 47)
     snapshot(app, pid, display, state, "clean:")
     chord(display, 122, true); snapshot(app, pid, display, state, "dirty:abc")
-    chord(display, 115); type_keys(display, "d"); chord(display, 122)
+    chord(display, 120); chord(display, 115); type_keys(display, "d"); chord(display, 122)
     snapshot(app, pid, display, state, "clean:abc")
     type_keys(display, "e"); chord(display, 122)
     send(display, 65513, 1); tap(display, 120); send(display, 65513, 0)

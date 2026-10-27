@@ -88,7 +88,7 @@ main := proc() {
     type_keys(display, "caf"); scalar_key(display, 200)
     rendered(app, pid, display, window, reference, font, "M-x café", 8, true)
     tap(display, 65288); scalar_key(display, 200); tap(display, 65293)
-    snapshot(app, pid, display, state, format(text, "!")); chord(display, 115)
+    snapshot(app, pid, display, state, format(text, "!")); chord(display, 120); chord(display, 115)
     tap(display, 65476); wait_window(app, pid, "Tiled - é界.txt")
     chord(display, 120); tap(display, 98); type_text(display, "text.txt"); wait_window(app, pid, "Tiled - text.txt")
     chord(display, 120); tap(display, 98); scalar_key(display, 200); scalar_key(display, 201); type_text(display, ".txt")

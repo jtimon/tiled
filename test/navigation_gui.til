@@ -9,7 +9,8 @@ chord := proc(display: Dynamic, key: UPtr, shift: Bool = false) {
     if shift { send(display, 65505, 0) }; send(display, 65507, 0); sleep_ms(70)
 }
 save := proc(app: Cmd, pid: I64, display: Dynamic, file: Str, expected: Str) {
-    chord(display, 115)
+    sleep_ms(150)
+    chord(display, 120); chord(display, 115)
     for _ in 0..100 {
         if File.readfile(file) == expected { return }
         if app.poll() { break }; sleep_ms(50)

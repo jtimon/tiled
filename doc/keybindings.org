@@ -11,6 +11,12 @@ compiled =~/.config/tilminal/init.til= uses =config.commands=. Overrides are app
 the native default maps before opening the GUI.
 See [[file:configuration.org][startup configuration]] and [[file:../defaults/tilminal.til][the standalone terminal sample]].
 
+The built-in editor's Emacs-style binding set lives in
+[[file:../src/emacs_defaults.til][src/emacs_defaults.til]], separate from command registration and generic
+desktop bindings. =C-s=/=C-r= start incremental search; =C-x C-s= saves.
+This native source module is not an additional user init file. User overrides
+still apply afterwards through the API below.
+
 For Tiled, these lines in =init()= change terminal paste to plain Ctrl-V
 and retain explicit forwarding of Ctrl-V to the foreground program:
 
@@ -60,7 +66,10 @@ the terminal. There is no recursive key-to-key expansion.
   alternate screen), =terminal=, then =global=.
 - Prompts: =minibuffer= only, so ordinary application commands do not leak
   into a prompt. =prefix= contains single-stroke controls checked first while
-  a sequence is pending, such as =C-g= cancellation.
+   a sequence is pending, such as =C-g= cancellation.
+- Incremental search: =isearch= then =minibuffer=, without text/global fallback.
+  The search map binds =C-s=/=C-r= to repeat/change direction. It can be
+  customized with =tiled_bind("isearch", ...)= independently of entry bindings.
 
 The first applicable map with an exact or prefix match wins each lookup.
 Prefix continuations can fall back to lower maps. For example, selection-aware
@@ -134,7 +143,8 @@ Text editing includes [[file:undo.org][branching undo and a tree browser]]: =und
   =kill-buffer=, =new-terminal=, =split-below=, =split-right=, =other-view=,
   =close-view=, =only-view=, =send-prefix= (literal Ctrl-X), =set-mark=, =cut=,
   =left=, =right=, =up=, =down=, =home=, =end=, =newline=, =backspace=,
-  =delete=. Both hosts also have minibuffer navigation/acceptance commands
+  =delete=, =beginning-of-buffer=, =end-of-buffer=, =select-all=, =goto-line=,
+  =isearch-forward= and =isearch-backward=. Both hosts also have minibuffer navigation/acceptance commands
   (=accept=, =complete=, =previous-choice=, =next-choice= and cursor editing).
 
 Commands still have appropriate contexts: buffer editing requires a text

@@ -108,7 +108,8 @@ Application sources live in =src/=: [[file:../src/tiled.til][startup]], [[file:.
 =C-x o= changes focus, =C-x 0= closes a view, and =C-x 1= keeps only it.
 The model supports multiple buffers, shared edits and independent points
 and scrolling. =C-x C-f= opens a buffer in the focused pane; =C-x C-s= saves
-it. Existing Ctrl+O/Ctrl+S bindings remain available.
+it. Ctrl+O remains available for opening; Ctrl+S/Ctrl+R now perform incremental
+literal search. The Emacs-style editor bindings live in src/emacs_defaults.til.
 
 [[file:../test/layout.til][Model tests]] check geometry, nested splits, traversal, subtree promotion,
 shared edits, buffer isolation, cursor adjustment and node reuse. The

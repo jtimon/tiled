@@ -90,6 +90,7 @@ check_repeat := proc(display: Dynamic, name: Str, keysym: UPtr, input: Str) {
         tap_key(display, 120)
     }
     send_key(display, 65507, 1)
+    tap_key(display, 120)
     tap_key(display, 115)
     send_key(display, 65507, 0)
     sleep_ms(100)

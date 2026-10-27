@@ -1,0 +1,39 @@
+mode lib
+import("keymap")
+
+// Built-in editor Emacs-style bindings, applied before user init overrides.
+// This is the native default map, not a second user configuration entry point.
+emacs_editor_keymaps := func(mut keys: Keymaps) {
+    keys.bind("text", "C-h k", "describe-key")
+    // undo-tree uses C-/, C-_ for undo, M-_ for redo and C-x u for its tree.
+    // KeyStroke stores physical keys, so shifted punctuation is explicit.
+    keys.bind("text", "C-/", "undo", true)
+    keys.bind("text", "C-S--", "undo", true)
+    keys.bind("text", "C-S-/", "redo", true)
+    keys.bind("text", "M-S--", "redo", true)
+    keys.bind("text", "C-x u", "undo-tree-visualize")
+    keys.bind("text", "C-x h", "select-all")
+    keys.bind("text", "M-g g", "goto-line")
+    keys.bind("text", "C-s", "isearch-forward")
+    keys.bind("text", "C-r", "isearch-backward")
+    keys.bind("isearch", "C-s", "isearch-forward")
+    keys.bind("isearch", "C-r", "isearch-backward")
+    keys.bind("global", "C-x C-c", "quit")
+    keys.bind("global", "C-x C-s", "save-buffer")
+    keys.bind("global", "C-x C-f", "find-file")
+    keys.bind("global", "C-x b", "switch-buffer")
+    keys.bind("global", "C-x C-b", "list-buffers")
+    keys.bind("global", "C-x k", "kill-buffer")
+    keys.bind("global", "C-x t", "new-terminal")
+    keys.bind("global", "C-x 2", "split-below")
+    keys.bind("global", "C-x 3", "split-right")
+    keys.bind("global", "C-x o", "other-view")
+    keys.bind("global", "C-x 0", "close-view")
+    keys.bind("global", "C-x 1", "only-view")
+    keys.bind("terminal", "C-x C-x", "send-prefix")
+    keys.bind("text", "C-g", "cancel")
+    keys.bind("text", "C-Space", "set-mark")
+    keys.bind("text", "M-w", "copy", true)
+    keys.bind("text", "C-w", "cut", true)
+    keys.bind("text", "C-y", "paste", true)
+}

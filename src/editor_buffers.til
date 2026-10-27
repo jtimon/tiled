@@ -2,8 +2,9 @@ mode lib
 
 import("editor_model")
 import("minibuffer")
+import("editor_search")
 
-BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine }
+BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine, Search }
 
 editor_buffer_choices := func(editor: EditorState, preferred: USize) returns Vec(MinibufferChoice) {
     mut ids := Vec(USize).new()
@@ -35,8 +36,38 @@ EditorBufferPrompt := struct {
     mini := Minibuffer()
     kind := BufferPromptKind.None
     target : USize = 0
+    search := EditorSearch()
 
 namespace:
+    begin_search := func(mut self: EditorBufferPrompt, editor: EditorState, backward: Bool) {
+        self.kind = BufferPromptKind.Search
+        self.search.begin(editor, backward)
+        self.mini.begin("I-search: ", Vec(MinibufferChoice).new())
+        self.search_feedback()
+    }
+    search_feedback := func(mut self: EditorBufferPrompt) {
+        self.mini.label = "I-search: "
+        if self.search.backward { self.mini.label = "I-search backward: " }
+        self.mini.help = "C-s next  C-r previous  Enter accept  C-g restore"
+        self.mini.hint = ""
+        if self.mini.input.len() > 0 && !self.search.found { self.mini.hint = "No match; edit query or C-g to restore" }
+        else if self.search.wrapped { self.mini.hint = "Wrapped" }
+    }
+    search_changed := func(mut self: EditorBufferPrompt, mut editor: EditorState) {
+        if self.search.active && self.mini.input != self.search.query {
+            self.search.update(editor, self.mini.input)
+            self.search_feedback()
+        }
+    }
+    repeat_search := func(mut self: EditorBufferPrompt, mut editor: EditorState, backward: Bool) {
+        self.search.backward = backward
+        self.search.update(editor, self.mini.input, true)
+        self.search_feedback()
+    }
+    cancel_with_editor := func(mut self: EditorBufferPrompt, mut editor: EditorState) {
+        self.search.cancel(editor)
+        self.cancel()
+    }
     begin := func(mut self: EditorBufferPrompt, editor: EditorState, kind: BufferPromptKind) {
         self.kind = kind
         if kind.is(BufferPromptKind.GotoLine) {
@@ -53,11 +84,19 @@ namespace:
     }
 
     cancel := func(mut self: EditorBufferPrompt) {
+        self.search.active = false
         self.mini.active = false
         self.kind = BufferPromptKind.None
     }
 
     accept := func(mut self: EditorBufferPrompt, mut editor: EditorState) returns Str {
+        if self.kind.is(BufferPromptKind.Search) {
+            // The selection is a temporary preview, not an editable region.
+            // In particular C-x C-s after acceptance must not hit CUA cut.
+            if self.mini.input.len() > 0 { editor.nodes[self.search.view].view.clear_mark() }
+            self.cancel()
+            return "Search accepted"
+        }
         if self.kind.is(BufferPromptKind.GotoLine) {
             if !editor.goto_line(self.mini.input) {
                 self.mini.hint = "Enter an existing line number (1 or greater)"

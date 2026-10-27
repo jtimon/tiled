@@ -1,0 +1,88 @@
+mode lib
+import("editor_model")
+
+// Inclusive candidate-start interval. A match must span complete graphemes so
+// the ordinary per-view selection never bisects a scalar or combining cluster.
+priv search_range := func(text: Str, query: Str, low: USize, high: USize, backward: Bool) returns I64 {
+    mut lo := low; mut hi := high
+    while lo <= hi {
+        part := text.substr(lo, hi - lo + query.len())
+        mut relative := part.find(query)
+        if backward { relative = part.rfind(query) }
+        if relative < 0 { return -1 }
+        at := lo + relative.to_usize()
+        if grapheme_floor(text, at) == at && grapheme_floor(text, at + query.len()) == at + query.len() { return at.to_i64() }
+        if backward { if at == 0 { return -1 }; hi = at - 1 }
+        else { lo = at + 1 }
+    }
+    return -1
+}
+
+EditorSearch := struct {
+    active := false
+    backward := false
+    original := EditorView()
+    view : USize = 0
+    query := ""
+    anchor : USize = 0
+    found := false
+    wrapped := false
+namespace:
+    begin := func(mut s: EditorSearch, editor: EditorState, backward: Bool) {
+        s.view = editor.focused
+        s.original = editor.nodes[s.view].view.clone()
+        assert(editor.buffers[s.original.buffer].terminal < 0)
+        s.active = true; s.backward = backward; s.query = ""
+        s.anchor = s.original.cursor; s.found = false; s.wrapped = false
+    }
+    restore := func(s: EditorSearch, mut editor: EditorState) {
+        assert(editor.focused == s.view && editor.nodes[s.view].view.buffer == s.original.buffer)
+        ref mut current : EditorView = editor.nodes[s.view].view
+        current.cursor = s.original.cursor; current.mark = s.original.mark
+        current.mark_active = s.original.mark_active; current.mark_explicit = s.original.mark_explicit
+        current.scroll_x = s.original.scroll_x; current.scroll_y = s.original.scroll_y
+    }
+    update := func(mut s: EditorSearch, mut editor: EditorState, query: Str, repeat: Bool = false) {
+        assert(s.active && editor.focused == s.view)
+        ref text : Str = editor.buffers[s.original.buffer].text
+        if query.len() == 0 {
+            s.restore(editor); s.anchor = s.original.cursor; s.found = false; s.wrapped = false; s.query = ""
+            return
+        }
+        s.query = query.clone(); s.wrapped = false
+        mut result : I64 = -1
+        if query.len() <= text.len() {
+            last := text.len() - query.len()
+            if s.backward {
+                if repeat && s.found && s.anchor == 0 {
+                    result = search_range(text, query, 0, last, true); s.wrapped = result >= 0
+                } else {
+                    mut high := s.anchor
+                    if repeat && s.found { high-- }
+                    if high > last { high = last }
+                    result = search_range(text, query, 0, high, true)
+                    if result < 0 && high < last { result = search_range(text, query, high + 1, last, true); s.wrapped = result >= 0 }
+                }
+            } else {
+                mut low := s.anchor
+                if repeat && s.found { low++ }
+                if low <= last { result = search_range(text, query, low, last, false) }
+                if result < 0 && low > 0 {
+                    mut high := low - 1; if high > last { high = last }
+                    result = search_range(text, query, 0, high, false); s.wrapped = result >= 0
+                }
+            }
+        }
+        s.found = result >= 0
+        if !s.found { return } // Keep the last successful preview on failure.
+        s.anchor = result.to_usize()
+        ref mut current : EditorView = editor.nodes[s.view].view
+        current.mark = s.anchor; current.cursor = s.anchor + query.len()
+        current.mark_active = true; current.mark_explicit = false
+        if s.backward { current.cursor = s.anchor; current.mark = s.anchor + query.len() }
+    }
+    cancel := func(mut s: EditorSearch, mut editor: EditorState) {
+        if s.active { s.restore(editor) }
+        s.active = false
+    }
+}

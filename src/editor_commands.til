@@ -1,6 +1,7 @@
 mode lib
 import("editor_model")
 import("keymap")
+import("emacs_defaults")
 
 EditorAction := proc(mut EditorState)
 EditorUserCommand := struct { name : Str; callback : EditorAction }
@@ -13,56 +14,28 @@ namespace:
         terminal_keymaps(c.keys)
         discovery_keymaps(c.keys)
         tab_keymaps(c.keys)
-        c.keys.bind("text", "C-h k", "describe-key")
         c.keys.declare("hide-tab")
         for name : Str in array(Str, "undo", "redo", "undo-tree-visualize", "undo-branch-next", "undo-branch-previous") { c.keys.declare(name) }
-        // undo-tree uses C-/, C-_ for undo, M-_ for redo and C-x u for its tree.
-        // KeyStroke stores physical keys, so shifted punctuation is explicit.
-        c.bind("text", "C-/", "undo", true)
-        c.bind("text", "C-S--", "undo", true)
-        c.bind("text", "C-S-/", "redo", true)
-        c.bind("text", "M-S--", "redo", true)
         c.bind("text", "C-z", "undo", true)
         c.bind("text", "C-S-z", "redo", true)
-        c.bind("text", "C-x u", "undo-tree-visualize")
         for name : Str in array(Str, "beginning-of-buffer", "end-of-buffer", "select-all", "goto-line") { c.keys.declare(name) }
         c.bind("text", "C-Home", "beginning-of-buffer")
         c.bind("text", "C-End", "end-of-buffer")
         c.bind("text", "C-S-Home", "beginning-of-buffer")
         c.bind("text", "C-S-End", "end-of-buffer")
         c.bind("text", "C-a", "select-all")
-        c.bind("text", "C-x h", "select-all")
-        c.bind("text", "M-g g", "goto-line")
+        c.keys.declare("isearch-forward"); c.keys.declare("isearch-backward")
         for name : Str in array(Str, "quit", "save-buffer", "session-save", "find-file", "switch-buffer", "list-buffers", "kill-buffer", "new-terminal",
             "split-below", "split-right", "other-view", "close-view", "only-view", "send-prefix", "set-mark", "cut",
             "left", "right", "up", "down", "home", "end", "newline", "backspace", "delete", "accept", "complete", "previous-choice", "next-choice") { c.keys.declare(name) }
-        c.bind("global", "C-x C-c", "quit")
-        c.bind("global", "C-x C-s", "save-buffer")
-        c.bind("global", "C-x C-f", "find-file")
-        c.bind("global", "C-x b", "switch-buffer")
-        c.bind("global", "C-x C-b", "list-buffers")
-        c.bind("global", "C-x k", "kill-buffer")
-        c.bind("global", "C-x t", "new-terminal")
-        c.bind("global", "C-x 2", "split-below")
-        c.bind("global", "C-x 3", "split-right")
-        c.bind("global", "C-x o", "other-view")
-        c.bind("global", "C-x 0", "close-view")
-        c.bind("global", "C-x 1", "only-view")
-        c.bind("terminal", "C-x C-x", "send-prefix")
         c.bind("prefix", "Escape", "quit")
-        c.bind("text", "C-g", "cancel")
         c.bind("text", "Escape", "quit")
-        c.bind("text", "C-s", "save-buffer")
         c.bind("text", "M-s", "save-buffer")
         c.bind("text", "C-o", "find-file")
         c.bind("text", "M-o", "find-file")
-        c.bind("text", "C-Space", "set-mark")
-        c.bind("text", "M-w", "copy", true)
         c.bind("text", "C-c", "copy", true)
         c.bind("text", "C-S-c", "copy", true)
-        c.bind("text", "C-w", "cut", true)
         c.bind("text-selection", "C-x", "cut")
-        c.bind("text", "C-y", "paste", true)
         c.bind("text", "C-v", "paste", true)
         c.bind("text", "C-S-v", "paste", true)
         c.bind("text", "Enter", "newline", true)
@@ -78,6 +51,7 @@ namespace:
             c.bind("text", key, command, true)
             c.bind("text", format("S-", key), command, true)
         }
+        emacs_editor_keymaps(c.keys)
         return c
     }
     bind := func(mut c: EditorCommands, map: Str, keys: Str, command: Str, repeat: Bool = false) { c.keys.bind(map, keys, command, repeat) }

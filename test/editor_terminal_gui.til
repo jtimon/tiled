@@ -124,7 +124,7 @@ main := proc(args: ..Str) {
     wait_window(app, pid, "Tiled - notes.txt")
     wait_file(app, pid, done)
     type_keys(display, "a")
-    chord(display, 115)
+    prefix(display, 115, true)
     wait_contents(app, pid, document, "anotes")
     choose(display, 98, "terminal-1")
     wait_window(app, pid, "Tiled - *terminal-1*")
@@ -215,7 +215,7 @@ main := proc(args: ..Str) {
     prefix(display, 116)
     sleep_ms(150)
     type_keys(display, "z")
-    chord(display, 115)
+    prefix(display, 115, true)
     wait_contents(broken, broken_pid, document, "zanotes")
     prefix(display, 99, true)
     for _ in 0..100 { if broken.poll() { break }; sleep_ms(50) }

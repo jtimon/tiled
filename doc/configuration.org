@@ -29,7 +29,7 @@ editor-local bindings. See [[file:../issues/open/8.org][#8]] for this design; th
 
 Tiled starts fresh by default, without reading or writing saved sessions. With
 no requested file, it opens an empty =*draft*= buffer in the left half of the current monitor,
-using its full height. A draft has no filename; =Ctrl+S= opens Save draft as,
+using its full height. A draft has no filename; =C-x C-s= opens Save draft as,
 with =draft.txt= suggested in the Name field. Choose a directory and edit that
 filename to create a new file; the file does not have to exist already.
 =Ctrl+O= opens an existing file. A command-line filename opens in the focused
@@ -77,7 +77,7 @@ installed mode-gui convenience helper.
 Cancelling that dialog, or failing to save a file, stops the exit attempt
 and returns to editing with the buffer still modified. Save failures display
 an error in the status area, including open, write and close/flush failures.
-The same recoverable save handling applies to =C-s= and =C-x C-s=.
+The same recoverable save handling applies to =C-x C-s= and =M-s=.
 Live terminal sessions also participate in this sequence: they offer
 =terminate= or =cancel=, rather than save/discard. Termination is deferred
 until the entire exit sequence is accepted; cancelling later keeps all
@@ -97,8 +97,8 @@ These commands operate on views inside the existing Tiled window:
 | C-x C-f | Open a file in the focused view          |
 | C-x C-s | Save the focused view's buffer           |
 
-Press Ctrl+X, then the continuation. In text panes, =Ctrl+O= and =Ctrl+S=
-remain available for open/save. Clicking a pane changes focus. A split
+Press Ctrl+X, then the continuation. In text panes, =Ctrl+O= opens a file;
+=C-s=/=C-r= start incremental search. Clicking a pane changes focus. A split
 initially displays the same buffer in both views; text views have independent
 cursor/scroll state, while terminal views mirror one session's screen.
 Opening another file affects only the focused view; closing views keeps
@@ -130,6 +130,38 @@ line. CRLF counts as one line break. Empty, non-decimal, zero and out-of-range
 input leave the prompt open with a hint; edit the number and retry or use
 =C-g= to cancel without moving. Navigation and selection do not modify text or
 create undo entries.
+
+*** Incremental literal search
+
+=C-s= (=isearch-forward=) and =C-r= (=isearch-backward=) open a search
+minibuffer. Typing previews the match immediately; Backspace edits the query
+using ordinary grapheme-aware prompt editing. The match is highlighted through
+the focused view's selection while searching. Enter accepts the location and
+clears the temporary highlight, leaving point after the match for forward
+search or before it for backward search. Other views and document/undo contents
+are untouched by search.
+
+While searching, =C-s= finds the next match and =C-r= finds the previous match,
+including changing direction. Matches may overlap. Searching wraps around the
+buffer with a =Wrapped= hint; a missing match reports =No match= and leaves
+the last successful preview visible while you repair the query. Enter accepts
+that visible position even after a failed query. An empty query restores the
+original position/selection. =C-g= or Escape cancels and restores the original
+cursor, selection/explicit mark and scroll position. Quitting also cancels the
+preview before the normal exit checks.
+
+The first slice is case-sensitive literal search in the current text buffer,
+with no regex, case folding, query history or replacement prompt. A match must
+start and end at grapheme boundaries; a query matching only part of a combining
+cluster is not selected. Malformed bytes in the document remain unchanged.
+Backward search considers candidate starts at or before the current point;
+forward search considers starts at or after it, then each wraps if necessary.
+Terminal panes keep their ordinary Ctrl+S/Ctrl+R child input.
+
+Save text with =C-x C-s= (or the existing =M-s= alias). Ctrl+S no longer saves.
+The Emacs-style editor bindings are grouped in =src/emacs_defaults.til= and
+applied before user init overrides. Copyable Emacs/Vim user presets and optional
+first-install config setup are tracked separately in [[file:../issues/open/27.org][#27]].
 
 *** Buffer commands
 

@@ -438,6 +438,7 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                 primary = !terminals.slots[terminal.to_usize()].terminal.screen.alternate_active
             }
             if prompting { context = "minibuffer"; selected = false }
+            if prompt.search.active { context = "isearch" }
             owner := editor_key_owner(editor, prompting)
             discovery.refresh(config.commands.keys, owner, context, selected, primary)
             mut dispatch := KeyDispatch()
@@ -476,7 +477,7 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                     typed := Str.from_codepoint(key.cast(I64))
                     if undo_prompt.mini.active { undo_prompt.mini.insert(typed) }
                     else if exit_prompt.mini.active { exit_prompt.mini.insert(typed) }
-                    else if prompt.mini.active { prompt.mini.insert(typed) }
+                    else if prompt.mini.active { prompt.mini.insert(typed); prompt.search_changed(editor) }
                     else { editor.type_text(typed) }
                 }
             } else if dispatch.kind == 1 {
@@ -497,13 +498,15 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                     editor.nodes[editor.focused].view.clear_mark()
                     editor.nodes[editor.focused].view.terminal_viewport.selection.clear()
                     key_state.cancel()
-                    prompt.cancel()
+                    prompt.cancel_with_editor(editor)
                     exit_prompt.cancel()
                     status_msg = "Cancelled"
                 } else if command == "ignore" {
                 } else if command == "quit" { quit = true }
                 else if prompting {
-                    if command == "accept" && exit_prompt.mini.active {
+                    if prompt.search.active && (command == "isearch-forward" || command == "isearch-backward") {
+                        prompt.repeat_search(editor, command == "isearch-backward")
+                    } else if command == "accept" && exit_prompt.mini.active {
                         selected := exit_prompt.mini.choice()
                         if selected < 0 {
                             exit_prompt.mini.hint = "Choose an exit action from the list"
@@ -532,7 +535,7 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                         mapped := command_key(command)
                         if mapped == 0 { status_msg = format("Unavailable in minibuffer: ", command) }
                         else if exit_prompt.mini.active { exit_prompt.mini.key(mapped, command_mods.band(1) != 0) }
-                        else { prompt.mini.key(mapped, command_mods.band(1) != 0) }
+                        else { prompt.mini.key(mapped, command_mods.band(1) != 0); prompt.search_changed(editor) }
                     }
                 } else if command == "save-buffer" { save = true }
                 else if command == "toggle-tabs" { editor.tabs_visible = !editor.tabs_visible }
@@ -588,6 +591,7 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                 else if command == "beginning-of-buffer" || command == "end-of-buffer" { editor.move_buffer(command == "end-of-buffer", command_mods.band(1) != 0) }
                 else if command == "select-all" { editor.select_all() }
                 else if command == "goto-line" { prompt.begin(editor, BufferPromptKind.GotoLine) }
+                else if command == "isearch-forward" || command == "isearch-backward" { prompt.begin_search(editor, command == "isearch-backward") }
                 else if command == "backspace" { editor.backspace(true) }
                 else if command == "delete" { editor.delete_forward(true) }
                 else {
@@ -602,7 +606,7 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                 undo_prompt.cancel()
                 discovery.cancel()
                 key_state.cancel()
-                prompt.cancel()
+                prompt.cancel_with_editor(editor)
                 exit_prompt.begin(editor)
                 quit = false
             }

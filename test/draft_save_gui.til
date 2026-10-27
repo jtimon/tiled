@@ -49,7 +49,7 @@ main := proc() {
         app.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout()
         pid := app.start()
         window := wait_window(app, pid, "Tiled - *draft*"); focus(display, window)
-        type_keys(display, "DRAFT_TEXT"); sleep_ms(100); chord(display, 115)
+        type_keys(display, "DRAFT_TEXT"); sleep_ms(100); chord(display, 120); chord(display, 115)
         mut dialog := wait_window(app, pid, "Save draft as"); focus(display, dialog)
         // Inspect the actual Name entry, not the Ctrl-L location workaround.
         chord(display, 110, 65513); chord(display, 97); chord(display, 99)
@@ -61,7 +61,7 @@ main := proc() {
             tap(display, 65307)
             wait_dialog_closed(app, pid)
             require(app, pid, !File.exists(format(dir, "/draft.txt")), "cancelling Save As wrote a file")
-            focus(display, window); chord(display, 115)
+            focus(display, window); chord(display, 120); chord(display, 115)
             dialog = wait_window(app, pid, "Save draft as"); focus(display, dialog)
             chord(display, 110, 65513); chord(display, 97)
             filename = "my draft.txt"
@@ -73,7 +73,7 @@ main := proc() {
         wait_file(app, pid, path, expected)
         wait_dialog_closed(app, pid)
         wait_window(app, pid, format("Tiled - ", filename)); focus(display, window)
-        type_keys(display, "_MORE"); sleep_ms(100); chord(display, 115)
+        type_keys(display, "_MORE"); sleep_ms(100); chord(display, 120); chord(display, 115)
         wait_file(app, pid, path, format("DRAFT_TEXT_MORE", suffix))
         require(app, pid, find_window("Save draft as") == 0, "saving a named file reopened Save As")
         close_app(app, pid, display, window)

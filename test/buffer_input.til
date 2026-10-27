@@ -195,7 +195,7 @@ main := proc(args: ..Str) {
         }
     }
     type_text(display, "b")
-    chord(display, 115)
+    chord(display, 120); chord(display, 115)
     sleep_ms(150)
     require(app, pid, File.readfile(second) == "bbeta", format("second file was not loaded/saved: ", File.readfile(second)))
 
@@ -206,7 +206,7 @@ main := proc(args: ..Str) {
     // Empty C-x b selects the previous buffer in this pane.
     choose(display, 98, "")
     type_text(display, "q")
-    chord(display, 115)
+    chord(display, 120); chord(display, 115)
     sleep_ms(150)
     require(app, pid, File.readfile(second) == "bqbeta", "switch did not restore the pane's point")
     prefix(display, 111)
@@ -222,7 +222,7 @@ main := proc(args: ..Str) {
     type_text(display, "r")
     choose(display, 98, "one/shared")
     type_text(display, "z")
-    chord(display, 115)
+    chord(display, 120); chord(display, 115)
     sleep_ms(150)
     require(app, pid, File.readfile(first) == "axzlpha", "list selection or independent point failed")
 
@@ -253,7 +253,7 @@ main := proc(args: ..Str) {
     choose(display, 107, "two/shared")
     chord(display, 103)
     choose(display, 98, "two/shared")
-    chord(display, 115)
+    chord(display, 120); chord(display, 115)
     sleep_ms(150)
     require(app, pid, File.readfile(second) == "brqbeta", "cancel discarded a modified buffer")
     type_text(display, "d")
@@ -261,7 +261,7 @@ main := proc(args: ..Str) {
     choose(display, 107, "two/shared")
     type_text(display, "yes")
     tap(display, 65293)
-    chord(display, 115)
+    chord(display, 120); chord(display, 115)
     sleep_ms(150)
     require(app, pid, File.readfile(first) == "axzclpha", "prompt text leaked into the document")
     require(app, pid, File.readfile(second) == "brqbeta", "killing a buffer wrote its unsaved edits")

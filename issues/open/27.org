@@ -12,9 +12,10 @@ the selected preset explicitly.
 
 *** Current state
 
-There are no dedicated Emacs/Vim preset modules. =defaults/init.til= supplies
-an application example; native bindings currently mix Emacs and familiar
-desktop shortcuts. The installer places an example under =PREFIX/share/tiled/=
+Native Emacs-style editor bindings now live in =src/emacs_defaults.til= (#28),
+separate from command registration. There are not yet copyable Emacs/Vim user
+preset modules. =defaults/init.til= supplies an application example; the default
+maps still mix Emacs and familiar desktop shortcuts. The installer places an example under =PREFIX/share/tiled/=
 and deliberately does not write user configuration. Actual Vim/Evil-style modal
 editing is separately tracked in [[file:11.org][#11]].
 

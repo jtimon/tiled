@@ -1,0 +1,47 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(70) }
+chord := proc(display: Dynamic, key: UPtr) {
+    send(display, 65507, 1); tap(display, key); send(display, 65507, 0); sleep_ms(100)
+}
+save := proc(app: Cmd, pid: I64, display: Dynamic, file: Str, expected: Str) {
+    chord(display, 120); chord(display, 115)
+    for _ in 0..100 {
+        if File.readfile(file) == expected { return }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, format("search result differs: ", expected))
+}
+main := proc() {
+    home := format(get_cwd_str(), "/tmp/search-gui-", process_id().to_str())
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    fixture_tiled_init(home, format("config.tile_left = false; config.font_path = ", fixture_quote(query.out())))
+    file := format(home, "/notes.txt"); baseline := "one two one\né é 界\r\nlast"
+    File.writefile(file, baseline)
+    app := Cmd.new("./bin/tiled", file); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "")
+    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
+    pid := app.start(); window := wait_window(app, pid, "Tiled - notes.txt")
+    name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(name.c_str)
+    if is_null(display) { panic("run under xvfb-run") }
+    sleep_ms(250); XSetInputFocus(display, window, 2, 0); XFlush(display)
+    chord(display, 115); type_keys(display, "one"); sleep_ms(200)
+    chord(display, 115); tap(display, 65293); type_keys(display, "!")
+    save(app, pid, display, file, "one two one!\né é 界\r\nlast")
+    chord(display, 122); save(app, pid, display, file, baseline)
+    chord(display, 65367); chord(display, 114); type_keys(display, "one"); sleep_ms(200)
+    chord(display, 114); tap(display, 65293); type_keys(display, "!")
+    save(app, pid, display, file, "!one two one\né é 界\r\nlast")
+    chord(display, 122); save(app, pid, display, file, baseline)
+    // Cancelling search restores a pre-existing whole-buffer selection.
+    chord(display, 97); chord(display, 115); type_keys(display, "two"); sleep_ms(200)
+    chord(display, 103); type_keys(display, "R"); sleep_ms(150)
+    save(app, pid, display, file, "R")
+    chord(display, 122); save(app, pid, display, file, baseline)
+    chord(display, 65360); chord(display, 115); type_keys(display, "twoz"); sleep_ms(200)
+    tap(display, 65288); tap(display, 65293); type_keys(display, "!")
+    save(app, pid, display, file, "one two! one\né é 界\r\nlast")
+    close_app(app, pid, display, window); XCloseDisplay(display)
+    println("PASS: C-s/C-r incremental search/repeat, direction, cancellation restores selection, failed-query repair, undo and C-x C-s saving")
+}

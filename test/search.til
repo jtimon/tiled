@@ -1,0 +1,82 @@
+mode cli
+import("../src/editor_buffers")
+import("../src/editor_commands")
+import("../src/command_discovery")
+
+main := proc() {
+    mut editor := EditorState.new("", "one two one\né é 界\r\nlast")
+    mut prompt := EditorBufferPrompt()
+    prompt.begin_search(editor, false)
+    prompt.mini.insert("one"); prompt.search_changed(editor)
+    assert(prompt.search.found && editor.nodes[0].view.cursor == 3 && editor.selected_text() == "one")
+    prompt.repeat_search(editor, false)
+    assert(prompt.search.anchor == 8 && editor.selected_text() == "one")
+    prompt.repeat_search(editor, false)
+    assert(prompt.search.anchor == 0 && prompt.search.wrapped && prompt.mini.hint == "Wrapped")
+    prompt.repeat_search(editor, true)
+    assert(prompt.search.anchor == 8 && prompt.search.wrapped && editor.nodes[0].view.cursor == 8)
+    prompt.mini.insert("!"); prompt.search_changed(editor)
+    assert(!prompt.search.found && prompt.mini.hint.contains("No match") && editor.selected_text() == "one")
+    prompt.mini.key(259, false); prompt.search_changed(editor)
+    assert(prompt.search.found && prompt.search.anchor == 8)
+    assert(prompt.accept(editor) == "Search accepted" && !prompt.search.active && !prompt.mini.active)
+    assert(editor.nodes[0].view.cursor == 8 && !editor.nodes[0].view.mark_active)
+
+    // Snapshot includes explicit mark and scroll; failed previews can be cancelled.
+    {
+        ref mut view : EditorView = editor.nodes[0].view
+        view.mark = 3; view.mark_active = true; view.mark_explicit = true
+        view.scroll_y = 2; view.scroll_x = 7
+    }
+    prompt.begin_search(editor, false)
+    prompt.mini.insert("界"); prompt.search_changed(editor)
+    assert(prompt.search.found && editor.selected_text() == "界")
+    prompt.cancel_with_editor(editor)
+    assert(editor.nodes[0].view.cursor == 8 && editor.nodes[0].view.mark == 3 && editor.nodes[0].view.mark_explicit)
+    assert(editor.nodes[0].view.scroll_y == 2 && editor.nodes[0].view.scroll_x == 7)
+    assert(!editor.buffers[0].dirty && !editor.undo_edit())
+
+    mut unicode := EditorState.new("", "é é é")
+    prompt.begin_search(unicode, false)
+    prompt.mini.insert("e"); prompt.search_changed(unicode)
+    assert(!prompt.search.found) // A partial combining cluster is not selected.
+    prompt.mini.insert("́"); prompt.search_changed(unicode)
+    assert(prompt.search.found && unicode.selected_text() == "é")
+    prompt.mini.key(259, false); prompt.search_changed(unicode)
+    assert(prompt.mini.input == "" && unicode.nodes[0].view.cursor == 0)
+    prompt.cancel_with_editor(unicode)
+
+    mut overlap := EditorState.new("", "ababa")
+    prompt.begin_search(overlap, false); prompt.mini.insert("aba"); prompt.search_changed(overlap)
+    prompt.repeat_search(overlap, false); assert(prompt.search.anchor == 2)
+    prompt.repeat_search(overlap, true); assert(prompt.search.anchor == 0)
+    prompt.cancel_with_editor(overlap)
+    overlap.move_buffer(true)
+    prompt.begin_search(overlap, true); prompt.mini.insert("aba"); prompt.search_changed(overlap)
+    assert(prompt.search.anchor == 2 && overlap.nodes[0].view.cursor == 2)
+    prompt.cancel_with_editor(overlap)
+    mut empty := EditorState.new("", "")
+    prompt.begin_search(empty, true); prompt.mini.insert("x"); prompt.search_changed(empty)
+    assert(!prompt.search.found); prompt.repeat_search(empty, false); prompt.cancel_with_editor(empty)
+    mut single := EditorState.new("", "one ---")
+    prompt.begin_search(single, true); prompt.mini.insert("one"); prompt.search_changed(single)
+    prompt.repeat_search(single, true)
+    assert(prompt.search.found && prompt.search.anchor == 0 && prompt.search.wrapped)
+    prompt.repeat_search(single, false)
+    assert(prompt.search.found && prompt.search.anchor == 0 && prompt.search.wrapped)
+    prompt.mini.input = "ONE"; prompt.search_changed(single)
+    assert(!prompt.search.found) // Literal search is case-sensitive.
+    prompt.mini.input = "longer than this entire buffer"; prompt.search_changed(single)
+    assert(!prompt.search.found)
+    prompt.cancel_with_editor(single)
+
+    commands := EditorCommands.new()
+    mut keys := KeyState()
+    assert(keys.event(commands.keys, "text", false, true, 83, 2, 1).command == "isearch-forward")
+    assert(keys.event(commands.keys, "isearch", false, true, 82, 2, 1).command == "isearch-backward")
+    assert(keys.event(commands.keys, "isearch", false, true, 257, 0, 1).command == "accept")
+    mut discovery := CommandDiscovery()
+    discovery.begin(commands.keys, "view", "terminal", false, true, true, Vec(Str).new(), false)
+    assert(!discovery.available("isearch-forward"))
+    println("PASS: incremental search, repeat/wrap/direction, failures/retry, Unicode, overlaps, cancellation and keymap contexts")
+}

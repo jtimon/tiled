@@ -30,9 +30,10 @@ compatibility review.
   C-v pastes, and C-x cuts a nonempty text selection but otherwise starts the
   normal C-x prefix. Thus plain C-v is not Emacs's page-forward command in
   text buffers. The selection-specific C-x binding can be removed in Til.
-- C-s saves and C-o opens a file, rather than Emacs's incremental search and
-  open-line. M-s/M-o are also convenience aliases. C-x C-s and C-x C-f remain
-  available. These are configurable defaults, not fixed command identities.
+- C-s/C-r now perform incremental literal search (#28); C-x C-s saves.
+  C-o still opens a file rather than Emacs's open-line. M-s/M-o remain
+  convenience save/open aliases, and C-x C-f opens a file. These defaults
+  remain configurable; Emacs-style editor bindings live in src/emacs_defaults.til.
 - Escape outside a text prompt requests application exit, with the usual
   unsaved-buffer checks; it is not an Emacs Meta prefix. Prompt Escape cancels.
   Revisit this default if it gets in the way of the Emacs workflow.

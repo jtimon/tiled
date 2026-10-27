@@ -1,0 +1,46 @@
+# priority: medium
+# category: features
+** FIXED #28 Add incremental forward and backward literal search
+
+Added EditorSearch and integrated it with the existing minibuffer, text command
+dispatch and discovery. C-s/C-r start forward/backward incremental literal
+search; within search they repeat/change direction through an isearch keymap
+which falls back only to minibuffer bindings. Both commands also work through
+M-x. Matches may overlap and must span complete graphemes. A missing match
+preserves the last preview with a hint; wraparound is labelled. Enter accepts
+the visible point and clears the temporary selection highlight. C-g/Escape or
+quit restores the original cursor, selection/explicit mark and scroll. Search
+does not modify document bytes or add undo entries.
+
+Per the user's direction, C-x C-s saves and C-s no longer saves. Existing
+M-s remains a convenience alias. Moved the built-in Emacs-style editor binding
+set into src/emacs_defaults.til, applied before user overrides. The copyable
+user-preset/first-install work remains in #27. Updated the default welcome
+text, configuration/keymap docs and Emacs-deviation inventory, plus save-key
+GUI fixtures.
+
+Verification with private installed Til 0.0.1-85cce10bd:
+- ./make.til built both hosts.
+- ASAN search, navigation, buffers, keymap, command_discovery and
+  unicode_editing passed; interpreted search passed.
+- Xvfb search_gui passed C-s/C-r entry/repeat, failed-query repair, acceptance,
+  selection restoration on cancel, document edits/undo and C-x C-s saving.
+- Xvfb navigation_gui passed after updating its save sequence.
+- Xvfb command_discovery_gui and keymap_gui passed both hosts; unicode_gui,
+  editor_terminal_gui, draft_save_gui, undo_gui, buffer_input and repeat passed.
+  These cover text saving, native dialogs, input routing and terminal forwarding.
+
+Case folding, regex, query history and a replacement prompt are outside this
+first slice. Grapheme-aligned matching deliberately does not select part of a
+combining cluster. See doc/configuration.org for precise behavior.
+
+*** Request
+
+Implement isearch-forward/backward with live query updates, repeat/direction
+changes, visible failure/wrap feedback, Enter acceptance and C-g restoration
+of the original cursor/selection/scroll. Use case-sensitive literal matching
+at grapheme boundaries, preserving document bytes and undo history.
+
+Use Ctrl+S/Ctrl+R for forward/backward search, including repeat/direction changes
+inside search. The user explicitly chose C-x C-s for saving, as in Emacs.
+Retain configurable commands/keymaps; broader presets are tracked in #27.
