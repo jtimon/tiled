@@ -42,6 +42,7 @@ Mode gui application. The TempleOS-inspired everything-in-one-app:
     Multiple buffers/tabs. File save/open via tinyfiledialogs.
 
 *** Git client (magit/egg replacement)
+    Dedicated tracker: [[file:25.org][#25 Magit/egg-style Git mode]].
     Status, diff, stage, commit, log — all from within tiled.
     No more switching to terminal for git operations.
     Replaces the emacs egg/magit workflow.

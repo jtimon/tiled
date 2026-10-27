@@ -1,0 +1,65 @@
+# priority: medium
+# category: features
+** OPEN #25 Add a Magit/egg-style Git mode to Tiled
+
+*** Goal
+
+Provide a keyboard-driven Git workflow inside Tiled, inspired by Emacs Magit
+and egg. Repository status, diffs, staging, commits and history should be
+structured editor views backed by named commands and configurable keymaps.
+This is an editor interaction mode; it does not require a new Til language mode.
+
+This gives the Git-client item in [[file:1.org][#1]] a dedicated implementation tracker.
+
+*** Initial slice
+
+- Discover the repository/worktree from the current buffer or chosen directory.
+  Keep repository identity explicit so several repositories can be open at once.
+- Show staged, unstaged and untracked changes in a refreshable status buffer,
+  with keyboard navigation and expandable file/diff sections.
+- Visit changed files at the relevant location; inspect staged and unstaged
+  diffs separately. Support staging/unstaging whole files, then individual hunks.
+- Compose commit messages in an editable buffer. Report Git exit status and
+  hook output, and preserve the message when a commit fails.
+- Browse commit history, inspect a commit's diff and visit historical file text
+  without confusing it with the editable working-tree file.
+- Expose actions through the existing named-command/M-x and contextual-keymap
+  mechanisms, with discoverable help for the active section.
+
+*** Integration requirements
+
+- Use the existing process facilities to invoke Git with separate arguments.
+  Parse machine-readable output and NUL-delimited paths where supported rather
+  than scraping terminal presentation or constructing shell command strings.
+- Keep operations responsive and refresh affected views after completion or
+  external repository changes; retain the user's section/focus where possible.
+- Coordinate file navigation and Git updates with live buffers and unsaved edits.
+  The working tree, Git index, commit contents and editor text are distinct states.
+- Reuse Tiled's buffer/view, command, keymap and prompt infrastructure. Keep the
+  repository/process model separate from rendering so it can serve a future
+  terminal frontend as well.
+
+*** Follow-on workflows
+
+Branch management, stash, fetch/pull/push, merge/conflict resolution, rebase,
+amend and finer-grained line staging can follow the initial status/commit loop.
+Specify their interaction and failure behavior as each slice is implemented.
+
+*** Acceptance checks
+
+- In temporary repositories with fixture identity/configuration, create tracked,
+  modified, deleted, renamed and untracked files and verify the displayed states.
+- Stage/unstage files and selected hunks, then verify the actual Git index and
+  resulting commit contents independently of the UI.
+- Exercise commit success and a rejecting hook, message retention, history and
+  revision-file navigation.
+- Cover filenames containing spaces, Unicode and leading dashes, linked Git
+  worktrees, multiple open repositories and external index changes.
+- Exercise the keyboard-driven status/diff/commit workflow with isolated GUI
+  fixtures; verify unsaved editor contents survive refresh and failed operations.
+
+Related: [[file:5.org][#5 Til commands and keybindings]],
+[[file:12.org][#12 terminal editor frontend]].
+
+References: [[https://magit.vc/][Magit]] and
+[[https://github.com/byplayer/egg][egg]].
