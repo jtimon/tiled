@@ -131,6 +131,19 @@ typed error. Further buffer/model extraction remains coordinated with #4.
 
 *** Installed Til compatibility feedback
 
+The ef2b9c557 recheck passed both builds, five ASAN embedding drivers and seven
+GUI drivers. The previously failing native command-table ownership, owned
+capture clone, throwing-index and native-exception probes now pass. Generated
+enum bindings also work for the compiled consumer. Permanent command-table
+copy/retention and native catch regressions were added to the existing embedding
+hosts. The application runtime design and init loader are unchanged; the prelude
+API remains ongoing work in the other session.
+
+Direct model export still fails on a generated nested default containing
+=nodes = own Vec__UndoNode.new()=, rejected as =unexpected token 'own'=. See
+=doc/tilvm.org= for the recheck and exact remaining finding. The report below
+records the earlier d3ae8b3f1 failures, not the current status of the fixed cases.
+
 The next agreed SDK handoff is a host-supplied named source prelude, reusing
 mode auto-import machinery. This removes the user-facing generated binding
 path without introducing =mode config= yet. =doc/tilvm.org= specifies scope,

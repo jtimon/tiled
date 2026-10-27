@@ -180,8 +180,9 @@ leave its text and region intact, show a status message and print full diagnosti
 the editor remains usable. Guest capture state or native side effects already
 performed are not rolled back by either failure handling or editor undo.
 
-The integration uses a separate typed registry, not captured =EditorAction=
-closures, avoiding the native closure ownership problem documented below.
+The integration uses a separate typed registry with explicit VM lifetime and
+context rules. The earlier captured =EditorAction= ownership failures documented
+below now pass the installed-SDK recheck; changing registry design is separate work.
 
 #+begin_src sh
 ./make.til
@@ -325,8 +326,38 @@ the caller then freed the closure box, and =EditorCommands.invoke= read it.
 The registry/callable ownership boundary must retain the closure or reject
 the escape, rather than depending on a local keep-alive call. The
 GUI now resolves named keys and invokes separately retained typed guest handles.
-Routing these through captured native EditorAction closures should still wait
-for that ownership contract to be settled and regression-tested.
+That captured-native path now passes the ownership regressions described below;
+the production typed guest registry remains unchanged.
+
+** Installed ef2b9c557 recheck
+
+The prelude API is still being developed in the separate #370 session and is
+not present in this installed SDK. This check did not change init loading.
+
+Both hosts and all five ASAN embedding drivers passed. The previous failure
+probes now pass for owned/borrowed adapters retained in native command tables,
+vector indexing in a throwing function, a compiled consumer of generated enum
+bindings, and a custom native exception caught by a larger host.
+
+The native retention checks are now permanent in =test/guest_transform_host.til=:
+ordinary =EditorCommands= registration, repeated calls, copying the table,
+independent owned captures, shared borrowed referents and teardown ordering.
+=test/guest_shared_host.til= now also catches =SharedEditError= directly in the
+compiled host, whose error inventory differs from the library's. Both run under
+ASAN with empty compiler PATH through their existing drivers.
+
+Seven Xvfb drivers passed: =live_buffers_gui=, =guest_commands_gui=, =init_gui=,
+=session_gui=, =clipboard_gui=, =keymap_gui= and =command_discovery_gui=.
+The native exception tag ABI changed upstream, so libraries and consumers were
+rebuilt together. Enum verification here covers the compiled consumer, not an
+extension of TilVm's native by-value enum marshalling.
+
+Remaining model-export finding: the generated binding now names nested fields,
+but emits =UndoTree(nodes = own Vec__UndoNode.new(), ...)=. Importing it stops at
+=unexpected token 'own'= (line 948 of the local =live_model_probe= binding).
+This still prevents the direct-model probe from passing; it does not affect
+the production value-only live-buffer boundary. Diagnostic log:
+=tmp/ef2_model_export.log=.
 
 ** Feedback to Til #370: installed d3ae8b3f1
 

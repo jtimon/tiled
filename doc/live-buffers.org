@@ -93,10 +93,11 @@ and these wrappers into the existing =gen/tiled_startup_api.til= entry point.
 There are no handwritten native function declarations.
 
 Errors cross FFI as explicit reply values and are raised locally by those
-wrappers. Testing found that numeric native throws IDs differ between the
-library and the larger host; a local catch could otherwise miss the error.
-Internal operation codes are scalar too: the current generated enum binding
-triggered a compiler failure. These compiler findings are tracked with #20.
+wrappers. At introduction, numeric native throws IDs differed between the
+library and the larger host, and generated enum bindings failed compilation.
+Both fixes now pass the [[file:tilvm.org][installed-SDK recheck]]. The explicit value boundary and
+scalar internal operation codes remain valid design choices; this upgrade does
+not change the live API. Full model export still needs further binding work.
 
 ** Verification
 

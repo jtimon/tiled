@@ -28,6 +28,12 @@ main := proc(support_root: Str) {
     assert(shared.shared_read() == "host:é界" && shared.shared_revision() == 1)
     retained := shared.shared_append(":native")!
     assert(retained == "host:é界:native" && shared.shared_revision() == 2)
+    // The host also imports TilVm and therefore has a different error-type
+    // inventory from this library. Custom throws must still match its catch.
+    mut native_caught := false
+    shared.shared_append("reject")?
+    catch (err: SharedEditError) { native_caught = true; assert(err.code == 7) }
+    assert(native_caught && shared.shared_read() == retained && shared.shared_revision() == 2)
 
     mut second := TilVm.new(support_root)
     second.load_file("shared_guest.til")!
