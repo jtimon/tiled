@@ -1,0 +1,59 @@
+mode cli
+import("../src/editor_buffers")
+import("../src/editor_commands")
+import("../src/command_discovery")
+
+main := proc() {
+    text := "é\r\né界\nlast\n"
+    mut editor := EditorState.new("", text)
+    assert(editor.goto_line("2") && editor.nodes[0].view.cursor == 4)
+    {
+        ref mut view : EditorView = editor.nodes[0].view
+        view.mark = 0; view.mark_active = true
+    }
+    for bad : Str in array(Str, "", "0", "5", "99", "-1", "+2", " 2", "2.0", "２", "999999999999999999999999999999999999999999") {
+        assert(!editor.goto_line(bad))
+        assert(editor.nodes[0].view.cursor == 4 && editor.nodes[0].view.mark_active)
+    }
+    editor.move_buffer(true, true)
+    assert(editor.selected_text() == text)
+    editor.move_buffer(false)
+    assert(editor.nodes[0].view.cursor == 0 && !editor.nodes[0].view.mark_active)
+    editor.move_buffer(true, true)
+    assert(editor.selected_text() == text)
+    editor.select_all(); assert(editor.selected_text() == text && !editor.nodes[0].view.mark_explicit)
+    assert(editor.goto_line("4") && editor.nodes[0].view.cursor == text.len())
+    assert(!editor.nodes[0].view.mark_active && !editor.buffers[0].dirty)
+    assert(!editor.undo_edit()) // Navigation creates no text undo entry.
+    {
+        ref mut view : EditorView = editor.nodes[0].view
+        view.mark = text.len(); view.mark_active = true; view.mark_explicit = true
+    }
+    editor.move_buffer(false)
+    assert(editor.selected_text() == text)
+    editor.arrange(0, EditorRect(width = 1000, height = 800)); assert(editor.split(true, 200, 80))
+    editor.next_view(); editor.move_buffer(true); editor.next_view()
+    assert(editor.nodes[editor.focused].view.cursor == 0)
+
+    mut prompt := EditorBufferPrompt()
+    prompt.begin(editor, BufferPromptKind.GotoLine)
+    prompt.mini.insert("999")
+    assert(prompt.accept(editor) == "" && prompt.mini.active && prompt.mini.hint != "")
+    assert(editor.nodes[editor.focused].view.cursor == 0)
+    prompt.mini.input = "3"
+    assert(prompt.accept(editor) == "Line 3" && !prompt.mini.active)
+    assert(editor.nodes[editor.focused].view.cursor == "é\r\né界\n".len())
+    prompt.begin(editor, BufferPromptKind.GotoLine); prompt.mini.insert("1"); prompt.cancel()
+    assert(editor.nodes[editor.focused].view.cursor == "é\r\né界\n".len())
+
+    mut empty := EditorState.new("", "")
+    assert(empty.goto_line("1") && !empty.goto_line("2"))
+    empty.select_all(); assert(!empty.nodes[0].view.selected())
+    commands := EditorCommands.new()
+    mut discovery := CommandDiscovery()
+    discovery.begin(commands.keys, "view", "text", false, true, true, Vec(Str).new(), false)
+    assert(discovery.available("goto-line") && discovery.available("select-all"))
+    discovery.context = "terminal"
+    assert(!discovery.available("goto-line") && !discovery.available("beginning-of-buffer"))
+    println("PASS: whole-buffer navigation, per-view selection, Unicode/CRLF line jumps, prompt retry/cancel and command contexts")
+}

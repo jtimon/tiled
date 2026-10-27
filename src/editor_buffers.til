@@ -3,7 +3,7 @@ mode lib
 import("editor_model")
 import("minibuffer")
 
-BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill }
+BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine }
 
 editor_buffer_choices := func(editor: EditorState, preferred: USize) returns Vec(MinibufferChoice) {
     mut ids := Vec(USize).new()
@@ -39,6 +39,11 @@ EditorBufferPrompt := struct {
 namespace:
     begin := func(mut self: EditorBufferPrompt, editor: EditorState, kind: BufferPromptKind) {
         self.kind = kind
+        if kind.is(BufferPromptKind.GotoLine) {
+            self.mini.begin("Go to line: ", Vec(MinibufferChoice).new())
+            self.mini.help = "Enter a one-based line number; C-g cancels"
+            return
+        }
         mut preferred := editor.nodes[editor.focused].view.buffer
         mut label := "Switch buffer: "
         if kind.is(BufferPromptKind.Switch) { preferred = editor.other_buffer(editor.focused) }
@@ -53,6 +58,15 @@ namespace:
     }
 
     accept := func(mut self: EditorBufferPrompt, mut editor: EditorState) returns Str {
+        if self.kind.is(BufferPromptKind.GotoLine) {
+            if !editor.goto_line(self.mini.input) {
+                self.mini.hint = "Enter an existing line number (1 or greater)"
+                return ""
+            }
+            line := self.mini.input.clone()
+            self.cancel()
+            return format("Line ", line)
+        }
         if self.kind.is(BufferPromptKind.ConfirmKill) {
             if self.mini.input == "no" {
                 self.cancel()

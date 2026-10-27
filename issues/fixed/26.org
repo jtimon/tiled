@@ -1,0 +1,34 @@
+# priority: medium
+# category: features
+** FIXED #26 Add basic whole-buffer navigation, selection and go-to-line
+
+Added beginning-of-buffer/end-of-buffer (Ctrl+Home/End, Shift extends),
+select-all (Ctrl+A and C-x h), and goto-line (M-g g and M-x). Commands use
+existing text keymaps and discovery; terminals retain their own input routing.
+The line prompt reuses the existing buffer prompt/minibuffer infrastructure.
+Invalid or excessive numeric input leaves it open without moving or clearing
+selection; C-g cancels. Valid input uses one-based logical lines, including
+empty buffers and trailing newlines. Navigation is per view and creates no text
+undo entries. Documented in doc/configuration.org; corrected its stale claim
+that grapheme-aware editing was unimplemented.
+
+Verification with private installed Til 0.0.1-85cce10bd:
+- ./make.til built both hosts.
+- test/navigation.til passed ASAN and interpreted: Unicode/CRLF, empty/final
+  lines, invalid/overflow input, mark/selection, shared views, no text undo,
+  prompt retry/cancel and text-vs-terminal command discovery.
+- Xvfb test/navigation_gui.til passed actual endpoint/shift/select-all bindings,
+  M-x goto-line, prefix goto-line, invalid-input cancellation, save and undo.
+- ASAN buffers, keymap, command_discovery and unicode_editing passed.
+- Xvfb command_discovery_gui passed both editor and standalone terminal.
+
+*** Request
+
+Add beginning/end-of-buffer, select-all and goto-line through the existing
+named commands and minibuffer. Keep navigation/selection per view and text
+unchanged. Support selection extension, Unicode/CRLF boundary correctness,
+one-based line numbers and retry/cancel for invalid input. Keep text-only
+commands out of terminal routing and respect contextual command discovery.
+
+Use the available private Unicode SDK for verification while Til #448 is
+pending integration. Larger search/save/session features can follow separately.

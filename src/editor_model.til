@@ -468,6 +468,52 @@ namespace:
         } else { view.clear_mark() }
         self.move_cursor(key)
     }
+    move_buffer := func(mut self: EditorState, end: Bool, extend: Bool = false) {
+        self.edit_boundary()
+        ref mut view : EditorView = self.nodes[self.focused].view
+        assert(self.buffers[view.buffer].terminal < 0)
+        if extend || view.mark_explicit {
+            if !view.mark_active { view.mark = view.cursor; view.mark_active = true }
+        } else { view.clear_mark() }
+        view.cursor = 0
+        if end { view.cursor = self.buffers[view.buffer].text.len() }
+    }
+    select_all := func(mut self: EditorState) {
+        self.edit_boundary()
+        ref mut view : EditorView = self.nodes[self.focused].view
+        assert(self.buffers[view.buffer].terminal < 0)
+        view.mark = 0; view.mark_active = true; view.mark_explicit = false
+        view.cursor = self.buffers[view.buffer].text.len()
+    }
+    // One-based logical lines; a trailing LF introduces an empty final line.
+    // Validate before changing the view. Bound parsing by the largest possible
+    // line count, avoiding integer overflow even for arbitrarily long input.
+    goto_line := func(mut self: EditorState, input: Str) returns Bool {
+        ref mut view : EditorView = self.nodes[self.focused].view
+        ref text : Str = self.buffers[view.buffer].text
+        assert(self.buffers[view.buffer].terminal < 0)
+        if input.len() == 0 { return false }
+        limit := text.len() + 1
+        mut line : USize = 0
+        for i in 0..input.len() {
+            byte := input.get(i).cast(U8).to_i64()
+            if byte < 48 || byte > 57 { return false }
+            digit := (byte - 48).to_usize()
+            if line > limit / 10 { return false }
+            if line == limit / 10 && digit > limit.mod(10) { return false }
+            line = line * 10 + digit
+        }
+        if line == 0 { return false }
+        mut current : USize = 1; mut position : USize = 0
+        while current < line && position < text.len() {
+            if text.get(position) == '\n' { current++ }
+            position++
+        }
+        if current != line { return false }
+        self.edit_boundary()
+        view.cursor = position; view.clear_mark()
+        return true
+    }
     selected_text := func(self: EditorState) returns Str {
         ref v : EditorView = self.nodes[self.focused].view
         return self.buffers[v.buffer].text.substr(v.selection_start(), v.selection_end() - v.selection_start()).clone()

@@ -25,6 +25,14 @@ namespace:
         c.bind("text", "C-z", "undo", true)
         c.bind("text", "C-S-z", "redo", true)
         c.bind("text", "C-x u", "undo-tree-visualize")
+        for name : Str in array(Str, "beginning-of-buffer", "end-of-buffer", "select-all", "goto-line") { c.keys.declare(name) }
+        c.bind("text", "C-Home", "beginning-of-buffer")
+        c.bind("text", "C-End", "end-of-buffer")
+        c.bind("text", "C-S-Home", "beginning-of-buffer")
+        c.bind("text", "C-S-End", "end-of-buffer")
+        c.bind("text", "C-a", "select-all")
+        c.bind("text", "C-x h", "select-all")
+        c.bind("text", "M-g g", "goto-line")
         for name : Str in array(Str, "quit", "save-buffer", "session-save", "find-file", "switch-buffer", "list-buffers", "kill-buffer", "new-terminal",
             "split-below", "split-right", "other-view", "close-view", "only-view", "send-prefix", "set-mark", "cut",
             "left", "right", "up", "down", "home", "end", "newline", "backspace", "delete", "accept", "complete", "previous-choice", "next-choice") { c.keys.declare(name) }

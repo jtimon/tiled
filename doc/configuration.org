@@ -109,6 +109,30 @@ are deferred.
 
 ** Buffers and the minibuffer
 
+*** Whole-buffer navigation and selection
+
+| Binding | Named command | Action |
+|---------+---------------+--------|
+| Ctrl+Home | beginning-of-buffer | Move to the start of the text buffer |
+| Ctrl+End | end-of-buffer | Move to the end of the text buffer |
+| Ctrl+Shift+Home/End | beginning-of-buffer / end-of-buffer | Extend selection to that endpoint |
+| Ctrl+A or C-x h | select-all | Select the entire text buffer |
+| M-g g | goto-line | Prompt for a one-based logical line number |
+
+These commands also work through =M-x= and can be rebound in init. They apply
+to editable text views; terminal input retains its own bindings. Plain endpoint
+movement clears an ordinary selection; an explicit mark still extends it, as
+with arrow movement. Selection is per view, including when two views share text.
+
+=goto-line= moves to the start of an existing line and clears the selection.
+An empty buffer has line 1, and a trailing newline introduces an empty final
+line. CRLF counts as one line break. Empty, non-decimal, zero and out-of-range
+input leave the prompt open with a hint; edit the number and retry or use
+=C-g= to cancel without moving. Navigation and selection do not modify text or
+create undo entries.
+
+*** Buffer commands
+
 | Binding | Action                                      |
 |---------+---------------------------------------------|
 | C-x b   | Switch the focused pane to a loaded buffer   |
@@ -172,7 +196,7 @@ typing/pasting replaces it, and Backspace/Delete removes it. Without a
 nonempty region, =C-x= remains Tiled's command prefix. Clear a selection with
 =C-g= before using a =C-x= prefix command if necessary. Host minibuffers and
 pending prefix sequences take priority. UTF-8 movement/deletion respects
-codepoint boundaries; full grapheme-aware text editing remains future work.
+extended grapheme boundaries; see [[file:unicode.org][Unicode editing and rendering]].
 
 ** Terminal buffers
 

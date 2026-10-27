@@ -585,6 +585,9 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                     if editor.buffers[current].undo.branch(direction) { status_msg = "Redo branch selected" }
                     else { status_msg = "No alternate redo branch here" }
                 } else if command == "newline" { live_editor_insert("\n") }
+                else if command == "beginning-of-buffer" || command == "end-of-buffer" { editor.move_buffer(command == "end-of-buffer", command_mods.band(1) != 0) }
+                else if command == "select-all" { editor.select_all() }
+                else if command == "goto-line" { prompt.begin(editor, BufferPromptKind.GotoLine) }
                 else if command == "backspace" { editor.backspace(true) }
                 else if command == "delete" { editor.delete_forward(true) }
                 else {
