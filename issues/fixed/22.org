@@ -1,0 +1,42 @@
+# priority: medium
+# category: features
+** FIXED #22 Package a relocatable Tiled installation
+
+Added =./make.til install --prefix=PATH= for fresh Linux application paths.
+It builds both development hosts, stages a separate installed Tiled profile,
+and packages the required native library closure, generated binding, terminfo
+and matching SDK src/lib/vendor assets. No compiler executable or personal
+configuration is installed. Existing application paths are refused rather than
+overwritten; in-place upgrade/uninstall is later work.
+
+The installed executable uses a basename shared dependency and
+=$ORIGIN/../lib/tiled= RUNPATH. Runtime discovery uses the OS executable path,
+and the installed guest binding links the colocated library relatively. The
+native host and VM therefore keep one library instance after relocation.
+Development paths remain available for ordinary builds. Standalone tilminal
+continues its existing development/compiled-config path.
+
+Verification:
+- =./make.til install --prefix=tmp/package-smoke= built both hosts and installed
+  Tiled. Empty-PATH version execution and readelf checks passed.
+- Xvfb =test/install_gui.til= passed: private compiler/SDK and source build,
+  existing-destination refusal, deletion of build/SDK inputs, relocation into
+  a spaced path, unrelated cwd, empty PATH/LD_LIBRARY_PATH, private init/helpers,
+  native/guest shared settings, key/M-x edits, save/undo, terminal cwd/TERMINFO,
+  and clean exit. No real checkout or SDK was moved/removed.
+- ASAN =init_model= passed with empty PATH.
+- Xvfb regressions =init_gui=, =live_buffers_gui=, =session_gui=, =terminal_gui=,
+  =editor_terminal_gui= and =terminal_fullscreen_gui= passed (including both hosts
+  and less/vim.tiny/top where applicable).
+- Installation contract, layout, dependencies and test are in =doc/install.org=.
+
+*** Request
+
+Install Tiled and its matching runtime assets into an explicit prefix. Resolve
+SDK, binding, native library and terminfo locations from the installed layout,
+without checkout paths or compiler executables at runtime. Keep user config
+and relative helper imports independent of installation paths.
+
+Verify with a temporary source/SDK build, remove those inputs, relocate the
+installed prefix (including spaces in its path), and exercise init, guest edits
+and terminal startup with a private HOME and empty compiler PATH.

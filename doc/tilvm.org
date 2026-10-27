@@ -107,11 +107,11 @@ example no longer imports it. =~/.tiled/init.til=, its zero-argument =init()= an
 relative helper imports remain. Real-executable tests run with no API imports
 and no compiler on PATH, including callbacks defined in relative helpers.
 
-The application package must still ship its matching runtime assets and native
-library; hiding the import does not make a copied executable self-contained.
-Ownership of those assets and discovery of their installed locations belongs
-to Tiled's packaging work, not to user configuration or a Tiled-specific SDK
-builtin. The current build-time paths remain until that work is implemented.
+The [[file:install.org][application installer]] now ships the matching runtime assets and native
+library, with executable-relative lookup. Hiding the import does not make a
+copied executable self-contained: move the installed prefix as a unit. Asset
+packaging remains Tiled's responsibility, not user configuration or a Tiled-specific
+SDK builtin. Development builds still use their build-time paths.
 
 =mode config= is a possible later convenience using auto-imports and an explicit
 entry-point/policy contract. It is not necessary for this first slice. Neither

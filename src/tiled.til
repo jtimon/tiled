@@ -3,7 +3,7 @@ mode gui
 import("std/sys")
 import("editor")
 import("tiled_init")
-import("../gen/tiled_runtime")
+import("runtime_paths")
 
 BASE_VERSION := "0.0.1-"
 
@@ -29,7 +29,7 @@ main := proc(args: ..Str) {
         path := format(home, "/.tiled/init.til")
         if File.exists(path) {
             println("Loading ", path)
-            mut vm := TilVm.new(TILED_SDK)
+            mut vm := TilVm.new(tiled_sdk_path())
             mut guests := EditorGuestCommands()
             failure := tiled_load_init(vm, guests, path)
             if failure.is_some() { err := failure.unwrap(); println(err.to_str()); exit(1) }

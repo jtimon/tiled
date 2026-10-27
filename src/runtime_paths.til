@@ -1,0 +1,31 @@
+mode lib
+import("std/file")
+import("../gen/tiled_runtime")
+import("../gen/terminal_profile")
+link_c("runtime_paths.c")
+tiled_executable_directory := ext_proc() returns ref I8 {}
+realpath_str := ext_proc(path: Str) returns Str {}
+
+priv tiled_runtime_directory := proc() returns Str {
+    ref raw : I8 = tiled_executable_directory()
+    directory := Str.from_c_str(raw)
+    path := realpath_str(format(directory, "/../lib/tiled"))
+    if !File.is_dir(path) { panic("Tiled runtime directory is missing beside the executable") }
+    return path
+}
+tiled_sdk_path := proc() returns Str {
+    if TILED_PACKAGED { return format(tiled_runtime_directory(), "/sdk") }
+    return TILED_SDK.clone()
+}
+tiled_api_path := proc() returns Str {
+    if TILED_PACKAGED { return tiled_runtime_directory() }
+    return TILED_API_BASE.clone()
+}
+tiled_terminfo_path := proc() returns Str {
+    if TILED_PACKAGED {
+        path := format(tiled_runtime_directory(), "/terminfo")
+        if !File.is_dir(path) { panic("Tiled terminfo database is missing: ", path) }
+        return path
+    }
+    return TERMINAL_TERMINFO.clone()
+}

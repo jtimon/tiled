@@ -152,6 +152,12 @@ remain separate; no mode config was introduced. See =doc/tilvm.org= for the
 contract and tests, including empty PATH, unrelated cwd, source diagnostics,
 import deduplication and retained callbacks in helpers.
 
+The first relocatable Linux installation is implemented in #22. Its packaged
+SDK/bindings/libraries are found relative to the executable; the acceptance test
+removes its private source and build SDK before moving/running the installed
+prefix. Fresh installation is supported; upgrades and tilminal's loader migration
+remain separate. See =doc/install.org=.
+
 The installed d3ae8b3f1 SDK passed both host builds, all five embedding/ownership
 drivers under ASAN, and seven targeted GUI drivers. No application source
 changes were required. Native configuration string ownership and candidate-VM

@@ -1,0 +1,90 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+
+realpath_str := ext_proc(path: Str) returns Str {}
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(70) }
+chord := proc(display: Dynamic, key: UPtr) {
+    send(display, 65507, 1); tap(display, key); send(display, 65507, 0); sleep_ms(70)
+}
+wait_text := proc(app: Cmd, pid: I64, path: Str, expected: Str) {
+    for _ in 0..200 {
+        if File.exists(path) { if File.readfile(path) == expected { return } }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, format("installed application did not produce: ", expected))
+}
+main := proc(support_root: Str) {
+    assert(host_os() == "linux")
+    root := get_cwd_str()
+    base := format(root, "/tmp/install-test-", process_id().to_str())
+    build_root := format(base, "/build")
+    toolchain := format(base, "/toolchain")
+    original := format(base, "/original-prefix")
+    relocated := format(base, "/relocated prefix")
+    home := format(base, "/home")
+    work := format(base, "/unrelated directory")
+    for path : Str in array(Str, format(build_root, "/bin"), format(build_root, "/gen"), format(build_root, "/doc"),
+        format(toolchain, "/bin"), format(toolchain, "/lib"), format(home, "/.tiled"), work) { assert(mkdir_p(path) == 0) }
+    // Compile with a private installed SDK so removing it proves that runtime
+    // lookup cannot fall back to the SDK used to build the executable.
+    query := Cmd.new("sh", "-c", "command -v til"); query.capture_out(); query.run_checked()
+    compiler_output := query.out()
+    compiler := realpath_str(compiler_output.trim())
+    sdk := realpath_str(support_root)
+    assert(File.is_file(format(sdk, "/src/std/tilvm.til")))
+    assert(copy_file(compiler, format(toolchain, "/bin/til")) == 0)
+    assert(copy_tree(sdk, format(toolchain, "/lib/til")) == 0)
+    for directory : Str in array(Str, "src", "lib", "defaults", "examples") {
+        assert(copy_tree(directory, format(build_root, "/", directory)) == 0)
+    }
+    assert(copy_file("make.til", format(build_root, "/make.til")) == 0)
+    build := Cmd.new(format(toolchain, "/bin/til"), "run", "-o", "bin/make", "-c", "gen/make.c", "make.til", "install", format("--prefix=", original))
+    build.cwd(build_root).env("PATH", format(toolchain, "/bin:", get_env("PATH"))).capture()
+    status := build.run()
+    File.writefile(format(base, "/build.log"), format(build.out(), build.err()))
+    if status != 0 { panic("isolated installation failed:\n", build.out(), build.err()) }
+    // A second install must not clobber an existing application runtime.
+    repeat := Cmd.new(format(build_root, "/bin/make"), "install", format("--prefix=", original))
+    repeat.cwd(build_root).env("PATH", "").capture()
+    assert(repeat.run() != 0 && format(repeat.out(), repeat.err()).contains("already present"))
+    assert(!File.exists(format(original, "/lib/tiled/sdk/bin/til")))
+    api := File.readfile(format(original, "/lib/tiled/tiled_startup_api.til"))
+    assert(api.contains("link(\"./libtiled_startup.so\")") && !api.contains(build_root))
+    File.remove_tree(build_root); File.remove_tree(toolchain)
+    File.rename(original, relocated)
+    assert(!File.exists(original) && !File.exists(build_root) && !File.exists(toolchain))
+    binary := format(relocated, "/bin/tiled")
+    version := Cmd.new(binary, "-v"); version.cwd(work).env("PATH", "").env("LD_LIBRARY_PATH", "").capture()
+    assert(version.run() == 0 && version.out().starts_with("0.0.1-"))
+
+    font_query := Cmd.new("fc-match", "--format=%{file}", "monospace"); font_query.capture_out(); font_query.run_checked()
+    font := font_query.out()
+    file := format(home, "/notes.txt"); File.writefile(file, "base")
+    File.writefile(format(home, "/.tiled/options.til"), format("mode lib\nconfigure := proc() { mut config := tiled_options(); config.tile_left = false; config.width = 900; config.height = 640; config.font_path = ", fixture_quote(font), "; tiled_configure(config) }\n"))
+    File.writefile(format(home, "/.tiled/init.til"), "mode lib\nimport(\"options\")\nappend := proc() { h := tiled_current_buffer()!; text := tiled_buffer_text(h)!; tiled_buffer_replace(h, text.len(), 0, \"!\")! }\ninit := proc() { configure(); tiled_command(\"append\", \"append\"); tiled_bind(\"text\", \"F8\", \"append\"); tiled_bind(\"text\", \"F9\", \"save-buffer\") }\n")
+    app := Cmd.new(binary, file)
+    app.cwd(work).env("HOME", home).env("PATH", "").env("LD_LIBRARY_PATH", "").env("SHELL", "/bin/sh").env("ENV", "")
+    app.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout()
+    pid := app.start(); window := wait_window(app, pid, "Tiled - notes.txt")
+    display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
+    if is_null(display) { panic("run under xvfb-run") }
+    sleep_ms(250); XSetInputFocus(display, window, 2, 0); XFlush(display)
+    mut root_window : UPtr = 0; mut x : I32 = 0; mut y : I32 = 0
+    mut width : U32 = 0; mut height : U32 = 0; mut border : U32 = 0; mut depth : U32 = 0
+    XGetGeometry(display, window, root_window, x, y, width, height, border, depth)
+    require(app, pid, width == 900 && height == 640, "installed host and VM did not share configuration state")
+    tap(display, 65477); tap(display, 65478); wait_text(app, pid, file, "base!")
+    chord(display, 122); tap(display, 65478); wait_text(app, pid, file, "base")
+    send(display, 65513, 1); tap(display, 120); send(display, 65513, 0); type_text(display, "append")
+    tap(display, 65478); wait_text(app, pid, file, "base!")
+    chord(display, 120); tap(display, 116); wait_window(app, pid, "Tiled - *terminal-1*")
+    info := format(home, "/terminal-info")
+    type_text(display, format("printf '%s\\n%s' \"$TERMINFO\" \"$PWD\" > '", info, "'"))
+    wait_text(app, pid, info, format(relocated, "/lib/tiled/terminfo\n", work))
+    request_close(display, window); sleep_ms(200); type_text(display, "terminate")
+    for _ in 0..100 { if app.poll() { break }; sleep_ms(50) }
+    require(app, pid, app.poll(), "installed Tiled did not close"); assert(app.wait() == 0)
+    XCloseDisplay(display)
+    println("PASS: relocated installation, removed build/SDK inputs, private init/helpers, shared guest edits, undo and bundled terminfo")
+}

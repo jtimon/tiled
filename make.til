@@ -6,6 +6,7 @@ mode cli
 // Core and GUI support are loaded from that same installed distribution.
 import("std/sys")
 import("std/file")
+import("examples/install_tiled")
 
 get_cwd_str := ext_proc() returns Str {}
 realpath_str := ext_proc(path: Str) returns Str {}
@@ -29,7 +30,7 @@ library := proc(opt: Str) {
         "-c", "gen/terminal.c", "lib/libterminal/terminal.til").run_checked()
 }
 
-startup_library := proc(opt: Str) {
+startup_library := proc(opt: Str) returns Str {
     compiler := Cmd.new("sh", "-c", "command -v til")
     compiler.capture_out(); compiler.run_checked()
     output := compiler.out()
@@ -38,7 +39,7 @@ startup_library := proc(opt: Str) {
     prefix := bindir.substr(0, bindir.rfind("/").to_usize()).clone()
     sdk := format(prefix, "/lib/til")
     if !File.is_file(format(sdk, "/src/std/tilvm.til")) { panic("installed Til SDK not found beside compiler: ", sdk) }
-    File.writefile("gen/tiled_runtime.til", format("mode lib\n// Generated installed SDK location; rebuild after changing the Til installation.\nTILED_SDK := \"",
+    File.writefile("gen/tiled_runtime.til", format("mode lib\n// Generated development runtime locations.\nTILED_PACKAGED := false\nTILED_SDK := \"",
         sdk.replace("\\", "\\\\").replace("\"", "\\\""), "\"\nTILED_API_BASE := \"",
         format(get_cwd_str(), "/gen").replace("\\", "\\\\").replace("\"", "\\\""), "\"\n"))
     Cmd.new("til", "build", "--cpu=baseline", "--usize=64", opt,
@@ -55,6 +56,7 @@ startup_library := proc(opt: Str) {
         binding.replace("link(\"tiled_startup\")", format("link(\"", library.replace("\\", "\\\\").replace("\"", "\\\""), "\")")), "\n", helpers))
     // Retain the convenience copy; the canonical example needs no path rewriting.
     File.writefile("gen/tiled_init.til", File.readfile("defaults/init.til"))
+    return sdk
 }
 
 select_api := proc(mode: Str, prefix: Str = "") {
@@ -130,31 +132,41 @@ main := proc(args: ..Str) {
     mut mode := "static"
     mut opt := "--opt=0"
     mut prefix := ""
+    mut install_prefix := ""
     if args.len() > 0 { mode = args[0].clone() }
     if args.len() > 1 {
         for index in 1..args.len() {
             ref arg : Str = args[index]
             if arg.starts_with("--opt=") { opt = arg.clone() }
+            else if arg.starts_with("--prefix=") { install_prefix = arg.strip_prefix("--prefix=").clone() }
             else if arg.starts_with("--lib-prefix=") {
                 prefix = realpath_str(arg.strip_prefix("--lib-prefix="))
                 if prefix.len() == 0 { panic("installed library prefix does not exist") }
             } else { panic("unknown build option: ", arg) }
         }
     }
-    if (mode != "source" && mode != "static" && mode != "shared" && mode != "library") ||
+    if (mode != "source" && mode != "static" && mode != "shared" && mode != "library" && mode != "install") ||
         (opt != "--opt=0" && opt != "--opt=2" && opt != "--opt=3") {
-        panic("usage: ./make.til [source|static|shared|library] [--opt=0|--opt=2|--opt=3] [--lib-prefix=PATH], or summary|clean")
+        panic("usage: ./make.til [source|static|shared|library] [--opt=0|--opt=2|--opt=3] [--lib-prefix=PATH], install --prefix=PATH [--opt=...], or summary|clean")
     }
+    if mode == "install" {
+        if install_prefix.len() == 0 || prefix.len() > 0 { panic("install requires --prefix=PATH and builds its own static terminal library") }
+        if host_os() != "linux" { panic("the application install target currently supports Linux") }
+        install_prefix = install_tiled_destination(install_prefix)
+    } else if install_prefix.len() > 0 { panic("--prefix is only for install") }
     if prefix.len() > 0 && (mode == "source" || mode == "library") { panic("--lib-prefix is for static/shared consumers") }
     if mode != "source" {
         if host_os() != "linux" { panic("static/shared build staging currently supports Linux; use source on other hosts") }
         if prefix.len() == 0 { library(opt) }
     }
     if mode == "library" { select_api("shared"); return }
-    select_api(mode, prefix)
+    mut terminal_mode := mode.clone()
+    if mode == "install" { terminal_mode = "static" }
+    select_api(terminal_mode, prefix)
     terminal_profile()
-    startup_library(opt)
+    sdk := startup_library(opt)
     build("tiled", "src/tiled.til", opt)
     build("tilminal", "src/tilminal.til", opt)
     record_til_dependency()
+    if mode == "install" { install_tiled(install_prefix, opt, sdk) }
 }

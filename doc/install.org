@@ -1,0 +1,105 @@
+* Installing a relocatable Tiled runtime
+
+[[file:build.org][Build]] | [[file:configuration.org][Configuration]] | [[file:tilvm.org][TilVm]]
+
+** Install
+
+The first application installer targets Linux and a fresh application prefix:
+
+#+begin_src sh
+./make.til install --prefix="$HOME/.local/opt/tiled"
+"$HOME/.local/opt/tiled/bin/tiled"
+#+end_src
+
+=--opt=0|2|3= is also accepted. The installer builds with installed Til using
+baseline CPU and 64-bit USize, and builds both development hosts before staging
+the installed Tiled executable. It needs the usual compiler/build dependencies
+plus binutils =readelf=. No elevated privileges are needed for a writable prefix.
+
+The prefix may already contain other applications, but =bin/tiled= and
+=lib/tiled/= must not already exist. This first target deliberately does not
+overwrite an existing application or implement in-place upgrades/uninstall.
+Use a fresh prefix for another installation. It does not change HOME, init files,
+saved sessions, shell PATH, or the system Til installation.
+
+The installed layout is:
+
+#+begin_example
+PREFIX/
+  bin/tiled
+  lib/tiled/
+    libtiled_startup.so
+    libtilcore-<matching revision/target>.so
+    libtilrt-<matching revision/target>.so
+    tiled_startup_api.til
+    terminfo/
+    sdk/src/
+    sdk/lib/
+    sdk/vendor/
+  share/tiled/init.til
+  share/tiled/til-dependency.org
+#+end_example
+
+Copy the example into =~/.tiled/init.til= when desired; it has no application
+binding import. The whole prefix can be moved without rebuilding or editing
+user configuration. Move the runtime together with the executable, not the
+binary alone. The generated dependency record is copied into the package.
+
+This installs Tiled. Standalone tilminal remains a development executable until
+its compiled-configuration path is migrated; it is still built and regression
+checked by the normal build.
+
+** Runtime dependencies
+
+The package carries matching Til source/runtime assets needed by TilVm, generated
+bindings, native Til libraries and the terminal description. It contains no Til
+compiler executable and does not compile configuration at runtime. The SDK copy
+is intentionally conservative: src/lib/vendor are preserved, including their
+existing notices and prebuilt native dependencies. Minimizing that payload is
+separate from establishing a correct installed runtime.
+
+System dependencies remain: a compatible Linux system/graphics stack, fonts,
+and fontconfig unless =font_path= is explicitly configured. A GUI file-dialog
+provider is needed for native dialogs. Embedded terminals use the selected
+system shell/programs. This is relocatable within a compatible system, not a
+cross-architecture or universally static distribution.
+
+** Path and linking contract
+
+The installed executable is linked by shared-library basename with
+=$ORIGIN/../lib/tiled= RUNPATH. Its startup library's existing =$ORIGIN= RUNPATH
+locates its matching core/runtime dependencies. Only the built native dependency
+closure is copied, rather than all old libraries in =gen/lib/=.
+
+=src/runtime_paths.c= obtains the actual executable directory from the OS;
+=src/runtime_paths.til= resolves SDK, API and terminfo locations relative to it.
+It does not depend on argv[0], current working directory or a compiler search on
+PATH. The installed guest binding uses a relative shared-library link, so host
+and VM reach the same instance after relocation.
+
+The installer prepares a private build under =tmp/= with packaged runtime
+metadata and a named native link, leaving development bindings intact. The
+development executables continue using their existing build-time SDK/API and
+terminfo locations. Generated assets are produced by the build, not hand-edited.
+
+** Isolated acceptance test
+
+#+begin_src sh
+./make.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/check_install_gui -c tmp/check_install_gui.c test/install_gui.til /usr/local/lib/til
+#+end_src
+
+Pass the matching installed SDK root for a nondefault Til prefix. The test:
+- copies the compiler/SDK and current application sources into private build
+  inputs under =tmp/=;
+- installs through the real make.til target and checks existing-runtime refusal;
+- removes those build inputs and that SDK, then moves the prefix to a path
+  containing spaces;
+- creates private init/helper files after installation and launches from an
+  unrelated directory with empty PATH and LD_LIBRARY_PATH;
+- checks shared native/guest settings, key/M-x edits, native save and undo;
+- starts a shell and verifies relocated TERMINFO and inherited cwd;
+- closes cleanly without reading personal configuration or sessions.
+
+The test's build log is retained alongside its relocated package under
+=tmp/install-test-PID/=. It never renames or removes the real checkout or SDK.

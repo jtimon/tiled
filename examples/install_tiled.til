@@ -1,0 +1,87 @@
+mode lib
+import("std/sys")
+import("std/file")
+
+get_cwd_str := ext_proc() returns Str {}
+realpath_str := ext_proc(path: Str) returns Str {}
+
+install_copy := proc(source: Str, target: Str) {
+    if copy_file(source, target) != 0 { panic("could not install ", source, " as ", target) }
+}
+install_tree := proc(source: Str, target: Str) {
+    if copy_tree(source, target) != 0 { panic("could not install runtime tree: ", source) }
+}
+// Copy the built library closure, not old revisions or arbitrary scratch libs.
+install_library := proc(source_dir: Str, target_dir: Str, name: Str, mut copied: Set(Str)) {
+    if copied.has(name) { return }
+    copied.add(own name.clone())
+    source := format(source_dir, "/", name)
+    install_copy(source, format(target_dir, "/", name))
+    query := Cmd.new("readelf", "-d", source); query.capture_out(); query.run_checked()
+    output := query.out()
+    for line : Str in output.split("\n") {
+        if !line.contains("(NEEDED)") { continue }
+        start := line.find("["); end := line.find("]")
+        assert(start >= 0 && end > start)
+        dependency := line.substr((start + 1).to_usize(), (end - start - 1).to_usize()).clone()
+        if dependency.contains("/") { panic("library dependency is not relocatable: ", dependency) }
+        if File.is_file(format(source_dir, "/", dependency)) { install_library(source_dir, target_dir, dependency, copied) }
+        else if dependency.starts_with("libtil") { panic("missing built Til runtime dependency: ", dependency) }
+        // libc/libm/loader and other system libraries remain OS dependencies.
+    }
+}
+install_tiled_destination := proc(prefix: Str) returns Str {
+    mut destination := prefix.clone()
+    if !File.is_absolute(destination) { destination = format(get_cwd_str(), "/", destination) }
+    // This first installer handles fresh application paths; it never removes
+    // an existing runtime or modifies the user's init/session directories.
+    if File.exists(format(destination, "/lib/tiled")) || File.exists(format(destination, "/bin/tiled")) {
+        panic("Tiled is already present at this prefix; use a fresh application prefix: ", destination)
+    }
+    return destination
+}
+install_tiled := proc(prefix: Str, opt: Str, sdk: Str) {
+    root := get_cwd_str()
+    destination := install_tiled_destination(prefix)
+    work := format(root, "/tmp/tiled-install-", process_id().to_str())
+    assert(mkdir_p(format(work, "/gen/lib")) == 0)
+    assert(mkdir_p(format(work, "/bin")) == 0)
+    install_tree("src", format(work, "/src"))
+    install_tree("lib", format(work, "/lib"))
+    install_copy("gen/terminal_api.til", format(work, "/gen/terminal_api.til"))
+    File.writefile(format(work, "/gen/terminal_profile.til"), "mode lib\nTERMINAL_TERMINFO := \"\"\n")
+    File.writefile(format(work, "/gen/tiled_runtime.til"), "mode lib\nTILED_PACKAGED := true\nTILED_SDK := \"\"\nTILED_API_BASE := \"\"\n")
+    mut libraries := Set(Str).new()
+    install_library(format(root, "/gen/lib"), format(work, "/gen/lib"), "libtiled_startup.so", libraries)
+    // A named shared link produces a basename DT_NEEDED even without a SONAME.
+    // This private build directory contains no .a counterpart for this library.
+    binding := File.readfile("gen/tiled_startup_api.til")
+    absolute_link := format("link(\"", root.replace("\\", "\\\\").replace("\"", "\\\""), "/gen/lib/libtiled_startup.so\")")
+    assert(binding.contains(absolute_link))
+    File.writefile(format(work, "/gen/tiled_startup_api.til"), binding.replace(absolute_link, "link(\"tiled_startup\")"))
+    build := Cmd.new("til", "build", "--cpu=baseline", "--usize=64", opt, "-o", "bin/tiled", "-c", "gen/tiled.c", "src/tiled.til")
+    build.cwd(work).env("LIBRARY_PATH", format(work, "/gen/lib")).env("LD_LIBRARY_PATH", format(work, "/gen/lib"))
+    build.env("LD_RUN_PATH", "$ORIGIN/../lib/tiled")
+    build.run_checked()
+    elf := Cmd.new("readelf", "-d", format(work, "/bin/tiled")); elf.capture_out(); elf.run_checked()
+    dynamic := elf.out()
+    assert(dynamic.contains("[libtiled_startup.so]") && dynamic.contains("[$ORIGIN/../lib/tiled]"))
+    for line : Str in dynamic.split("\n") {
+        if line.contains("(NEEDED)") { if line.contains("/") { panic("installed executable retains an absolute library dependency: ", line) } }
+    }
+    runtime := format(work, "/payload/lib/tiled")
+    assert(mkdir_p(runtime) == 0)
+    for name : Str in libraries { install_copy(format(work, "/gen/lib/", name), format(runtime, "/", name)) }
+    File.writefile(format(runtime, "/tiled_startup_api.til"), binding.replace(absolute_link, "link(\"./libtiled_startup.so\")"))
+    install_tree("gen/terminfo", format(runtime, "/terminfo"))
+    for part : Str in array(Str, "src", "lib", "vendor") { install_tree(format(sdk, "/", part), format(runtime, "/sdk/", part)) }
+    assert(mkdir_p(format(destination, "/lib")) == 0)
+    assert(mkdir_p(format(destination, "/bin")) == 0)
+    assert(mkdir_p(format(destination, "/share/tiled")) == 0)
+    install_tree(runtime, format(destination, "/lib/tiled"))
+    install_copy(format(work, "/bin/tiled"), format(destination, "/bin/tiled"))
+    install_copy("defaults/init.til", format(destination, "/share/tiled/init.til"))
+    install_copy("doc/til-dependency.org", format(destination, "/share/tiled/til-dependency.org"))
+    File.remove_tree(work)
+    println("Installed Tiled: ", destination, "/bin/tiled")
+}

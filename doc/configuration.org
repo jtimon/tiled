@@ -360,8 +360,9 @@ and VM remain alive through the GUI loop; callbacks are destroyed before the
 VM at shutdown. Startup errors stop with diagnostics and reset staged settings
 and registrations; partial results are not adopted.
 
-Runtime assets are the matching installed Til SDK sources, generated startup
-binding and shared library. Their locations are fixed by the build. The host
+Runtime assets are the matching Til SDK sources, generated startup binding and
+shared library. [[file:install.org][Installed packages]] locate their bundled assets relative to the
+executable; development builds use their build-time locations. The host
 supplies a named =tiled-api= prelude importing that binding, with its base set
 to the build's runtime directory. Init and user helpers receive it implicitly;
 relative helper imports still resolve from their own files and diagnostics
@@ -370,9 +371,10 @@ dependencies are not recursively given the application prelude.
 
 Existing explicit imports of the same binding are deduplicated, but new configs
 need none. Prelude-provided public names cannot be redeclared by user modules.
-The build records the SDK and API directory; rebuild after moving runtime
-assets. User startup does not search PATH for Til. Fontconfig is still used
-unless =font_path= is set. Runtime packaging remains separate from this feature.
+Development builds record the SDK and API directory; rebuild those after moving
+their assets. Installed prefixes move as a unit. User startup does not search
+PATH for Til. Fontconfig is still used
+unless =font_path= is set.
 
 The old Tiled =init(mut config: TiledConfig)= signature is no longer loaded.
 Guest selected-text and general commands run through normal keybindings and M-x.

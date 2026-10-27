@@ -4,6 +4,11 @@
 
 ** Implemented and exercised
 
+- The Linux install target packages Tiled with its matching interpreter assets,
+  bindings, native libraries and terminfo. A relocation test removes its private
+  build/SDK inputs and checks real startup, guest commands, undo and terminal
+  paths from a relocated prefix with empty compiler PATH. See [[file:install.org][installation]].
+
 - [[file:../make.til][make.til]] uses the [[file:til-dependency.org][recorded installed Til]] to build Tiled and
   tilminal. The editor is imported by Tiled, with no separate editor example
   or build target.

@@ -30,12 +30,17 @@ to that path as a starting point. Tiled interprets it in-process and supplies
 its API automatically to init and user helper modules; no binding import is needed.
 Use =--no-session= to bypass persistence for one launch.
 
+For a relocatable Linux installation, use
+=./make.til install --prefix="$HOME/.local/opt/tiled"= with a fresh application
+prefix. See [[file:doc/install.org][installation and runtime assets]].
+
 ** Documentation
 
 - [[file:issues/summary.org][Open issues]] and [[file:issues/process.org][issue workflow]]
 - [[file:doc/bots.org][Agent instructions]]
 - [[file:doc/progress.org][Current progress and known limitations]]
 - [[file:doc/build.org][Building and running Tiled and tilminal]]
+- [[file:doc/install.org][Installing and relocating Tiled]]
 - [[file:doc/terminal.org][Standalone tilminal, shared terminal modules and tests]]
 - [[file:lib/libterminal/README.org][libterminal build/install API]] and [[file:doc/terminal-library-benchmark.org][linking measurements]]
 - [[file:doc/configuration.org][Startup and user configuration]]

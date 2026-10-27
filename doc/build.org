@@ -131,9 +131,14 @@ directory. The build keeps =gen/tiled_init.til= as a convenience copy of
 =defaults/init.til=; both now work without path substitution.
 The library-only terminal target does not build these startup assets.
 
+=./make.til install --prefix=PATH= additionally stages a relocatable Linux Tiled
+runtime, with bundled SDK assets, origin-relative linking and executable-relative
+runtime lookup. It uses a separate build profile; normal development outputs
+retain their current paths. See [[file:install.org][the install layout and isolated relocation test]].
+
 At runtime Tiled needs that SDK's source assets, the generated binding and
 shared library, but no Til/C compiler executable. The current development
-layout uses build-time absolute paths internally; rebuild if it is moved. The
+development layout uses build-time absolute paths internally; rebuild if it is moved. The
 host supplies the API import as a prelude, so user init/helper files need no
 binding paths. Tilminal's compiled init loader still needs the
 compiler and source checkout. See [[file:configuration.org][configuration and migration]].
