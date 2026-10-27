@@ -1,0 +1,49 @@
+# priority: medium
+# category: features
+** OPEN #23 Make Tiled installation and runtime packaging multiplatform
+
+*** Goal
+
+Extend Tiled's relocatable installation to macOS and Windows while preserving
+Linux support. Build on Til's existing platform-aware installation machinery
+where applicable, keeping application-specific runtime packaging in Tiled.
+
+*** Current state
+
+[[file:../fixed/22.org][#22]] implements a Linux-only installer. Its dependency discovery and
+relocation checks use =readelf=, ELF dependency names and =$ORIGIN= runtime
+linking. The executable-path helper has macOS and Windows branches, but those
+alone do not provide working or verified installations on those platforms.
+
+Til's own installer is platform-aware. Tiled additionally needs to package its
+matching embedded interpreter assets, generated API binding, shared native
+library dependencies and terminal resources. Ordinary executable installation
+does not automatically assemble that application runtime bundle.
+
+*** Scope
+
+- Review Til's installation helpers and target/platform abstractions; reuse
+  supported facilities and identify the remaining Tiled-specific work.
+- Replace Linux-only assumptions in Tiled's install build, library discovery,
+  naming, binding links and runtime loading with platform-appropriate handling.
+- Define relocatable macOS and Windows layouts, including native library lookup
+  and the resources required by terminal startup on each supported host.
+- Preserve one shared native API library instance for the compiled host and
+  interpreted user commands, with matching SDK/runtime versions.
+- Document platform prerequisites, supported layouts and verification status in
+  =doc/install.org=. Track concrete upstream gaps if the investigation finds any.
+
+*** Acceptance checks
+
+- Install and run Tiled on Linux, macOS and Windows using an explicit prefix.
+  Exercise each platform's native loader; cross-compilation alone is insufficient.
+- Use isolated source/SDK builds and private user configuration. Remove the
+  private build inputs, relocate the installed bundle into a path with spaces,
+  and launch from an unrelated working directory without a compiler on PATH.
+- Verify interpreted init and relative helper imports, shared native/guest
+  settings, guest edits through keybindings and M-x, save/undo, and terminal
+  startup with the platform's packaged resources.
+- Preserve fresh-destination checks and the existing Linux relocation test.
+
+Related: [[file:5.org][#5 configuration and extensions]] and
+[[file:../../doc/install.org][the current installation contract]].
