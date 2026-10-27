@@ -7,8 +7,10 @@
 Provide =emacs_defaults.til= and =vim_defaults.til= alongside a basic
 =init.til=. On installation, consider populating =$XDG_CONFIG_HOME/tiled/=
 (default =~/.config/tiled/=) with those examples only if the directory does
-not already exist. Keep =init.til= as the single loaded entry point; it imports
-the selected preset explicitly.
+not already exist or is completely empty. Keep =init.til= as the single loaded
+entry point; it imports the selected preset explicitly. The user clarified
+that Emacs should be enabled by default, with the Vim alternative commented
+immediately alongside it, and both helper files included in the installation.
 
 *** Current state
 
@@ -29,13 +31,16 @@ editing is separately tracked in [[file:11.org][#11]].
   example, Ctrl+A is currently select-all but Emacs uses it for line beginning;
   C-x on a selection currently cuts unless explicitly unbound.
 - Distinguish a limited Vim-oriented binding preset from the full modal behavior
-  in #11. Document supported behavior rather than claiming Vim compatibility.
+  in #11. The user prefers selecting Vim behavior through this preset rather
+  than adding a separate Evil-mode subsystem. Document supported behavior rather
+  than claiming Vim compatibility before modal-state support exists.
 - Keep installed templates available in the application prefix. Define when
   and under whose HOME/XDG root first-install copying occurs, including system
   installs, before changing the installer's current no-user-config-write policy.
-- If first-install copying is adopted, only create a complete example directory
-  when that directory is absent. Preserve any existing directory and files,
-  including an existing directory without init.til. Never select a preset by
+- First-install copying should create a complete example directory when the
+  selected config directory is absent or completely empty. Preserve every
+  nonempty directory, including one without init.til or containing only hidden
+  entries. Never select a preset by
   silently loading multiple entry points or migrating personal configuration.
 
 *** Acceptance

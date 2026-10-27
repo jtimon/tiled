@@ -13,7 +13,7 @@
 *** [[./open/25.org][#25]] Add a Magit/egg-style Git mode to Tiled
 *** [[./open/27.org][#27]] Provide Emacs/Vim preset modules and first-install configuration examples
 ** Low
-*** [[./open/11.org][#11]] Offer an optional Vim/Evil-style editing mode
+*** [[./open/11.org][#11]] Provide Vim-style editing through a configurable preset
 * Examples
 ** Low
 *** [[./open/1.org][#1]] tiled: editor, window manager, terminal and more
