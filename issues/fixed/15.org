@@ -1,8 +1,45 @@
 # priority: medium
 # category: features
-** OPEN #15 Extract locally validated Unicode support to Til std
+** FIXED #15 Extract locally validated Unicode support to Til std
 
-*** Local implementation completed
+*** Extraction completed
+
+The extraction adds UTF-8 methods to core =Str= plus a separate =Utf8Read=
+decoding result, without changing Str's fields or byte-offset semantics.
+Grapheme operations and versioned data now live in =std/unicode=. The generator
+and conformance corpus moved with them. Tiled's duplicate implementation/data
+and primitive test are removed; editor/prompt/renderer callers use the installed
+core/std API. Terminal cell-width policy stays in libterminal, whose UTF-8
+encoder/decoder now delegate to core Str. Editor integration tests remain here.
+
+Til work is isolated in =til_worktrees/unicode-std=, based on =d2e52f609=,
+and tracked in [[https://github.com/jtimon/til/blob/master/issues/fixed/443.org][Til #443]]. The extraction is preserved in =e9f6e30e6=;
+=85cce10bd= adds the central =LICENSE/unicode.txt= notice and SDK license
+packaging. Tiled was verified against a private installed SDK stamped
+=0.0.1-85cce10bd=. Upstream integration/system installation is a separate step;
+build this Tiled revision with an installed SDK containing that work.
+
+The Tiled bundle now includes the SDK's central LICENSE directory. Validation
+with a fresh compiler-only SDK also exposed the installer's assumption that an
+optional installed-library =lib/= directory always exists. It now copies that
+directory only when present, while requiring src/vendor/LICENSE assets.
+
+Verification:
+- Both hosts built with =./make.til= using the private installed SDK on PATH.
+- ASAN =unicode_editing=, =terminal_model=, =terminal_input=,
+  =terminal_alternate= and =init_model= passed. The init-failure diagnostic is
+  an expected test case. Interpreted =unicode_editing= and =terminal_model= passed.
+- Xvfb =unicode_gui=, =init_gui=, =live_buffers_gui=, =terminal_font_gui= and
+  =editor_terminal_gui= passed with isolated configuration and sessions.
+- =install_gui= passed with a compiler-only SDK: the bundle includes the Unicode
+  and MIT notices, then runs after its private build/SDK inputs are removed and
+  the prefix is relocated. Guest code uses core UTF-8 and std graphemes to append
+  a combining mark, save and undo through the shared live-buffer API.
+- Til's focused extraction/license follow-up passed its full 467/467 suite,
+  including all 766 official grapheme cases compiled and interpreted. Performance
+  experiments were excluded from the migration; timings are not used as benchmarks.
+
+*** Earlier local implementation
 
 The local-first phase is implemented and verified. =lib/libunicode/unicode.til=
 provides UTF-8 encoding/validation/streaming decode and Unicode 17.0 extended
@@ -32,9 +69,8 @@ Verification:
   use private HOME/Xvfb fixtures, real character events, independent glyph
   pixel comparisons, clipboard/undo, Unicode filenames and both hosts' prompts.
 
-Remaining: coordinate the eventual Til std API/extraction, reuse the local
-tests, and consolidate terminal/editor primitives against the installed API.
-No Til repository or system installation was changed in this phase.
+The subsequent extraction described above completed the local-first handoff.
+No Til repository or system installation was changed during this earlier phase.
 
 *** Local-first decision
 

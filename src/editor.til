@@ -252,7 +252,7 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     mut name := editor_buffer_name(buffer)
     if buffer.recovery_note.len() > 0 { name = format(name, " [", buffer.recovery_note, "]") }
     if buffer.dirty { name = format(name, " *") }
-    position := format("Ln ", (cursor_row + 1).to_str(), " Col ", (unicode_column(buffer.text, start, view.cursor) + 1).to_str())
+    position := format("Ln ", (cursor_row + 1).to_str(), " Col ", (grapheme_count(buffer.text, start, view.cursor) + 1).to_str())
     position_w := editor_text_width(font, position, size)
     mut name_w := rect.width - 16
     if rect.width > position_w + 100 { name_w = rect.width - position_w - 32 }
@@ -473,7 +473,7 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                 if terminal >= 0 && !prompting {
                     terminals.forward(editor, terminal, key, mods, action)
                 } else if key_text_event(key, mods, action) {
-                    typed := unicode_encode(key.cast(I64))
+                    typed := Str.from_codepoint(key.cast(I64))
                     if undo_prompt.mini.active { undo_prompt.mini.insert(typed) }
                     else if exit_prompt.mini.active { exit_prompt.mini.insert(typed) }
                     else if prompt.mini.active { prompt.mini.insert(typed) }

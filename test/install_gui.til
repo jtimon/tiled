@@ -35,6 +35,9 @@ main := proc(support_root: Str) {
     assert(File.is_file(format(sdk, "/src/std/tilvm.til")))
     assert(copy_file(compiler, format(toolchain, "/bin/til")) == 0)
     assert(copy_tree(sdk, format(toolchain, "/lib/til")) == 0)
+    // Model a fresh compiler-only SDK even when the supplied SDK has extra
+    // installed libraries. Only this test's private copy is changed.
+    File.remove_tree(format(toolchain, "/lib/til/lib"))
     for directory : Str in array(Str, "src", "lib", "defaults", "examples") {
         assert(copy_tree(directory, format(build_root, "/", directory)) == 0)
     }
@@ -49,6 +52,10 @@ main := proc(support_root: Str) {
     repeat.cwd(build_root).env("PATH", "").capture()
     assert(repeat.run() != 0 && format(repeat.out(), repeat.err()).contains("already present"))
     assert(!File.exists(format(original, "/lib/tiled/sdk/bin/til")))
+    assert(!File.exists(format(original, "/lib/tiled/sdk/lib")))
+    assert(File.is_file(format(original, "/lib/tiled/sdk/src/std/unicode/grapheme_data.til")))
+    assert(File.is_file(format(original, "/lib/tiled/sdk/LICENSE/unicode.txt")))
+    assert(File.is_file(format(original, "/lib/tiled/sdk/LICENSE/MIT.txt")))
     api := File.readfile(format(original, "/lib/tiled/tiled_startup_api.til"))
     assert(api.contains("link(\"./libtiled_startup.so\")") && !api.contains(build_root))
     File.remove_tree(build_root); File.remove_tree(toolchain)
@@ -62,7 +69,7 @@ main := proc(support_root: Str) {
     font := font_query.out()
     file := format(home, "/notes.txt"); File.writefile(file, "base")
     File.writefile(format(home, "/.config/tiled/options.til"), format("mode lib\nconfigure := proc() { mut config := tiled_options(); config.tile_left = false; config.width = 900; config.height = 640; config.font_path = ", fixture_quote(font), "; tiled_configure(config) }\n"))
-    File.writefile(format(home, "/.config/tiled/init.til"), "mode lib\nimport(\"options\")\nappend := proc() { h := tiled_current_buffer()!; text := tiled_buffer_text(h)!; tiled_buffer_replace(h, text.len(), 0, \"!\")! }\ninit := proc() { configure(); tiled_command(\"append\", \"append\"); tiled_bind(\"text\", \"F8\", \"append\"); tiled_bind(\"text\", \"F9\", \"save-buffer\") }\n")
+    File.writefile(format(home, "/.config/tiled/init.til"), "mode lib\nimport(\"options\")\nimport(\"std/unicode\")\nappend := proc() { h := tiled_current_buffer()!; text := tiled_buffer_text(h)!; mark := Str.from_codepoint(0x301); assert(mark.read_utf8(0).value == 0x301); joined := format(text, mark); assert(joined.is_valid_utf8() && grapheme_count(joined, 0, joined.len()) == 4); tiled_buffer_replace(h, text.len(), 0, mark)! }\ninit := proc() { configure(); tiled_command(\"append\", \"append\"); tiled_bind(\"text\", \"F8\", \"append\"); tiled_bind(\"text\", \"F9\", \"save-buffer\") }\n")
     app := Cmd.new(binary, file)
     app.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").env("LD_LIBRARY_PATH", "").env("SHELL", "/bin/sh").env("ENV", "")
     app.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout()
@@ -74,10 +81,11 @@ main := proc(support_root: Str) {
     mut width : U32 = 0; mut height : U32 = 0; mut border : U32 = 0; mut depth : U32 = 0
     XGetGeometry(display, window, root_window, x, y, width, height, border, depth)
     require(app, pid, width == 900 && height == 640, "installed host and VM did not share configuration state")
-    tap(display, 65477); tap(display, 65478); wait_text(app, pid, file, "base!")
+    combined := format("base", Str.from_codepoint(0x301))
+    tap(display, 65477); tap(display, 65478); wait_text(app, pid, file, combined)
     chord(display, 122); tap(display, 65478); wait_text(app, pid, file, "base")
     send(display, 65513, 1); tap(display, 120); send(display, 65513, 0); type_text(display, "append")
-    tap(display, 65478); wait_text(app, pid, file, "base!")
+    tap(display, 65478); wait_text(app, pid, file, combined)
     chord(display, 120); tap(display, 116); wait_window(app, pid, "Tiled - *terminal-1*")
     info := format(home, "/terminal-info")
     type_text(display, format("printf '%s\\n%s' \"$TERMINFO\" \"$PWD\" > '", info, "'"))
@@ -86,5 +94,5 @@ main := proc(support_root: Str) {
     for _ in 0..100 { if app.poll() { break }; sleep_ms(50) }
     require(app, pid, app.poll(), "installed Tiled did not close"); assert(app.wait() == 0)
     XCloseDisplay(display)
-    println("PASS: relocated installation, removed build/SDK inputs, private init/helpers, shared guest edits, undo and bundled terminfo")
+    println("PASS: relocated compiler-only SDK, removed build inputs, guest Unicode core/std, shared edits, undo and bundled terminfo")
 }

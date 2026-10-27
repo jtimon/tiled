@@ -1,5 +1,5 @@
 mode lib
-import("../lib/libunicode/unicode")
+import("std/unicode")
 
 // Character callbacks carry scalars, independently of physical shortcut keys.
 key_text_event := func(code: I32, mods: I32, action: I32) returns Bool {

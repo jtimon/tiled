@@ -38,6 +38,9 @@ main := proc() {
     crlf.move_cursor(262); assert(crlf.nodes[0].view.cursor == 4)
     crlf.backspace(); assert(crlf.buffers[0].text == "é界")
     assert(crlf.undo_edit()); assert(crlf.buffers[0].text == "é\r\n界")
+    crlf.move_cursor(269); assert(crlf.nodes[0].view.cursor == 7)
+    crlf.move_cursor(265); assert(crlf.nodes[0].view.cursor == 2)
+    crlf.move_cursor(264); assert(crlf.nodes[0].view.cursor == 7)
     // Inserting a base before an existing mark joins a cluster. The active point
     // moves to its end; other points never remain inside the newly joined bytes.
     mut join := EditorState.new("", "́a")

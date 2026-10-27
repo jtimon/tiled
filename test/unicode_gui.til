@@ -62,7 +62,7 @@ main := proc() {
     SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR)
     assert(GetGlyphInfo(font, 233).value == 233)
     shortened := minibuffer_tail(font, "aaaaaaaaé", 28, text_measure(font, "...é", 28))
-    assert(shortened == "...é" && unicode_valid(shortened))
+    assert(shortened == "...é" && shortened.is_valid_utf8())
     display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
     if is_null(display) { panic("run under xvfb-run") }
     app := Cmd.new(editor_binary, file); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("LC_ALL", "C.UTF-8").env("XMODIFIERS", "")

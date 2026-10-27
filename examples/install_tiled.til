@@ -74,7 +74,10 @@ install_tiled := proc(prefix: Str, opt: Str, sdk: Str) {
     for name : Str in libraries { install_copy(format(work, "/gen/lib/", name), format(runtime, "/", name)) }
     File.writefile(format(runtime, "/tiled_startup_api.til"), binding.replace(absolute_link, "link(\"./libtiled_startup.so\")"))
     install_tree("gen/terminfo", format(runtime, "/terminfo"))
-    for part : Str in array(Str, "src", "lib", "vendor") { install_tree(format(sdk, "/", part), format(runtime, "/sdk/", part)) }
+    for part : Str in array(Str, "src", "vendor", "LICENSE") { install_tree(format(sdk, "/", part), format(runtime, "/sdk/", part)) }
+    // A compiler-only SDK has no installed-library directory. Preserve it when
+    // present, but core/std (including Unicode data) always come from src/.
+    if File.exists(format(sdk, "/lib")) { install_tree(format(sdk, "/lib"), format(runtime, "/sdk/lib")) }
     assert(mkdir_p(format(destination, "/lib")) == 0)
     assert(mkdir_p(format(destination, "/bin")) == 0)
     assert(mkdir_p(format(destination, "/share/tiled")) == 0)

@@ -160,7 +160,8 @@ has been replaced by the persistent-session implementation.
   input queuing, resize, final-output draining and teardown.
 - [[file:../lib/libterminal/model.til][model.til]]: terminal screen grid, incremental escape parser, cursor,
   scrolling regions, rendition, keypad modes and query replies.
-- [[file:../lib/libterminal/text.til][text.til]]: incremental UTF-8 and Unicode 17 scalar-width tables.
+- [[file:../lib/libterminal/text.til][text.til]]: adapters to core Str's incremental UTF-8 API and local
+  Unicode 17 scalar-width tables.
 - [[file:../lib/libterminal/input.til][input.til]]: headless encoding of host-supplied ordered key/text events.
 - [[file:../lib/libterminal/terminal.til][terminal.til]]: host-owned session, screen and input state; explicit
   =start=, =resize=, =pump=, =event= and =close= operations.

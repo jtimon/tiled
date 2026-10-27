@@ -22,7 +22,7 @@ namespace:
     include := func(mut f: TextFont, text: Str) {
         mut pos : USize = 0
         while pos < text.len() {
-            scalar := unicode_read(text, pos); pos = scalar.end
+            scalar := text.read_utf8(pos); pos = scalar.end
             if scalar.value < 127 { continue }
             code := scalar.value.to_i32()
             if !f.codes.has(code) { f.codes.add(own code); f.dirty = true }
@@ -55,7 +55,7 @@ text_glyph_advance := func(font: Font, code: I64, size: I32) returns F32 {
 text_measure := func(font: Font, text: Str, size: I32) returns I32 {
     mut pos : USize = 0; mut pen : F32 = 0; mut width : F32 = 0
     while pos < text.len() {
-        scalar := unicode_read(text, pos); pos = scalar.end
+        scalar := text.read_utf8(pos); pos = scalar.end
         if scalar.value == 10 { if pen > width { width = pen }; pen = 0 }
         else if scalar.value == 9 { pen = pen + text_glyph_advance(font, 32, size) * 4 }
         else { pen = pen + text_glyph_advance(font, scalar.value, size) }
@@ -66,7 +66,7 @@ text_measure := func(font: Font, text: Str, size: I32) returns I32 {
 text_draw := proc(font: Font, text: Str, x: I32, y: I32, size: I32, color: Color) {
     mut pos : USize = 0; mut pen := x.to_f32(); mut row := y.to_f32()
     while pos < text.len() {
-        scalar := unicode_read(text, pos); pos = scalar.end
+        scalar := text.read_utf8(pos); pos = scalar.end
         code := scalar.value
         if code == 10 { pen = x.to_f32(); row = row + size.to_f32() }
         else if code == 9 { pen = pen + text_glyph_advance(font, 32, size) * 4 }

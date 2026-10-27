@@ -34,8 +34,9 @@ PREFIX/
     tiled_startup_api.til
     terminfo/
     sdk/src/
-    sdk/lib/
+    sdk/lib/             # only when the build SDK has installed libraries
     sdk/vendor/
+    sdk/LICENSE/
   share/tiled/init.til
   share/tiled/til-dependency.org
 #+end_example
@@ -55,8 +56,11 @@ checked by the normal build.
 The package carries matching Til source/runtime assets needed by TilVm, generated
 bindings, native Til libraries and the terminal description. It contains no Til
 compiler executable and does not compile configuration at runtime. The SDK copy
-is intentionally conservative: src/lib/vendor are preserved, including their
-existing notices and prebuilt native dependencies. Minimizing that payload is
+is intentionally conservative: src/vendor/LICENSE and any installed-library lib directory
+are preserved, including their notices and prebuilt native dependencies. A fresh
+compiler-only SDK has no lib directory. Unicode data live under src/std; the
+Unicode notice is in LICENSE/unicode.txt alongside the other license notices.
+Minimizing that payload is
 separate from establishing a correct installed runtime.
 
 System dependencies remain: a compatible Linux system/graphics stack, fonts,

@@ -170,7 +170,7 @@ namespace:
     }
     clamp_view := func(mut view: EditorView, editor: EditorState) {
         ref text : Str = editor.buffers[view.buffer].text
-        view.cursor = unicode_floor(text, view.cursor)
+        view.cursor = grapheme_floor(text, view.cursor)
     }
     recover_files := proc(mut out: EditorCheckpoint) returns I64 {
         mut warnings : I64 = 0

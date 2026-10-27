@@ -44,54 +44,62 @@ support. Select a font containing the scripts you use. Full IME composition
 UI, complex shaping and visual bidi navigation remain later rendering/input
 work; committed scalar input delivered by GLFW is handled now.
 
-** Local implementation and later extraction
+** Til core and std implementation
 
-=lib/libunicode/unicode.til= is pure Til, independent of GUI, terminal, editor
-and native FFI code. It exposes scalar validation/encoding, a decoder result
-with end offset and valid/incomplete flags, UTF-8 validation, next/previous
-grapheme boundaries, floor/ceiling clamping and logical column conversion.
-=Str.len= and ordinary indexing/slicing retain byte semantics.
+Unicode primitives now come from the installed Til SDK (Til #443). Core
+=Str.from_codepoint=, =read_utf8= and =is_valid_utf8= provide encoding,
+streaming decoding and validation. =Utf8Read= holds the decoded value, next
+byte offset and valid/incomplete flags; it is a result, not a second string
+type. Str's fields, =len=, ordinary indexing/slicing and C interop retain
+their existing byte semantics. Embedded NUL bytes are valid UTF-8 but still
+terminate NUL-based C APIs; borrowed substrings need not be NUL-terminated.
 
-=unicode_next= takes a grapheme boundary and scans the following cluster.
+=import("std/unicode")= provides =grapheme_next=, =grapheme_previous=,
+=grapheme_floor=, =grapheme_ceil=, =grapheme_count= and =grapheme_offset=.
+=grapheme_next= takes a grapheme boundary and scans the following cluster.
 Backward movement and clamping scan from the preceding LF, so their cost is
 linear in the logical line. Property lookup uses generated balanced range
 trees rather than a linear scan through Unicode tables. Unicode data and the
-standard conformance corpus are pinned to version 17.0.0 and checked in.
+standard conformance corpus are pinned to version 17.0.0 in Til.
 
 =src/keymap.til= owns the host character-event policy. =src/text_view.til= owns
-font resources/rendering; neither belongs in the eventual generic std module.
-The terminal's existing scalar-width/decoder API remains stable. The later
-[[file:../issues/open/15.org][Til std extraction]] should consolidate shared primitives and decide its public
-API after the local behavior is exercised, without changing byte-offset
-document/undo/checkpoint contracts.
+font resources/rendering. The terminal's =terminal_utf8= and =terminal_decode=
+adapt the same core Str methods, retaining their existing call contracts.
+Scalar cell-width tables and ambiguous-width policy remain in libterminal.
+The [[file:../issues/fixed/15.org][extraction]] preserves byte-offset document/undo/checkpoint contracts.
+Use an installed Til containing #443; older SDKs lack these methods/modules.
 
 ** Regeneration and verification
 
-Normal builds and tests are offline. To update the checked-in property code
-and official conformance cases from the pinned Unicode URLs (requires curl):
+Normal builds and tests are offline. The authoritative generator, property
+data, license and conformance corpus now live in Til. From a built Til checkout,
+regenerate the data from pinned Unicode URLs (requires curl):
 
 #+begin_src sh
-til run -o tmp/unicode_tables -c tmp/unicode_tables.c examples/unicode_tables.til
+bin/til run examples/unicode_tables.til
 #+end_src
 
 The generator downloads GraphemeBreakProperty, emoji-data, DerivedCoreProperties
 and GraphemeBreakTest from Unicode 17.0.0. It selects GCB, Extended_Pictographic,
 Indic_Conjunct_Break and Default_Ignorable_Code_Point properties, merges adjacent
-equal ranges, and emits balanced lookups into =lib/libunicode/grapheme_data.til=.
+equal ranges, and emits balanced lookups into =src/std/unicode/grapheme_data.til=.
 Downloaded property inputs are retained in =tmp/= for inspection. Preserve
-=lib/libunicode/LICENSE.txt= and the data notices when extracting/updating it.
+=LICENSE/unicode.txt= and the data notices. The installed SDK and Tiled bundle
+carry Til's central =LICENSE/= directory. Unicode License v3 is permissive,
+not copyleft; it applies to the Unicode-derived data and requires preserving
+the notice. Til's own code remains MIT-licensed. Til's =test/utf8.til= and
+=test/unicode.til= cover the primitives and all 766 conformance cases in its
+compiled/interpreted suite. Its installation test covers an external consumer.
+
+Tiled keeps its editor/terminal integration tests. With that installed Til on PATH:
 
 #+begin_src sh
 ./make.til
-til run --usize=64 --asan -o tmp/unicode -c tmp/unicode.c test/unicode.til
-til interpret --usize=64 test/unicode.til
 til run --usize=64 --asan -o tmp/unicode_editing -c tmp/unicode_editing.c test/unicode_editing.til
 til interpret --usize=64 test/unicode_editing.til
 xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/unicode_gui -c tmp/unicode_gui.c test/unicode_gui.til
 #+end_src
 
-The pure test runs all 766 official grapheme conformance cases, forward/backward
-and at every byte offset, plus malformed/truncated UTF-8 and scalar bounds.
 Editor tests cover movement, regions, deletion, undo, Unicode columns,
 minibuffers, CRLF and restored cursors. The GUI driver uses a private HOME and
 Xvfb keymap to deliver real accented/CJK/combining/emoji character events,

@@ -14,7 +14,7 @@ minibuffer_tail := func(font: Font, text: Str, size: I32, width: I32) returns St
     while first < text.len() {
         shortened := format("...", text.substr(first, text.len() - first))
         if minibuffer_width(font, shortened, size) <= width { return shortened }
-        first = unicode_next(text, first)
+        first = grapheme_next(text, first)
     }
     return "..."
 }

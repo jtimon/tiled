@@ -4,6 +4,12 @@
 
 ** Implemented and exercised
 
+- [[file:unicode.org][Unicode primitives]] now come from Til core/std (#443): one Str
+  representation, shared UTF-8 decoding/encoding, and Unicode 17.0 grapheme
+  operations. Tiled retains editor/terminal integration tests; Til owns the
+  generator, property data/license and official conformance corpus. Both hosts,
+  interpreted init/commands and relocated packaging passed with a private SDK.
+
 - The Linux install target packages Tiled with its matching interpreter assets,
   bindings, native libraries and terminfo. A relocation test removes its private
   build/SDK inputs and checks real startup, guest commands, undo and terminal

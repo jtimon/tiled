@@ -58,7 +58,7 @@ priv live_dispatch := proc(request: Request) returns Reply {
         ref text : Str = live_state.buffers[id].text
         if request.start > text.len() { return Reply(error = "Replacement start is outside the buffer") }
         if request.count > text.len() - request.start { return Reply(error = "Replacement count is outside the buffer") }
-        if unicode_floor(text, request.start) != request.start || unicode_floor(text, request.start + request.count) != request.start + request.count {
+        if grapheme_floor(text, request.start) != request.start || grapheme_floor(text, request.start + request.count) != request.start + request.count {
             return Reply(error = "Replacement offsets must be grapheme boundaries")
         }
         live_state.replace(request.start, request.count, request.text)
