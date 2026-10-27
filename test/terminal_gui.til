@@ -23,7 +23,7 @@ main := proc() {
     File.writefile(marker_path, "")
     app := Cmd.new("./tilminal")
     app.cwd("bin").env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
-    app.env("HOME", format(root, "/", fixture)).env("LC_ALL", "C")
+    app.env("HOME", format(root, "/", fixture)).env("XDG_CONFIG_HOME", "").env("LC_ALL", "C")
     app.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout()
     pid := app.start()
     window := wait_window(app, pid, "tilminal")

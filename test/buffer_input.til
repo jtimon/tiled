@@ -161,7 +161,7 @@ main := proc(args: ..Str) {
     ref display : Dynamic = XOpenDisplay(display_name.c_str)
     if is_null(display) { panic("no X display; run under xvfb-run") }
     app := Cmd.new("./bin/tiled", first)
-    app.env("HOME", format(base, "/home"))
+    app.env("HOME", format(base, "/home")).env("XDG_CONFIG_HOME", "")
     app.stdout_to("tmp/buffer-input-app.log").stderr_to_stdout()
     pid := app.start()
     window := wait_window(app, pid, "Tiled - shared.txt")

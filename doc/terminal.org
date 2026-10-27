@@ -29,7 +29,7 @@ tabs continue pumping output. Closing a tab ends its child; closing the window
 ends all its tabs. Embedded terminal buffers participate in Tiled's buffer tabs.
 
 Standalone tilminal [[file:sessions.org][saves workspace/output checkpoints by default]];
-Tiled requires an explicit opt-in through =~/.tiled/init.til=. Standalone
+Tiled requires an explicit opt-in through =~/.config/tiled/init.til=. Standalone
 restoration starts a fresh shell in the last known directory; embedded
 terminals restore as labelled output buffers. Neither reattaches running jobs.
 Use =--session NAME=, =--fresh= or =--no-session= to control persistence.
@@ -39,7 +39,7 @@ an explicit session name.
 Fonts are resolved through =fc-match monospace= from fontconfig, as in Tiled;
 install fontconfig and a monospace font. Both hosts default to 28-pixel glyphs.
 Embedded terminals inherit Tiled's configured =font_path= and =font_size=;
-standalone tilminal exposes those same settings in =~/.tilminal.til=.
+standalone tilminal exposes those same settings in =~/.config/tilminal/init.til=.
 Rendering uses the editor's filtering and line-height convention, without extra
 inter-character padding. Glyph bearings are clipped at the pane boundary rather
 than each individual cell. Font metrics also determine PTY rows/columns, input
@@ -81,8 +81,9 @@ there is not yet a host configuration setting for it.
 ** Selection and clipboard
 
 The bindings below are defaults, configurable through [[file:keybindings.org][commands and keymaps]].
-Standalone configuration is =~/.tilminal.til=; embedded panes use
-=~/.tiled/init.til=.
+Standalone configuration is =~/.config/tilminal/init.til=; embedded panes use
+=~/.config/tiled/init.til=. An absolute =$XDG_CONFIG_HOME= replaces =~/.config=
+for both hosts; see [[file:configuration.org][configuration discovery]].
 
 =M-x= now opens a host command palette in either terminal host. Use
 =M-x describe-key= to inspect input routing without sending the keys to the child.

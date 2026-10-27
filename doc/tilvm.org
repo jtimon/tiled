@@ -22,7 +22,7 @@ and acceptance contract below records the intended semantics.
 *** Original goal and first slice
 
 Let a compiled application supply its guest-facing API before loading user
-configuration, so =~/.tiled/init.til= does not import a checkout-specific
+configuration, so =~/.config/tiled/init.til= does not import a checkout-specific
 =gen/tiled_startup_api= path. The host knows where its installed runtime and
 bindings live; the user should only write ordinary Til configuration and
 relative imports of their own helper modules.
@@ -103,7 +103,7 @@ empty PATH and private HOME. Verify:
 *** Tiled adoption and packaging
 
 Tiled now supplies its generated binding/checked-wrapper prelude and the user
-example no longer imports it. =~/.tiled/init.til=, its zero-argument =init()= and
+example no longer imports it. =~/.config/tiled/init.til=, its zero-argument =init()= and
 relative helper imports remain. Real-executable tests run with no API imports
 and no compiler on PATH, including callbacks defined in relative helpers.
 
@@ -133,7 +133,8 @@ compiled init loader.
 overrides in one shared library. The GUI executable imports
 =gen/tiled_startup_api.til= directly; the host prelude makes that same binding
 available to interpreted init/helpers. Both use the same shared object.
-=src/tiled_init.til= loads =~/.tiled/init.til= and calls its zero-argument
+=src/tiled_init.til= loads the discovered =tiled/init.til= under the XDG config
+root (default =~/.config=) and calls its zero-argument
 =init()= in-process. The host adopts the final snapshot, validates registered
 guest commands and retains their VM throughout the GUI loop. Failed init or
 registration clears partial handles/settings and stops startup. At shutdown,

@@ -16,7 +16,7 @@ focus := proc(display: Dynamic, window: UPtr) {
 app_for := proc(home: Str, name: Str, file: Str = "") returns Cmd {
     app := Cmd.new("./bin/tiled", "--session", name)
     if file.len() > 0 { app.arg(file) }
-    app.env("HOME", home).env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
+    app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
     app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
     return app
 }
@@ -45,7 +45,7 @@ checkpoint := proc(app: Cmd, pid: I64, path: Str, text: Str) returns EditorCheck
 
 main := proc() {
     root := get_cwd_str()
-    home := format(root, "/tmp/session-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.tiled")) == 0)
+    home := format(root, "/tmp/session-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
     fixture_tiled_init(home, "config.session.enabled = true; config.session.restore = true")
     file := format(home, "/notes.txt"); File.writefile(file, "ORIGINAL")
     name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(name.c_str)

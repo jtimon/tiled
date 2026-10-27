@@ -106,7 +106,7 @@ check_exit := proc(display: Dynamic, how: Str, decision: Str) {
     // Each case starts from its fixture, not the previous case's saved point.
     app := Cmd.new("./bin/tiled", "--fresh")
     if !draft { app.arg(path) }
-    app.env("HOME", format(get_cwd_str(), "/tmp/exit-home-", process_id().to_str()))
+    app.env("HOME", format(get_cwd_str(), "/tmp/exit-home-", process_id().to_str())).env("XDG_CONFIG_HOME", "")
     app.stdout_to("tmp/exit-input-app.log").stderr_to_stdout()
     pid := app.start()
     mut title := format("Tiled - exit-", process_id().to_str(), ".txt")

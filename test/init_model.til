@@ -14,7 +14,7 @@ load_options := proc(path: Str) returns Option(TilVmError) {
 main := proc() {
     home := format(get_cwd_str(), "/tmp/init-model-", process_id().to_str())
     fixture_tiled_init(home, "config.width = 910; config.draft_text = format(\"owned \", \"config\"); config.session.enabled = true; config.session.restore = true; tiled_bind(\"text\", \"F8\", \"save-buffer\")")
-    path := format(home, "/.tiled/init.til")
+    path := format(home, "/.config/tiled/init.til")
     assert(load_options(path).is_none())
     config := tiled_startup_config()
     assert(config.width == 910 && config.draft_text == "owned config" && config.session.enabled && config.session.restore)
@@ -43,7 +43,7 @@ main := proc() {
     missing := load_options(path)
     assert(missing.is_some() && missing.unwrap().phase == "lookup")
     assert(tiled_startup_config().draft_text == "")
-    File.writefile(format(home, "/.tiled/bad_helper.til"), "mode lib\nhelper := proc() { no_such_tiled_function() }\n")
+    File.writefile(format(home, "/.config/tiled/bad_helper.til"), "mode lib\nhelper := proc() { no_such_tiled_function() }\n")
     File.writefile(path, "mode lib\nimport(\"bad_helper\")\ninit := proc() { helper() }\n")
     helper_failure := load_options(path)
     assert(helper_failure.is_some())

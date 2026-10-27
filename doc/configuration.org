@@ -4,14 +4,30 @@
 
 ** Default startup
 
-=tiled= checks =$HOME/.tiled/init.til= at startup. This is the only config
-entry point; =~/.tiled.til= is not loaded. If the directory init is absent, it prints:
+Each host loads only =init.til= from its own configuration directory:
 
-#+begin_example
-No ~/.tiled/init.til file found; using defaults.
-#+end_example
+| Host | Default entry point |
+|------+---------------------|
+| tiled | =~/.config/tiled/init.til= |
+| tilminal | =~/.config/tilminal/init.til= |
+| tiled-wm (planned) | =~/.config/tiled-wm/init.til= |
 
-By default it starts fresh, without reading or writing saved sessions. With
+An absolute =$XDG_CONFIG_HOME= replaces =~/.config=. Unset, empty or relative
+values use =$HOME/.config= instead. With neither an absolute XDG root nor HOME,
+startup uses built-in defaults. A missing init also uses defaults; Tiled prints
+the checked path. An existing invalid init stops startup with diagnostics.
+There is no search through other roots and no legacy-path fallback: move old
+=~/.tiled/init.til= or =~/.tilminal.til= configurations and their helpers to the
+new host directory. No alternate single-file form is loaded.
+
+The planned =tiled-wm= desktop host has independent commands, keybindings, state
+and session identity from a Tiled GUI running inside it. Shared layout/keymap
+code does not make their configurations global. Users may explicitly import
+common helper modules; hosts do not automatically load each other's init.
+WM-global shortcuts need explicit forwarding/inhibition rules to coexist with
+editor-local bindings. See [[file:../issues/open/8.org][#8]] for this design; the WM is not implemented yet.
+
+Tiled starts fresh by default, without reading or writing saved sessions. With
 no requested file, it opens an empty =*draft*= buffer in the left half of the current monitor,
 using its full height. A draft has no filename; =Ctrl+S= opens Save draft as,
 with =draft.txt= suggested in the Name field. Choose a directory and edit that
@@ -204,7 +220,7 @@ as status messages and leave the existing editor buffer usable.
 
 ** Init file
 
-Tiled's [[file:sessions.org][workspace persistence]] is opt-in. Enable it in =~/.tiled/init.til=:
+Tiled's [[file:sessions.org][workspace persistence]] is opt-in. Enable it in =~/.config/tiled/init.til=:
 
 #+begin_src til
 mode lib
@@ -229,8 +245,8 @@ From the repository root:
 
 #+begin_src sh
 ./make.til
-mkdir -p ~/.tiled
-cp defaults/init.til ~/.tiled/init.til
+mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/tiled"
+cp defaults/init.til "${XDG_CONFIG_HOME:-$HOME/.config}/tiled/init.til"
 #+end_src
 
 It defines a zero-argument =init()=, interpreted before the editor opens.
@@ -255,10 +271,11 @@ silently loading defaults. =-v= and =--version= bypass configuration and GUI
 startup.
 
 Imports work as in other Til modules. Keep larger configurations in files
-under =~/.tiled/=, using relative imports from =init.til=. For example:
+under =~/.config/tiled/= (or the selected XDG root), using relative imports from
+=init.til=. For example:
 
 #+begin_src til
-// ~/.tiled/init.til
+// ~/.config/tiled/init.til
 mode lib
 import("session_settings")
 init := proc() {
@@ -269,7 +286,7 @@ init := proc() {
 #+end_src
 
 #+begin_src til
-// ~/.tiled/session_settings.til
+// ~/.config/tiled/session_settings.til
 mode lib
 configure_sessions := func(mut config: TiledSettings) {
     config.session.enabled = true
@@ -277,7 +294,8 @@ configure_sessions := func(mut config: TiledSettings) {
 }
 #+end_src
 
-Standalone tilminal loads =~/.tilminal.til=, defining
+Standalone tilminal loads =~/.config/tilminal/init.til= (under the same XDG root
+rules), defining
 =init(mut config: TilminalConfig)=, with =commands=, =session=, =font_path=, =font_size= and =tabs_visible= fields;
 copy [[file:../defaults/tilminal.til][defaults/tilminal.til]] as a starting point. Embedded terminal panes
 use Tiled's command configuration instead of separately loading this file.
@@ -326,13 +344,13 @@ Font size must be positive. Text, cursor placement, line numbers and the
 status bar use the loaded font's measurements. The font is rasterized at
 the requested size rather than scaling raylib's default bitmap font.
 
-Change =config.font_size= in =~/.tiled/init.til= and restart Tiled to apply
+Change =config.font_size= in =~/.config/tiled/init.til= and restart Tiled to apply
 it. Both the built-in fallback and [[file:../defaults/init.til][defaults/init.til]] use 28 px, so the
 larger font also applies before you create a user configuration.
 
 Embedded terminals inherit these values. Standalone tilminal also defaults to
 28 px and the same system monospace font; set =config.font_size= and optionally
-=config.font_path= in =~/.tilminal.til= to customize it. It does not read the
+=config.font_path= in =~/.config/tilminal/init.til= to customize it. It does not read the
 editor's configuration file. Its terminal text and command palette use those
 same settings, and PTY dimensions are computed from the resulting cell metrics.
 

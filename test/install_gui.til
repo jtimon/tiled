@@ -25,7 +25,7 @@ main := proc(support_root: Str) {
     home := format(base, "/home")
     work := format(base, "/unrelated directory")
     for path : Str in array(Str, format(build_root, "/bin"), format(build_root, "/gen"), format(build_root, "/doc"),
-        format(toolchain, "/bin"), format(toolchain, "/lib"), format(home, "/.tiled"), work) { assert(mkdir_p(path) == 0) }
+        format(toolchain, "/bin"), format(toolchain, "/lib"), format(home, "/.config/tiled"), work) { assert(mkdir_p(path) == 0) }
     // Compile with a private installed SDK so removing it proves that runtime
     // lookup cannot fall back to the SDK used to build the executable.
     query := Cmd.new("sh", "-c", "command -v til"); query.capture_out(); query.run_checked()
@@ -61,10 +61,10 @@ main := proc(support_root: Str) {
     font_query := Cmd.new("fc-match", "--format=%{file}", "monospace"); font_query.capture_out(); font_query.run_checked()
     font := font_query.out()
     file := format(home, "/notes.txt"); File.writefile(file, "base")
-    File.writefile(format(home, "/.tiled/options.til"), format("mode lib\nconfigure := proc() { mut config := tiled_options(); config.tile_left = false; config.width = 900; config.height = 640; config.font_path = ", fixture_quote(font), "; tiled_configure(config) }\n"))
-    File.writefile(format(home, "/.tiled/init.til"), "mode lib\nimport(\"options\")\nappend := proc() { h := tiled_current_buffer()!; text := tiled_buffer_text(h)!; tiled_buffer_replace(h, text.len(), 0, \"!\")! }\ninit := proc() { configure(); tiled_command(\"append\", \"append\"); tiled_bind(\"text\", \"F8\", \"append\"); tiled_bind(\"text\", \"F9\", \"save-buffer\") }\n")
+    File.writefile(format(home, "/.config/tiled/options.til"), format("mode lib\nconfigure := proc() { mut config := tiled_options(); config.tile_left = false; config.width = 900; config.height = 640; config.font_path = ", fixture_quote(font), "; tiled_configure(config) }\n"))
+    File.writefile(format(home, "/.config/tiled/init.til"), "mode lib\nimport(\"options\")\nappend := proc() { h := tiled_current_buffer()!; text := tiled_buffer_text(h)!; tiled_buffer_replace(h, text.len(), 0, \"!\")! }\ninit := proc() { configure(); tiled_command(\"append\", \"append\"); tiled_bind(\"text\", \"F8\", \"append\"); tiled_bind(\"text\", \"F9\", \"save-buffer\") }\n")
     app := Cmd.new(binary, file)
-    app.cwd(work).env("HOME", home).env("PATH", "").env("LD_LIBRARY_PATH", "").env("SHELL", "/bin/sh").env("ENV", "")
+    app.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").env("LD_LIBRARY_PATH", "").env("SHELL", "/bin/sh").env("ENV", "")
     app.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout()
     pid := app.start(); window := wait_window(app, pid, "Tiled - notes.txt")
     display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)

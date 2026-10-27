@@ -87,7 +87,7 @@ main := proc() {
     sleep_ms(1000)
     if wm.poll() { panic("test WM could not start; use an isolated X server: ", File.readfile("tmp/window-placement-wm.log")) }
     app := Cmd.new("./bin/tiled", "README.org")
-    app.env("HOME", home).env("SHELL", "/bin/sh").env("ENV", "")
+    app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("SHELL", "/bin/sh").env("ENV", "")
     app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
     pid := app.start()
     window := wait_window(app, pid, "Tiled - README.org")

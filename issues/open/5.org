@@ -21,7 +21,8 @@ Using the same language does not by itself provide a live embedding API.
 - First step implemented: shared headless keymap resolution, named built-in
   commands, bind/rebind/unbind, multi-key prefixes, selection-specific maps,
   minibuffer precedence, explicit forwarding and repeat/text-event policy.
-- Tiled loads =~/.tiled/init.til= and tilminal loads =~/.tilminal.til=.
+- Tiled loads =~/.config/tiled/init.til= and tilminal loads =~/.config/tilminal/init.til=.
+  Both use an absolute =$XDG_CONFIG_HOME= instead of =~/.config= when set (#24).
   Tiled now interprets a zero-argument =init()= through TilVm and reads a shared
   startup settings library (see #18). Its guest API exposes options and built-in
   keymap overrides and retained selected-text commands (see #19). Tilminal retains the compiled GUI-child loader and
@@ -204,8 +205,8 @@ are reset, and a failed init never silently launches with defaults.
 
 *** Scope
 
-- Load standalone terminal configuration from =~/.tilminal.til= and extend
-  Tiled's existing =~/.tiled/init.til= configuration entry point.
+- Load standalone terminal configuration from =~/.config/tilminal/init.til= and extend
+  Tiled's existing =~/.config/tiled/init.til= configuration entry point.
 - Expose named built-in commands and registration of user-defined Til
   commands/callbacks. Bindings should refer to commands rather than duplicate
   their implementations. Imported user modules should also be usable.

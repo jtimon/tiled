@@ -6,7 +6,7 @@ XResizeWindow := ext_proc(display: Dynamic, shallow window: UPtr, shallow width:
 
 start_app := proc(home: Str) returns Cmd {
     app := Cmd.new("./bin/tilminal", "--session", "work")
-    app.env("HOME", home).env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
+    app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
     app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
     return app
 }
@@ -68,7 +68,7 @@ main := proc() {
     wait_output(missing, missing_pid, path, root, "saved cwd unavailable")
     close_app(missing, missing_pid, display, missing_window)
     empty := Cmd.new("./bin/tilminal", "")
-    empty.env("HOME", home).env("SHELL", "/bin/sh").env("ENV", "")
+    empty.env("HOME", home).env("XDG_CONFIG_HOME", "").env("SHELL", "/bin/sh").env("ENV", "")
     empty.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
     empty_pid := empty.start()
     empty_window := wait_window(empty, empty_pid, "tilminal [exit 0]")

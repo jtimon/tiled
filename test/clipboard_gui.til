@@ -46,7 +46,7 @@ main := proc() {
     for host : Str in array(Str, "tilminal", "tiled") {
         app := Cmd.new(format("./bin/", host))
         if host == "tiled" { app.arg(document) }
-        app.env("HOME", format(root, "/", dir)).env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
+        app.env("HOME", format(root, "/", dir)).env("XDG_CONFIG_HOME", "").env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
         app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
         pid := app.start()
         mut title := "tilminal"; if host == "tiled" { title = "Tiled - edit.txt" }

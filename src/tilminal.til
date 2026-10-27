@@ -1,12 +1,11 @@
 mode gui
-import("std/sys")
 import("tilminal_app")
 import("config_loader")
+import("config_paths")
 
 main := proc(args: ..Str) {
-    home := get_env("HOME")
-    if home.len() > 0 {
-        path := format(home, "/.tilminal.til")
+    path := user_init_path("tilminal")
+    if path.len() > 0 {
         if File.exists(path) {
             load_user_config("tilminal", "tilminal_app", "TilminalConfig", "start_tilminal", path, ..args)
             return

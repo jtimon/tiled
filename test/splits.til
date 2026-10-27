@@ -63,7 +63,7 @@ main := proc(args: ..Str) {
     ref display : Dynamic = XOpenDisplay(display_name.c_str)
     if is_null(display) { panic("no X display; run under xvfb-run") }
     app := Cmd.new("./bin/tiled", path)
-    app.env("HOME", format(get_cwd_str(), "/tmp/splits-home-", process_id().to_str()))
+    app.env("HOME", format(get_cwd_str(), "/tmp/splits-home-", process_id().to_str())).env("XDG_CONFIG_HOME", "")
     app.stdout_to("tmp/splits-app.log").stderr_to_stdout()
     pid := app.start()
     mut window : UPtr = 0

@@ -5,9 +5,9 @@
 ** Startup keymap configuration
 
 Both hosts resolve keyboard input through named commands and contextual
-keymaps. Tiled's interpreted =~/.tiled/init.til= records overrides through
+keymaps. Tiled's interpreted =~/.config/tiled/init.til= records overrides through
 =tiled_bind= and =tiled_unbind= in its shared startup library. Tilminal's
-compiled =~/.tilminal.til= uses =config.commands=. Overrides are applied to
+compiled =~/.config/tilminal/init.til= uses =config.commands=. Overrides are applied to
 the native default maps before opening the GUI.
 See [[file:configuration.org][startup configuration]] and [[file:../defaults/tilminal.til][the standalone terminal sample]].
 

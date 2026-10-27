@@ -1,6 +1,7 @@
 mode lib
 
-// Copy this file to ~/.tiled/init.til; Tiled supplies its API as a host prelude.
+// Copy to $XDG_CONFIG_HOME/tiled/init.til (default ~/.config/tiled/init.til).
+// Tiled supplies its API as a host prelude.
 // User helper modules can be imported relative to this file.
 // Tiled interprets init() in-process before opening its window.
 // The command-line filename takes precedence over config.initial_file.

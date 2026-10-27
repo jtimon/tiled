@@ -40,7 +40,8 @@ PREFIX/
   share/tiled/til-dependency.org
 #+end_example
 
-Copy the example into =~/.tiled/init.til= when desired; it has no application
+Copy the example into =~/.config/tiled/init.til= (or
+=$XDG_CONFIG_HOME/tiled/init.til=) when desired; it has no application
 binding import. The whole prefix can be moved without rebuilding or editing
 user configuration. Move the runtime together with the executable, not the
 binary alone. The generated dependency record is copied into the package.

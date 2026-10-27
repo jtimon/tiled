@@ -48,7 +48,7 @@ check_repeat := proc(display: Dynamic, name: Str, keysym: UPtr, input: Str) {
     log_path := format("tmp/repeat-", name, ".log")
     File.writefile(path, input)
     app := Cmd.new("./bin/tiled", path)
-    app.env("HOME", format(get_cwd_str(), "/tmp/repeat-home-", process_id().to_str()))
+    app.env("HOME", format(get_cwd_str(), "/tmp/repeat-home-", process_id().to_str())).env("XDG_CONFIG_HOME", "")
     app.stdout_to(log_path).stderr_to_stdout()
     pid := app.start()
     mut window : UPtr = 0

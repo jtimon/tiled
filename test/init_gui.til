@@ -19,19 +19,19 @@ checkpoint := proc(app: Cmd, pid: I64, path: Str, expected: Str) returns EditorC
 main := proc() {
     // The actual application was built before any of these guest files exist.
     root := get_cwd_str()
-    home := format(root, "/tmp/init gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.tiled")) == 0)
+    home := format(root, "/tmp/init gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
     work := format(home, "/unrelated cwd"); assert(mkdir_p(work) == 0)
     binary := format(root, "/bin/tiled")
     log := format(root, "/tmp/terminal-gui-app.log")
     query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
     font_path := query.out()
-    File.writefile(format(home, "/.tiled/options.til"), format("mode lib\nimport(\"std/sys\")\n",
+    File.writefile(format(home, "/.config/tiled/options.til"), format("mode lib\nimport(\"std/sys\")\n",
         "configure := proc() { mut settings := tiled_options(); settings.width = 900; settings.height = 640; settings.tile_left = false; ",
         "settings.font_path = ", fixture_quote(font_path), "; settings.draft_text = format(\"INTERPRETED:\", process_id().to_str()); settings.tabs_visible = false; ",
         "settings.session.enabled = true; settings.session.restore = false; settings.session.name = \"init-check\"; settings.session.interval_ms = 100; tiled_configure(settings) }\n"))
-    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\nimport(\"options\")\n",
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\nimport(\"options\")\n",
         "init := proc() { configure(); tiled_unbind(\"text\", \"Enter\"); tiled_bind(\"text\", \"F8\", \"newline\") }\n"))
-    app := Cmd.new(binary); app.cwd(work).env("HOME", home).env("PATH", "")
+    app := Cmd.new(binary); app.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "")
     app.stdout_to(log).stderr_to_stdout()
     pid := app.start(); window := wait_window(app, pid, "Tiled - *draft*")
     name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(name.c_str)
@@ -51,17 +51,32 @@ main := proc() {
 
     file := format(home, "/notes.txt"); File.writefile(file, "FILE")
     fixture_tiled_init(home, format("config.tile_left = false; config.font_path = ", fixture_quote(font_path), "; config.initial_file = ", fixture_quote(file)))
-    again := Cmd.new(binary); again.cwd(work).env("HOME", home).env("PATH", "").stdout_to(log).stderr_to_stdout()
+    again := Cmd.new(binary); again.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", "relative-invalid-root").env("PATH", "").stdout_to(log).stderr_to_stdout()
     again_pid := again.start(); again_window := wait_window(again, again_pid, "Tiled - notes.txt")
     sleep_ms(200); close_app(again, again_pid, display, again_window)
     for bad : Str in array(Str, "mode lib\ninit := func(value: Str) { assert(value.len() == 0) }\n", "mode lib\ninit := proc() { noop_proc(); panic(\"bad init\") }\n", "mode lib\nthis is invalid\n") {
-        File.writefile(format(home, "/.tiled/init.til"), bad)
-        rejected := Cmd.new(binary); rejected.cwd(work).env("HOME", home).env("PATH", "").capture()
+        File.writefile(format(home, "/.config/tiled/init.til"), bad)
+        rejected := Cmd.new(binary); rejected.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").capture()
         assert(rejected.run() != 0)
         assert(rejected.out().contains("init") || rejected.err().contains("init"))
     }
-    version := Cmd.new(binary, "-v"); version.cwd(work).env("HOME", home).env("PATH", "").capture()
+    version := Cmd.new(binary, "-v"); version.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").capture()
     assert(version.run() == 0 && version.out().starts_with("0.0.1-"))
+    // A separate XDG root wins over the deliberately invalid default init.
+    // Helpers resolve from that root, even with no HOME and no compiler PATH.
+    xdg := format(home, "/custom config"); assert(mkdir_p(format(xdg, "/tiled")) == 0)
+    File.writefile(format(xdg, "/tiled/options.til"), format("mode lib\nconfigure := proc() { mut c := tiled_options(); c.tile_left = false; c.initial_file = ", fixture_quote(file), "; c.font_path = ", fixture_quote(font_path), "; tiled_configure(c) }\n"))
+    File.writefile(format(xdg, "/tiled/init.til"), "mode lib\nimport(\"options\")\ninit := proc() { configure() }\n")
+    for selected_home : Str in array(Str, home, "") {
+        custom := Cmd.new(binary); custom.cwd(work).env("HOME", selected_home).env("XDG_CONFIG_HOME", xdg).env("PATH", "").stdout_to(log).stderr_to_stdout()
+        custom_pid := custom.start(); custom_window := wait_window(custom, custom_pid, "Tiled - notes.txt")
+        sleep_ms(200); close_app(custom, custom_pid, display, custom_window)
+    }
+    File.remove(format(xdg, "/tiled/init.til"))
+    missing := Cmd.new(binary); missing.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", xdg).stdout_to(log).stderr_to_stdout()
+    missing_pid := missing.start(); missing_window := wait_window(missing, missing_pid, "Tiled - *draft*")
+    sleep_ms(200); close_app(missing, missing_pid, display, missing_window)
     XCloseDisplay(display)
+    println("PASS: XDG precedence, relative-root fallback, helpers without HOME, and no fallback when selected init is absent")
     println("PASS: interpreted initial file, rejected bad/legacy init and version bypass without compiler PATH")
 }

@@ -3,7 +3,7 @@
 [[file:../README.org][Tiled]] | [[file:configuration.org][Configuration]] | [[file:terminal.org][Terminals]]
 
 Tiled starts fresh by default. To remember opened files, tabs and layout, opt
-in through =~/.tiled/init.til=:
+in through =~/.config/tiled/init.til=:
 
 #+begin_src til
 mode lib
@@ -119,7 +119,8 @@ hosts. Setting only =enabled=true= in Tiled saves a fresh workspace without
 restoring the old one, replacing the selected profile as checkpoints are saved.
 CLI flags override the corresponding settings.
 =session-save= requests a checkpoint at the next update. Configuration remains
-in =~/.tiled/init.til= or =~/.tilminal.til=; saved state is data, never executed
+in =~/.config/tiled/init.til= or =~/.config/tilminal/init.til= (under
+=$XDG_CONFIG_HOME= when set to an absolute path); saved state is data, never executed
 as configuration code.
 
 Files live under =~/.tiled/sessions/= and =~/.tilminal/sessions/= respectively:

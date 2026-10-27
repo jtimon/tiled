@@ -8,6 +8,33 @@ hosts instead of implementing a second environment with unrelated behavior.
 Investigate reusable libraries such as =libworkspace= and =til-wm-lib= / =libwm=;
 these are working names, not approved package paths or repository splits.
 
+*** Host configuration decision
+
+Use distinct =tiled= (editor application) and =tiled-wm= (desktop WM) hosts.
+The latter can replace i3 while ordinary Tiled GUI windows run inside it.
+Each host has its own keymaps, command registry, configuration VM, live state,
+session identity and persistence policy. Sharing layout/focus/keymap code does
+not imply sharing one global configuration or one live workspace instance.
+
+Entry points follow =$XDG_CONFIG_HOME=, defaulting to =~/.config=:
+- =tiled/init.til= for editor buffers and internal views.
+- =tiled-wm/init.til= for external application windows and desktop workspaces.
+- =tilminal/init.til= for the standalone terminal.
+
+Only =init.til= is loaded per host; no legacy-path fallback. #24 implements
+the path change for the existing hosts. The WM entry point remains a design
+contract until the WM host exists. Common preferences can be shared through
+explicit Til helper imports; hosts do not automatically load each other's init.
+Each host supplies its own API context (eventually a prelude for each embedded
+configuration VM; tilminal currently still has its compiled init loader).
+
+Navigation bindings can differ independently: for example, =Super+h= focuses
+an external window in the WM while =C-x o= changes an internal editor view.
+Define WM shortcut interception, forwarding and inhibition explicitly so nested
+applications can receive intended bindings. These WM bindings are examples,
+not implemented defaults. External clients remain distinct from text buffers;
+requesting that a client close differs from closing an editor view.
+
 *** Boundaries to establish
 
 - A headless workspace/layout model: stable identities, layout trees, focus,

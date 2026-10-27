@@ -21,19 +21,19 @@ saved := proc(app: Cmd, pid: I64, display: Dynamic, path: Str, expected: Str) {
     require(app, pid, false, format("guest command did not produce: ", expected))
 }
 main := proc() {
-    home := format(get_cwd_str(), "/tmp/guest-commands-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.tiled")) == 0)
+    home := format(get_cwd_str(), "/tmp/guest-commands-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
     file := format(home, "/notes.txt"); File.writefile(file, "é界")
     query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
     font := query.out()
-    File.writefile(format(home, "/.tiled/transforms.til"), format("mode lib\n",
+    File.writefile(format(home, "/.config/tiled/transforms.til"), format("mode lib\n",
         "Transform := proc(Str) returns Str\nmake := func() returns Transform { calls := 0; return proc(text: Str) returns Str [own mut calls] { noop_proc(); calls = calls + 1; return format(\"[\", text, \":\", calls.to_str(), \"]\") } }\n",
         "tag := make()\nexplode := proc(text: Str) returns Str { noop_proc(); if text.len() > 0 { panic(\"guest boom\") }; return text.clone() }\n",
         "leave := proc(text: Str) returns Str { noop_proc(); if text.len() > 0 { exit(0) }; return text.clone() }\n"))
-    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\nimport(\"transforms\")\n",
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\nimport(\"transforms\")\n",
         "init := proc() { mut config := tiled_options(); config.tile_left = false; config.font_path = ", fixture_quote(font), "; tiled_configure(config); ",
         "tiled_text_command(\"tag-region\", \"tag\"); tiled_text_command(\"explode-region\", \"explode\"); tiled_text_command(\"exit-region\", \"leave\"); ",
         "tiled_bind(\"global\", \"F8\", \"tag-region\"); tiled_bind(\"text\", \"F7\", \"explode-region\"); tiled_bind(\"text\", \"F6\", \"exit-region\"); tiled_bind(\"text\", \"F9\", \"save-buffer\") }\n"))
-    app := Cmd.new("./bin/tiled", file); app.env("HOME", home).env("PATH", "").env("SHELL", "/bin/sh").env("ENV", "")
+    app := Cmd.new("./bin/tiled", file); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").env("SHELL", "/bin/sh").env("ENV", "")
     app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
     pid := app.start(); window := wait_window(app, pid, "Tiled - notes.txt")
     display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
@@ -59,7 +59,7 @@ main := proc() {
     assert(File.readfile(file) == "[[[[[é界:1]:2]:3]:4]:5]")
     for body : Str in array(Str, "tiled_text_command(\"broken\", \"missing\")", "tiled_text_command(\"broken\", \"init\")", "tiled_text_command(\"save-buffer\", \"init\")") {
         fixture_tiled_init(home, body)
-        rejected := Cmd.new("./bin/tiled"); rejected.env("HOME", home).env("PATH", "").capture()
+        rejected := Cmd.new("./bin/tiled"); rejected.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").capture()
         assert(rejected.run() != 0)
         assert(rejected.out().contains("lookup") || rejected.out().contains("commands"))
     }

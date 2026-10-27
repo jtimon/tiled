@@ -48,13 +48,13 @@ check_footer := proc(app: Cmd, pid: I64, display: Dynamic, window: UPtr, referen
 
 main := proc() {
     root := get_cwd_str()
-    home := format(root, "/tmp/discovery-", process_id().to_str()); assert(mkdir_p(format(home, "/.tiled")) == 0)
+    home := format(root, "/tmp/discovery-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
     file := format(home, "/notes.txt"); File.writefile(file, "")
     editor_binary := fixture_native_editor(home, format(
         "mode lib\nmarker := func(mut editor: EditorState) { editor.insert(\"DISCOVERY_OK\") }\n",
         "init := func(mut config: TiledConfig) { config.tile_left = false; config.session.enabled = false; ",
         "config.commands.command(\"marker\", marker); config.commands.bind(\"text\", \"F8\", \"save-buffer\") }\n"))
-    File.writefile(format(home, "/.tilminal.til"), format(
+    fixture_tilminal_init(home, format(
         "mode lib\nmarker := proc(mut terminal: Terminal, mut viewport: TerminalViewport) { viewport.selection.clear(); terminal.event(90, 2, 1) }\n",
         "init := func(mut config: TilminalConfig) { config.session.enabled = false; config.commands.command(\"marker\", marker); ",
         "config.commands.bind(\"global\", \"F4\", \"execute-command\") }\n"))
@@ -72,7 +72,7 @@ main := proc() {
         mut binary := format("./bin/", host)
         if is_editor { binary = editor_binary.clone() }
         app := Cmd.new(binary); if is_editor { app.arg(file) }
-        app.env("HOME", home).env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
+        app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
         app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
         pid := app.start()
         mut title := "tilminal"; if is_editor { title = "Tiled - notes.txt" }

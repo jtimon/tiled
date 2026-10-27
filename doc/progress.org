@@ -16,7 +16,10 @@
   Til #413. Reserved =std/= and =core/= imports resolve against the selected
   compiler's support tree; core continues to load automatically.
 - [[file:../src/tiled.til][src/tiled.til]] provides a build-time =VERSION= and =-v=/=--version=.
-- Startup checks only =~/.tiled/init.til=, with imports for modular config.
+- Startup checks only =~/.config/tiled/init.til=, with imports for modular config.
+  Both hosts honor an absolute =$XDG_CONFIG_HOME=; tilminal uses =tilminal/init.til=.
+  Legacy config paths are ignored. #8 records a separate planned =tiled-wm/init.til=
+  with independent desktop keymaps, state and session identity.
   A missing file prints the defaults notice; Tiled starts fresh unless session
   saving/restoration is explicitly enabled. A working config lives at
   [[file:../defaults/init.til][defaults/init.til]], directly usable without binding-path imports.

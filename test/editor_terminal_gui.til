@@ -81,7 +81,7 @@ main := proc(args: ..Str) {
     if is_null(display) { panic("run under xvfb-run") }
     app := Cmd.new(binary, document)
     app.env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
-    app.env("HOME", format(root, "/", dir, "/home")).env("LC_ALL", "C")
+    app.env("HOME", format(root, "/", dir, "/home")).env("XDG_CONFIG_HOME", "").env("LC_ALL", "C")
     app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
     pid := app.start()
     window := wait_window(app, pid, "Tiled - notes.txt")
@@ -206,7 +206,7 @@ main := proc(args: ..Str) {
     println("PASS: embedded terminal pixels, split resize, hidden pumping, mapped routing, kill/exit and process cleanup")
 
     broken := Cmd.new(binary, "--fresh", document)
-    broken.env("SHELL", "/no-such-tiled-shell").env("HOME", format(root, "/", dir, "/home"))
+    broken.env("SHELL", "/no-such-tiled-shell").env("HOME", format(root, "/", dir, "/home")).env("XDG_CONFIG_HOME", "")
     broken.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
     broken_pid := broken.start()
     broken_window := wait_window(broken, broken_pid, "Tiled - notes.txt")

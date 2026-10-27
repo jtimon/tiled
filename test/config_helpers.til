@@ -5,9 +5,13 @@ import("std/file")
 get_cwd_str := ext_proc() returns Str {}
 fixture_quote := func(path: Str) returns Str { return format("\"", path.replace("\\", "\\\\").replace("\"", "\\\""), "\"") }
 fixture_tiled_init := proc(home: Str, body: Str) {
-    assert(mkdir_p(format(home, "/.tiled")) == 0)
-    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\n",
+    assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\n",
         "init := proc() { mut config := tiled_options(); ", body, "; tiled_configure(config) }\n"))
+}
+fixture_tilminal_init := proc(home: Str, source: Str) {
+    assert(mkdir_p(format(home, "/.config/tilminal")) == 0)
+    File.writefile(format(home, "/.config/tilminal/init.til"), source)
 }
 // Native command/renderer tests still need compiled EditorState callbacks.
 // Compile those fixtures explicitly in the test setup, not via user init.

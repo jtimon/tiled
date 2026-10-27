@@ -4,6 +4,7 @@ import("std/sys")
 import("editor")
 import("tiled_init")
 import("runtime_paths")
+import("config_paths")
 
 BASE_VERSION := "0.0.1-"
 
@@ -24,9 +25,8 @@ main := proc(args: ..Str) {
             return
         }
     }
-    home := get_env("HOME")
-    if home.len() > 0 {
-        path := format(home, "/.tiled/init.til")
+    path := user_init_path("tiled")
+    if path.len() > 0 {
         if File.exists(path) {
             println("Loading ", path)
             mut vm := TilVm.new(tiled_sdk_path())
@@ -40,7 +40,8 @@ main := proc(args: ..Str) {
             return
         }
     }
-    println("No ~/.tiled/init.til file found; using defaults.")
+    if path.len() > 0 { println("No ", path, " file found; using defaults.") }
+    else { println("No user config directory available; using defaults.") }
     config := tiled_startup_config()
     start_editor(config, ..args)
 }

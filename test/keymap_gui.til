@@ -24,7 +24,8 @@ wait_contents := proc(app: Cmd, pid: I64, path: Str, expected: Str) {
 main := proc() {
     root := get_cwd_str()
     home := format(root, "/tmp/keymap-gui-", process_id().to_str())
-    assert(mkdir_p(format(home, "/.tiled")) == 0)
+    assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+    File.writefile(format(home, "/.tilminal.til"), "legacy init must not be loaded\n")
     document := format(home, "/notes.txt"); File.writefile(document, "")
     editor_binary := fixture_native_editor(home, format(
         "mode lib\nmarker := func(mut editor: EditorState) { editor.insert(\"KEYMAP_OK\") }\ninit := func(mut config: TiledConfig) {\n"
@@ -36,7 +37,7 @@ main := proc() {
         " config.commands.bind(\"minibuffer\", \"F9\", \"cancel\")\n"
         " config.commands.bind(\"terminal\", \"C-v\", \"paste\")\n"
         " config.commands.bind(\"terminal\", \"C-S-v\", \"forward-key\")\n}\n"))
-    File.writefile(format(home, "/.tilminal.til"), format(
+    fixture_tilminal_init(home, format(
         "mode lib\nsend_test := proc(mut terminal: Terminal, mut viewport: TerminalViewport) {\n"
         " viewport.selection.clear()\n terminal.event(65, 2, 1)\n}\n"
         "init := func(mut config: TilminalConfig) {\n"
@@ -55,7 +56,7 @@ main := proc() {
         if host == "tiled" { binary = editor_binary.clone() }
         app := Cmd.new(binary)
         if host == "tiled" { app.arg(document) }
-        app.env("HOME", home).env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
+        app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
         app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
         pid := app.start()
         mut title := "tilminal"; if host == "tiled" { title = "Tiled - notes.txt" }
@@ -96,9 +97,9 @@ main := proc() {
         } else { close_app(app, pid, display, window) }
         println("PASS: ", host, " native commands, prefixes, rebinding and forwarding")
     }
-    File.writefile(format(home, "/.tilminal.til"),
+    fixture_tilminal_init(home,
         "mode lib\ninit := func(mut config: TilminalConfig) { config.commands.bind(\"terminal\", \"C-v\", \"missing-command\") }\n")
-    bad := Cmd.new("./bin/tilminal"); bad.env("HOME", home); bad.capture()
+    bad := Cmd.new("./bin/tilminal"); bad.env("HOME", home).env("XDG_CONFIG_HOME", ""); bad.capture()
     assert(bad.run() != 0)
     assert(format(bad.out(), bad.err()).contains("unknown command: missing-command"))
     XCloseDisplay(display); view.close(); CloseWindow()

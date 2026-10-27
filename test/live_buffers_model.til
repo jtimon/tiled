@@ -54,8 +54,8 @@ main := proc() {
     live_editor_close()
     assert(selection.text == "XYé界") // API values are owned snapshots.
 
-    home := format(get_cwd_str(), "/tmp/live-buffers-", process_id().to_str()); assert(mkdir_p(format(home, "/.tiled")) == 0)
-    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\n",
+    home := format(get_cwd_str(), "/tmp/live-buffers-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\n",
         "mut remembered : I64 = 0\nremember := proc() { remembered = tiled_current_buffer()! }\n",
         "rewrite := proc() { h := tiled_current_buffer()!; text := tiled_buffer_text(h)!; selection := tiled_buffer_selection(h)!; assert(selection.start + selection.count <= text.len()); tiled_buffer_replace(h, 0, text.len(), format(\"(\", text, \")\"))!; tiled_buffer_insert(h, \"✓\")! }\n",
         "stale := proc() { text := tiled_buffer_text(remembered)!; assert(text.len() >= 0) }\n",
@@ -63,7 +63,7 @@ main := proc() {
         "bad_transform := proc(text: Str) returns Str { tiled_buffer_insert(tiled_current_buffer()!, \"BAD\")!; return text.clone() }\n",
         "init := proc() { tiled_command(\"remember\", \"remember\"); tiled_command(\"rewrite\", \"rewrite\"); tiled_command(\"stale\", \"stale\"); tiled_command(\"partial\", \"partial\"); tiled_text_command(\"bad-transform\", \"bad_transform\") }\n"))
     mut vm := TilVm.new(TILED_SDK); mut guests := EditorGuestCommands()
-    assert(tiled_load_init(vm, guests, format(home, "/.tiled/init.til")).is_none())
+    assert(tiled_load_init(vm, guests, format(home, "/.config/tiled/init.til")).is_none())
     config := tiled_startup_config()
     live_editor_begin("", "base")
     ref mut current : EditorState = live_editor_state()

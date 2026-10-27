@@ -35,7 +35,7 @@ main := proc() {
     for variant : Str in array(Str, "default", "legacy", "preferred") {
         dir := format(base, "/", variant)
         home := format(dir, "/home")
-        assert(mkdir_p(format(home, "/.tiled")) == 0)
+        assert(mkdir_p(format(home, "/.config/tiled")) == 0)
         mut suffix := ""
         if variant == "legacy" {
             fixture_tiled_init(home, "config.scratch_text = \"LEGACY\"")
@@ -45,7 +45,7 @@ main := proc() {
             suffix = "DRAFT"
         }
         app := Cmd.new(format(root, "/bin/tiled"), "--no-session")
-        app.cwd(dir).env("HOME", home).env("LC_ALL", "C")
+        app.cwd(dir).env("HOME", home).env("XDG_CONFIG_HOME", "").env("LC_ALL", "C")
         app.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout()
         pid := app.start()
         window := wait_window(app, pid, "Tiled - *draft*"); focus(display, window)

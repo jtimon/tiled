@@ -37,7 +37,7 @@ rendered := proc(app: Cmd, pid: I64, display: Dynamic, window: UPtr, reference: 
     require(app, pid, found, format("Unicode glyphs were not rendered: ", text))
 }
 main := proc() {
-    home := format(get_cwd_str(), "/tmp/unicode-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.tiled")) == 0)
+    home := format(get_cwd_str(), "/tmp/unicode-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
     file := format(home, "/text.txt"); other := format(home, "/é界.txt"); state := format(home, "/state")
     File.writefile(file, ""); File.writefile(other, "OTHER")
     query := Cmd.new("fc-match", "--format=%{file}", "monospace:charset=00e9"); query.capture_out(); query.run_checked()
@@ -65,7 +65,7 @@ main := proc() {
     assert(shortened == "...é" && unicode_valid(shortened))
     display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
     if is_null(display) { panic("run under xvfb-run") }
-    app := Cmd.new(editor_binary, file); app.env("HOME", home).env("LC_ALL", "C.UTF-8").env("XMODIFIERS", "")
+    app := Cmd.new(editor_binary, file); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("LC_ALL", "C.UTF-8").env("XMODIFIERS", "")
     app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
     pid := app.start(); window := wait_window(app, pid, "Tiled - text.txt"); sleep_ms(250)
     XSetInputFocus(display, window, 2, 0); XFlush(display)
@@ -96,10 +96,10 @@ main := proc() {
     close_app(app, pid, display, window)
     assert(File.readfile(file) == format(text, "!") && File.readfile(other) == "OTHER")
     marker := format(home, "/terminal-callback")
-    File.writefile(format(home, "/.tilminal.til"), format(
+    fixture_tilminal_init(home, format(
         "mode lib\nmark := proc(mut terminal: Terminal, mut viewport: TerminalViewport) { viewport.selection.clear(); terminal.event(233, 0, 3); File.writefile(\"", marker, "\", \"called\") }\n",
         "init := func(mut c: TilminalConfig) { c.session.enabled = false; c.font_path = \"", path, "\"; c.commands.command(\"café\", mark) }\n"))
-    terminal := Cmd.new("./bin/tilminal"); terminal.env("HOME", home).env("SHELL", "/bin/sh").env("ENV", "").env("LC_ALL", "C.UTF-8").env("XMODIFIERS", "")
+    terminal := Cmd.new("./bin/tilminal"); terminal.env("HOME", home).env("XDG_CONFIG_HOME", "").env("SHELL", "/bin/sh").env("ENV", "").env("LC_ALL", "C.UTF-8").env("XMODIFIERS", "")
     terminal.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
     terminal_pid := terminal.start(); terminal_window := wait_window(terminal, terminal_pid, "tilminal"); sleep_ms(250)
     XSetInputFocus(display, terminal_window, 2, 0); XFlush(display)

@@ -45,7 +45,7 @@ main := proc() {
     pixels := (view.cell_width * 14).to_i32()
     for host : Str in array(Str, "tilminal", "tiled") {
         app := Cmd.new(format("./bin/", host))
-        app.env("HOME", format(root, "/", dir)).env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
+        app.env("HOME", format(root, "/", dir)).env("XDG_CONFIG_HOME", "").env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
         app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
         pid := app.start()
         mut title := "tilminal"

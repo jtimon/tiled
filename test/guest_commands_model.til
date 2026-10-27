@@ -7,7 +7,7 @@ select_all := func(mut editor: EditorState) { editor.move_cursor(268); editor.se
 bad_init := proc(home: Str, body: Str, expected: Str) {
     fixture_tiled_init(home, body)
     mut vm := TilVm.new(TILED_SDK); mut guests := EditorGuestCommands()
-    failure := tiled_load_init(vm, guests, format(home, "/.tiled/init.til"))
+    failure := tiled_load_init(vm, guests, format(home, "/.config/tiled/init.til"))
     assert(failure.is_some())
     error := failure.unwrap(); assert(error.to_str().contains(expected))
     assert(guests.names().len() == 0 && tiled_startup_config().width == 800)
@@ -16,13 +16,13 @@ bad_init := proc(home: Str, body: Str, expected: Str) {
 }
 main := proc() {
     home := format(get_cwd_str(), "/tmp/guest-commands-model-", process_id().to_str())
-    assert(mkdir_p(format(home, "/.tiled")) == 0)
-    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\n",
+    assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\n",
         "Transform := proc(Str) returns Str\nmake := func() returns Transform { calls := 0; return proc(text: Str) returns Str [own mut calls] { ",
         "noop_proc(); calls = calls + 1; if text == \"fail\" { panic(\"guest failed\") }; if text == \"exit\" { exit(0) }; return format(\"[\", text, \":\", calls.to_str(), \"]\") } }\n",
         "transform := make()\ninit := proc() { tiled_text_command(\"tag-region\", \"missing\"); tiled_text_command(\"tag-region\", \"transform\"); tiled_bind(\"text\", \"F8\", \"tag-region\") }\n"))
     mut vm := TilVm.new(TILED_SDK); mut guests := EditorGuestCommands()
-    assert(tiled_load_init(vm, guests, format(home, "/.tiled/init.til")).is_none())
+    assert(tiled_load_init(vm, guests, format(home, "/.config/tiled/init.til")).is_none())
     config := tiled_startup_config()
     assert(guests.names().len() == 1)
     mut keys := KeyState()
@@ -72,11 +72,11 @@ main := proc() {
     bad_init(home, "config.width = 999; tiled_text_command(\"\", \"init\")", "empty")
     bad_init(home, "config.width = 999; tiled_text_command(\"missing-command\", \"missing\")", "not found")
     bad_init(home, "config.width = 999; tiled_text_command(\"wrong-signature\", \"init\")", "signature mismatch")
-    File.writefile(format(home, "/.tiled/init.til"), format("mode lib\n",
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\n",
         "valid := proc(text: Str) returns Str { noop_proc(); return text.clone() }\n",
         "init := proc() { tiled_text_command(\"first-command\", \"valid\"); tiled_text_command(\"second-command\", \"missing\") }\n"))
     mut partial_vm := TilVm.new(TILED_SDK); mut partial := EditorGuestCommands()
-    failure := tiled_load_init(partial_vm, partial, format(home, "/.tiled/init.til"))
+    failure := tiled_load_init(partial_vm, partial, format(home, "/.config/tiled/init.til"))
     assert(failure.is_some() && partial.names().len() == 0)
     own partial.delete(); own partial_vm.delete()
     println("PASS: retained guest registry, registration validation, selection/context guards, discovery, undo and error recovery")

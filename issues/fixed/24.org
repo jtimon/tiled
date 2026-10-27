@@ -1,0 +1,42 @@
+# priority: medium
+# category: cleanups
+** FIXED #24 Use per-host XDG init directories
+
+Both hosts now discover one =init.til= through =src/config_paths.til=:
+an absolute =$XDG_CONFIG_HOME= wins, otherwise =$HOME/.config= is used.
+No legacy paths or alternate roots are searched if the selected init is absent.
+Without either usable root the hosts use built-in defaults. Existing init
+errors still stop startup. Examples and current documentation use the new paths.
+
+GUI fixtures now explicitly isolate XDG_CONFIG_HOME alongside HOME. #8 and
+=doc/configuration.org= document independent editor/desktop-WM configuration,
+keymaps, state, session identity and explicit common helper imports. The WM
+entry point is planned; this change implements discovery for Tiled and tilminal.
+
+Verification:
+- =./make.til= built both hosts with installed Til.
+- Xvfb =init_gui= passed default/relative-root fallback, explicit XDG precedence,
+  helpers without HOME, empty compiler PATH, missing selected init without
+  fallback, invalid init diagnostics and version bypass.
+- Xvfb =terminal_font_gui= passed for both hosts with an explicit spaced XDG
+  root, relative helper imports, invalid default/legacy configs, custom font
+  rendering and PTY dimensions.
+- Xvfb =keymap_gui= passed default-path tilminal init, ignored legacy init,
+  native commands/rebinding/forwarding and invalid-command diagnostics.
+- Xvfb =session_optin_gui= passed ignored legacy Tiled paths, missing init,
+  imported settings, restoration and disabled-checkpoint preservation.
+- Xvfb =install_gui /usr/local/lib/til= passed relocation after removing private
+  build/SDK inputs, using the new init directory, guest edits/undo and terminfo.
+- ASAN =init_model= passed with empty PATH; its init-failure diagnostic is an
+  expected test case. =git diff --check= passed.
+
+*** Request
+
+Move Tiled and tilminal startup to =$XDG_CONFIG_HOME/<host>/init.til=,
+falling back to =$HOME/.config/<host>/init.til= when the XDG root is unset,
+empty or relative. Load only this entry point; no legacy-path fallback.
+
+Update examples, documentation and isolated fixtures. Verify both hosts,
+relative helper imports, XDG precedence and missing/invalid initialization.
+Document the independent planned =tiled-wm= configuration in #8, including
+separate keymaps, runtime state and session identity with explicit shared imports.
