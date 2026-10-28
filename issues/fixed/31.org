@@ -1,0 +1,61 @@
+# priority: medium
+# category: features
+** FIXED #31 Add Emacs-style auto-revert for unmodified file buffers
+
+Added auto-revert-mode and global-auto-revert-mode through M-x and existing
+configurable commands. Startup options auto_revert (false) and
+auto_revert_interval_ms (5000, minimum 100) configure the initial global mode.
+Local per-buffer on/off overrides survive global toggles during that buffer's
+lifetime; new/reused buffers inherit the global default. Mode lines show [AR]
+and persistent conflict/read-error notes.
+
+The native bridge probes regular-file identity, size and timestamps, then
+verifies descriptor/path snapshots around bounded reads. Linux uses nanosecond
+mtime/ctime plus device/inode to detect in-place writes and atomic replacement.
+POSIX nonblocking opens avoid waiting on substituted FIFOs. Str path views are
+copied by count, and embedded NUL paths are rejected. All descriptor/string
+resources are released, including failed reads. Failed/missing/unstable or
+oversized snapshots never replace the buffer; later polls retry.
+
+Polling and policy are Til code. Modified/recovered buffers retain their text
+and baseline. Pending disk changes are adopted if the buffer becomes clean.
+Reloads preserve per-view/history line/grapheme-column positions, marks and
+scroll, with EOF following. Each external reload is an explicit undo transition
+against the new disk baseline, not an untracked replacement. Own saves with
+identical disk bytes add no auto-revert node. Reloads pause during prompts,
+search/discovery/undo-tree, key prefixes and mouse drags. Mode state is not added
+to the session codec. Image/SVG modes remain in #30.
+
+Verification with private installed Til 0.0.1-85cce10bd, on Linux:
+- ./make.til built both hosts and regenerated the shared startup bindings.
+- ASAN autorevert passed local/global controls, dirty protection and later
+  adoption, hidden/shared views, EOF/grapheme positions, undo/redo, same-size
+  atomic replacement, stale snapshot rejection, missing/non-regular/oversized
+  files, FIFO substitution without a writer, malformed/CRLF/empty contents,
+  borrowed/NUL paths, poll intervals, own saves and buffer-slot reuse.
+- Xvfb autorevert_gui passed interpreted startup settings, real external writes,
+  search deferral, dirty protection, undo and pending adoption, M-x toggles and
+  missing-file recovery with private config/session/files.
+- ASAN buffers, unicode_editing, undo_tree, session_model, search and init_model
+  passed. init_model additionally checks startup settings publication/reset;
+  its init-failure diagnostic is expected.
+- Xvfb search_gui, session_gui, live_buffers_gui and relocated install_gui passed.
+  session_gui now synchronizes the restored buffer switch and edited checkpoint
+  before saving instead of assuming a fixed delay was sufficient.
+- Behavior/configuration/limits are documented in doc/auto-revert.org and linked
+  from configuration, keybindings and progress. Native Windows/macOS runtime
+  validation is not claimed.
+
+*** Request
+
+Provide opt-in auto-revert-mode and global-auto-revert-mode, with a startup
+global setting and periodic file checks. Reload clean regular-file buffers
+after external changes, including atomic replacement, without overwriting
+unsaved edits. Preserve per-view points/scroll and keep text after missing,
+unreadable or unstable files. Check hidden buffers and hidden view history.
+
+Keep external reloads as explicit undo transitions against the new disk
+baseline. Suspend reloads during prompts/search/undo selection and mouse drags.
+Minor-mode overrides are runtime state, not a session-format change.
+
+Image/SVG presentation is separately tracked in [[file:30.org][#30]].

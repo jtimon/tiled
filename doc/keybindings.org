@@ -149,6 +149,11 @@ Text editing includes [[file:undo.org][branching undo and a tree browser]]: =und
   =isearch-forward= and =isearch-backward=. Both hosts also have minibuffer navigation/acceptance commands
   (=accept=, =complete=, =previous-choice=, =next-choice= and cursor editing).
 
+Tiled also exposes =auto-revert-mode= for the current file buffer and
+=global-auto-revert-mode= for the file-buffer default. These have no built-in
+keybinding; invoke them through M-x or bind them in init. The global command
+is available from either editor or terminal panes in Tiled. See [[file:auto-revert.org][auto-revert]].
+
 Commands still have appropriate contexts: buffer editing requires a text
 buffer; prompt acceptance/completion requires a prompt; terminal scrolling
 requires a terminal. Known but unavailable built-ins report a status message

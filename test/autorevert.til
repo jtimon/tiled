@@ -1,0 +1,109 @@
+mode cli
+import("std/sys")
+import("std/file")
+import("../src/editor_autorevert")
+
+get_cwd_str := ext_proc() returns Str {}
+poll := proc(mut mode: EditorAutoRevert, mut editor: EditorState, mut now: I64) returns Str {
+    now = now + 100
+    return mode.tick(editor, now)
+}
+main := proc() {
+    root := format(get_cwd_str(), "/tmp/autorevert-", process_id().to_str()); assert(mkdir_p(root) == 0)
+    path := format(root, "/watched.txt")
+    old := "first\né界\nlast\n"; changed := "FIRST\né界 plus\nlast\n"
+    File.writefile(path, old)
+    mut path_error : I32 = 0
+    longer := format(path, "not-part-of-path")
+    path_view := longer.substr(0, path.len())
+    initial_stamp := editor_revert_stamp(path_view, path_error); assert(path_error == 0)
+    assert(editor_revert_read(path_view, initial_stamp, path_error) == old && path_error == 0)
+    assert(longer.ends_with("not-part-of-path")) // Keep the borrowed path's owner alive.
+    assert(editor_revert_stamp(format(path, Str.from_byte(0), "suffix"), path_error) == "" && path_error > 0)
+    mut editor := EditorState.new(path, old)
+    mut mode := EditorAutoRevert(interval_ms = 100)
+    mut now : I64 = 0
+    File.writefile(path, changed)
+    poll(mode, editor, now); assert(editor.buffers[0].text == old) // Off by default.
+    editor.arrange(0, EditorRect(width = 1000, height = 800)); assert(editor.split(true, 200, 80))
+    active := editor.focused
+    {
+        ref mut view : EditorView = editor.nodes[active].view
+        view.cursor = "first\né".len(); view.mark = 0; view.mark_active = true; view.scroll_y = 1
+    }
+    editor.next_view(); editor.move_buffer(true)
+    hidden := editor.focused
+    draft := editor.add_buffer("", "draft"); editor.switch_buffer(draft)
+    assert(mode.toggle_global().contains("enabled"))
+    poll(mode, editor, now)
+    assert(editor.buffers[0].text == changed && editor.buffers[0].disk_text == changed && !editor.buffers[0].dirty)
+    assert(editor.nodes[active].view.cursor == "FIRST\né".len() && editor.nodes[active].view.scroll_y == 1)
+    editor.switch_buffer(0)
+    assert(editor.focused == hidden && editor.nodes[hidden].view.cursor == changed.len()) // Hidden EOF follows append.
+    assert(editor.undo_edit() && editor.buffers[0].text == old && editor.buffers[0].dirty)
+    assert(editor.redo_edit() && editor.buffers[0].text == changed && !editor.buffers[0].dirty)
+
+    editor.insert("LOCAL")
+    local := editor.buffers[0].text.clone()
+    File.writefile(path, "external\n")
+    poll(mode, editor, now)
+    assert(editor.buffers[0].text == local && editor.buffers[0].disk_text == changed)
+    assert(editor.buffers[0].auto_revert_note.contains("local edits kept"))
+    poll(mode, editor, now); assert(editor.buffers[0].text == local)
+    assert(editor.undo_edit() && !editor.buffers[0].dirty)
+    poll(mode, editor, now) // Pending external change is adopted after undoing local edits.
+    assert(editor.buffers[0].text == "external\n" && !editor.buffers[0].dirty)
+
+    // Replacement of equal-sized files, and stale descriptor/snapshot rejection.
+    mut error : I32 = 0
+    stale := editor_revert_stamp(path, error); assert(error == 0)
+    swap := format(root, "/replacement"); File.writefile(swap, "REPLACED\n"); File.rename(swap, path)
+    assert(editor_revert_read(path, stale, error) == "" && error == -2)
+    poll(mode, editor, now); assert(editor.buffers[0].text == "REPLACED\n")
+    File.remove(path)
+    poll(mode, editor, now)
+    assert(editor.buffers[0].text == "REPLACED\n" && editor.buffers[0].auto_revert_note.contains("missing"))
+    assert(mkdir_p(path) == 0)
+    poll(mode, editor, now); assert(editor.buffers[0].text == "REPLACED\n")
+    File.remove_tree(path)
+    if host_os() == "linux" {
+        Cmd.new("mkfifo", path).run_checked()
+        assert(editor_revert_read(path, stale, error) == "" && error == -2) // Must not wait for a pipe writer.
+        File.remove(path)
+    }
+    malformed := format(Str.from_byte(0xff), "\r\né\n")
+    File.writefile(path, malformed); poll(mode, editor, now)
+    assert(editor.buffers[0].text == malformed && editor.buffers[0].auto_revert_note == "")
+    File.writefile(path, "")
+    mode.tick(editor, now + 50); assert(editor.buffers[0].text == malformed) // Poll interval respected.
+    poll(mode, editor, now); assert(editor.buffers[0].text == "")
+    assert(editor_revert_point("é界\n", "é界\n", 2) == 3)
+    if host_os() == "linux" {
+        Cmd.new("truncate", "-s", "67108865", path).run_checked()
+        poll(mode, editor, now)
+        assert(editor.buffers[0].text == "" && editor.buffers[0].auto_revert_note != "")
+        File.writefile(path, ""); poll(mode, editor, now)
+        assert(editor.buffers[0].auto_revert_note == "")
+    }
+
+    assert(mode.toggle_buffer(editor).contains("disabled"))
+    File.writefile(path, "later"); poll(mode, editor, now); assert(editor.buffers[0].text == "")
+    mode.toggle_global(); mode.toggle_global(); poll(mode, editor, now)
+    assert(editor.buffers[0].text == "") // A local off override survives global toggles.
+    assert(mode.toggle_buffer(editor).contains("enabled"))
+    poll(mode, editor, now); assert(editor.buffers[0].text == "later")
+    mode.toggle_global(); File.writefile(path, "local-on"); poll(mode, editor, now)
+    assert(editor.buffers[0].text == "local-on") // Explicit local on survives global off.
+    editor.insert("saved"); File.writefile(path, editor.buffers[0].text); editor.mark_saved(0)
+    nodes := editor.buffers[0].undo.nodes.len()
+    poll(mode, editor, now); assert(editor.buffers[0].undo.nodes.len() == nodes && !editor.buffers[0].dirty)
+    editor.switch_buffer(draft)
+    assert(mode.toggle_buffer(editor).contains("file-backed"))
+    assert(editor.kill_buffer(0))
+    reused := editor.add_buffer(path, "seed")
+    assert(reused == 0 && editor.buffers[reused].auto_revert_mode == 0)
+    poll(mode, editor, now); assert(editor.buffers[reused].text == "seed")
+    mode.toggle_global(); poll(mode, editor, now)
+    assert(editor.buffers[reused].text == File.readfile(path))
+    println("PASS: auto-revert opt-in, dirty protection, shared/hidden views, EOF/Unicode, undo, replacement, missing/unstable files and local/global modes")
+}

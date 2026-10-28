@@ -35,6 +35,7 @@ namespace:
         if name == "session-save" || name == "copy" || name == "paste" { return true }
         if d.editor_host {
             for common : Str in array(Str, "find-file", "switch-buffer", "list-buffers", "kill-buffer", "new-terminal", "hide-tab",
+                "global-auto-revert-mode",
                 "split-below", "split-right", "other-view", "close-view", "only-view") { if common == name { return true } }
         }
         if d.context == "terminal" {
@@ -45,6 +46,7 @@ namespace:
         for text : Str in array(Str, "save-buffer", "set-mark", "cut", "left", "right", "up", "down", "home", "end", "newline", "backspace", "delete",
             "beginning-of-buffer", "end-of-buffer", "select-all", "goto-line",
             "isearch-forward", "isearch-backward",
+            "auto-revert-mode",
             "undo", "redo", "undo-tree-visualize", "undo-branch-next", "undo-branch-previous") {
             if text == name { return true }
         }

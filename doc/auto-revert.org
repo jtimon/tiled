@@ -1,0 +1,83 @@
+* Auto-revert mode
+
+[[file:configuration.org][Configuration]] | [[file:keybindings.org][Commands]] | [[file:undo.org][Undo]] | [[file:sessions.org][Sessions]]
+
+Auto-revert reloads unmodified file-backed text buffers after another program
+changes their files. It is opt-in and does not save your edits to disk.
+Reload means file contents, not re-evaluating configuration or restarting processes.
+
+** Enable and disable
+
+- =M-x auto-revert-mode= toggles the current file buffer's mode.
+- =M-x global-auto-revert-mode= toggles the default for file buffers, including
+  hidden and newly opened buffers. It can also be invoked from a terminal pane
+  in Tiled; it does not reload terminal output.
+- A per-buffer toggle is an explicit on/off override of the global default.
+  It belongs to the buffer, so all its views share it. Global toggles do not
+  erase local overrides. Killing the buffer removes its override.
+
+To enable the global default at startup, add this to your existing init():
+
+#+begin_src til
+mut config := tiled_options()
+config.auto_revert = true
+config.auto_revert_interval_ms = 5000
+tiled_configure(config)
+#+end_src
+
+The default is disabled, with a five-second poll interval. The interval must
+be at least 100 ms. These settings supply startup values; commands toggle the
+running editor's mode. Runtime overrides are not serialized in session files.
+The mode line shows =[AR]= for monitored file buffers. A draft starts being
+eligible after it is saved to a filename when the global default is enabled.
+
+** Reload and preservation rules
+
+- Only clean file-backed text buffers are replaced. If the disk changes while
+  a buffer has unsaved/recovered edits, those edits and their disk baseline are
+  retained, with a =File changed on disk; local edits kept= mode-line notice.
+  Once the buffer is clean again, the pending disk version can be adopted.
+- Missing, unreadable, non-regular or oversized files leave the buffer intact.
+  Errors are reported in the mode line/status area and retried on later polls.
+  A later readable version can refresh the buffer without reopening it.
+- Every displayed or hidden view/history point is preserved by logical line
+  and grapheme column where possible, clamped to the new contents. Points at
+  EOF follow the new EOF, which is useful for watching appended text. Marks
+  are adjusted likewise, and scroll positions are retained/clamped.
+- A reload is one =auto-revert= undo transition and establishes the new disk
+  baseline. Undo can recover the previous text, marking it modified relative
+  to that new baseline; it does not write the file. Redo returns to the new
+  contents. Metadata-only changes with identical bytes add no undo entry.
+- Reloads pause while a prompt, search, command discovery, undo-tree browser,
+  key prefix or mouse drag is active. This keeps temporary snapshots and target
+  ranges coherent; checks resume after the interaction ends.
+- File checks include hidden buffers and do not depend on window focus. Local
+  mode overrides and error notes are runtime state, not a session-format change.
+
+** Implementation and checks
+
+=src/editor_autorevert.til= owns polling and mode policy. The small native
+=editor_autorevert.c= bridge reads regular-file metadata and bounded snapshots.
+On Linux it detects inode replacement and nanosecond timestamp/size changes.
+It verifies the descriptor and named path against the probed snapshot before
+adopting bytes; a change during reading is retried. Reads are bounded to 64 MiB,
+and POSIX nonblocking open prevents a substituted FIFO from waiting for a writer.
+An unchanged metadata stamp avoids reading the file contents on every poll.
+
+This is polling, not a native file-notification service. Image/SVG rendering,
+tail-only loading, non-file-buffer refresh hooks and remote-file adapters are
+separate work. Native runtime checks here were performed on Linux; the existing
+cross-platform packaging work remains tracked separately.
+
+#+begin_src sh
+./make.til
+til run --usize=64 --asan -o tmp/autorevert -c tmp/autorevert.c test/autorevert.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/autorevert_gui -c tmp/autorevert_gui.c test/autorevert_gui.til
+#+end_src
+
+The Til tests cover dirty protection, undo/redo, shared and hidden positions,
+Unicode/CRLF/malformed bytes, EOF following, atomic replacement, stale snapshots,
+missing/non-regular/oversized files, poll intervals, mode overrides and slot reuse.
+The GUI test uses private HOME/config/session files, real external writes,
+interpreted startup settings, search deferral and M-x toggles. No personal files
+are used. The behavioral reference is [[https://www.gnu.org/software/emacs/manual/html_node/emacs/Auto-Revert.html][Emacs Auto-Revert]].

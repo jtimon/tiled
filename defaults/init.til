@@ -34,6 +34,9 @@ init := proc() {
     config.font_size = 28
     // Ctrl-Shift-B toggles the tab bars; sessions remember the last choice.
     config.tabs_visible = true
+    // Opt in to reloading unmodified files changed by another program.
+    // config.auto_revert = true
+    // config.auto_revert_interval_ms = 5000
     // Opt in to saving/restoring opened files and tabs; see doc/sessions.org.
     // config.session.enabled = true
     // config.session.restore = true

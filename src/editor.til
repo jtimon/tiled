@@ -15,6 +15,7 @@ import("file_dialogs")
 import("tab_bar")
 import("undo_prompt")
 import("guest_commands")
+import("editor_autorevert")
 
 link_c("editor_save.c")
 editor_write_file := ext_proc(path: I8, text: I8, shallow length: UPtr) returns shallow I32 {}
@@ -36,6 +37,8 @@ TiledConfig := struct {
     commands := EditorCommands.new()
     session := SessionConfig(enabled = false, restore = false)
     tabs_visible := true
+    auto_revert := false
+    auto_revert_interval_ms : I64 = 5000
 }
 
 editor_font_path := proc(config: TiledConfig) returns Str {
@@ -251,6 +254,8 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     EndScissorMode()
     mut name := editor_buffer_name(buffer)
     if buffer.recovery_note.len() > 0 { name = format(name, " [", buffer.recovery_note, "]") }
+    if buffer.auto_revert_active { name = format(name, " [AR]") }
+    if buffer.auto_revert_note.len() > 0 { name = format(name, " [", buffer.auto_revert_note, "]") }
     if buffer.dirty { name = format(name, " *") }
     position := format("Ln ", (cursor_row + 1).to_str(), " Col ", (grapheme_count(buffer.text, start, view.cursor) + 1).to_str())
     position_w := editor_text_width(font, position, size)
@@ -332,6 +337,8 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
     mut exit_prompt := EditorExitPrompt()
     exit_prompt.keep_allowed = session.enabled
     mut terminals := EditorTerminals()
+    if config.auto_revert_interval_ms < 100 { panic("auto-revert interval must be at least 100 ms") }
+    mut auto_revert := EditorAutoRevert(global_enabled = config.auto_revert, interval_ms = config.auto_revert_interval_ms)
 
     SetConfigFlags(FLAG_WINDOW_RESIZABLE.cast(U32))
     InitWindow(config.width, config.height, "Tiled".c_str)
@@ -398,6 +405,10 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
         }
 
         terminals.update(editor, line_h + 8)
+        if !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && key_state.pending.len() == 0 && !IsMouseButtonDown(0) {
+            notice := auto_revert.tick(editor, editor.edit_time_ms)
+            if notice.len() > 0 { status_msg = notice.clone(); status_timer = 5000 }
+        }
         if session.enabled && (checkpoint_now || GetTime() >= checkpoint_at) {
             checkpoint_at = GetTime() + config.session.interval_ms.to_f64() / 1000.0
             checkpoint_now = false
@@ -538,6 +549,7 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                         else { prompt.mini.key(mapped, command_mods.band(1) != 0); prompt.search_changed(editor) }
                     }
                 } else if command == "save-buffer" { save = true }
+                else if command == "global-auto-revert-mode" { status_msg = auto_revert.toggle_global() }
                 else if command == "toggle-tabs" { editor.tabs_visible = !editor.tabs_visible }
                 else if command == "show-tabs" { editor.tabs_visible = true }
                 else if command == "hide-tabs" { editor.tabs_visible = false }
@@ -577,7 +589,8 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                     else if command == "send-prefix" { terminals.forward(editor, terminal, 88, 2, 1) }
                     else if !terminals.command(editor, terminal, command, line_h + 8) { status_msg = format("Unavailable in terminal: ", command) }
                 } else if editor_clipboard(editor, command) {
-                } else if command == "undo" {
+                } else if command == "auto-revert-mode" { status_msg = auto_revert.toggle_buffer(editor) }
+                else if command == "undo" {
                     if !editor.undo_edit() { status_msg = "No earlier undo history" }
                 } else if command == "redo" {
                     if !editor.redo_edit() { status_msg = "No redo on this branch" }

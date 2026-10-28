@@ -4,6 +4,12 @@
 
 ** Implemented and exercised
 
+- [[file:auto-revert.org][Auto-revert mode]] can refresh clean file buffers after external changes,
+  with per-buffer/global controls, startup settings, polling and persistent
+  error/conflict notices. Reloads preserve shared/hidden view positions and EOF
+  following, are undoable against the new disk baseline, and pause during
+  prompts/search. Dirty buffers and missing/unreadable files keep their text.
+
 - [[file:unicode.org][Unicode primitives]] now come from Til core/std (#448): one Str
   representation, shared UTF-8 decoding/encoding, and Unicode 17.0 grapheme
   operations. Tiled retains editor/terminal integration tests; Til owns the

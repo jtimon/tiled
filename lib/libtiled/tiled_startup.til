@@ -20,6 +20,8 @@ TiledSettings := struct {
     font_path := ""
     font_size : I32 = 28
     tabs_visible := true
+    auto_revert := false
+    auto_revert_interval_ms : I64 = 5000
     session : TiledSessionSettings
 }
 TiledBinding := struct { map := ""; keys := ""; command := ""; repeat := false; remove := false }

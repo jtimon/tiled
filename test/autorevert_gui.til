@@ -1,0 +1,59 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+import("../src/editor_session")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(70) }
+chord := proc(display: Dynamic, key: UPtr) { send(display, 65507, 1); tap(display, key); send(display, 65507, 0); sleep_ms(100) }
+mx := proc(display: Dynamic, name: Str) {
+    send(display, 65513, 1); tap(display, 120); send(display, 65513, 0); type_text(display, name); sleep_ms(200)
+}
+checkpoint := proc(app: Cmd, pid: I64, path: Str, expected: Str) returns EditorCheckpoint {
+    for _ in 0..100 {
+        mut error : I32 = 0; bytes := workspace_read(path, error)
+        if error == 0 {
+            saved := EditorCheckpoint.decode(bytes)
+            if saved.error == "" { if saved.editor.buffers[0].text == expected { return saved } }
+        }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, format("auto-revert checkpoint did not reach: ", expected))
+    return EditorCheckpoint()
+}
+main := proc() {
+    home := format(get_cwd_str(), "/tmp/autorevert-gui-", process_id().to_str())
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    fixture_tiled_init(home, format("config.tile_left = false; config.font_path = ", fixture_quote(query.out()),
+        "; config.auto_revert = true; config.auto_revert_interval_ms = 100; config.session.enabled = true; config.session.restore = false; config.session.name = \"auto-revert\"; config.session.interval_ms = 100"))
+    file := format(home, "/watch.txt"); File.writefile(file, "initial\n")
+    saved_path := format(home, "/.tiled/sessions/auto-revert.session")
+    app := Cmd.new("./bin/tiled", file); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "")
+    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
+    pid := app.start(); window := wait_window(app, pid, "Tiled - watch.txt")
+    display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
+    if is_null(display) { panic("run under xvfb-run") }
+    sleep_ms(250); XSetInputFocus(display, window, 2, 0); XFlush(display)
+    checkpoint(app, pid, saved_path, "initial\n")
+    File.writefile(file, "external\n"); checkpoint(app, pid, saved_path, "external\n")
+    chord(display, 115); type_keys(display, "ext"); sleep_ms(200)
+    File.writefile(file, "changed\n"); sleep_ms(350)
+    checkpoint(app, pid, saved_path, "external\n") // A search snapshot must not race a reload.
+    chord(display, 103); checkpoint(app, pid, saved_path, "changed\n")
+    type_keys(display, "LOCAL"); sleep_ms(200)
+    checkpoint(app, pid, saved_path, "LOCALchanged\n")
+    File.writefile(file, "outside\n"); sleep_ms(350)
+    protected := checkpoint(app, pid, saved_path, "LOCALchanged\n")
+    assert(protected.editor.buffers[0].dirty && File.readfile(file) == "outside\n")
+    chord(display, 122); checkpoint(app, pid, saved_path, "outside\n")
+    mx(display, "auto-revert-mode") // Local off overrides global on.
+    File.writefile(file, "disabled\n"); sleep_ms(350)
+    checkpoint(app, pid, saved_path, "outside\n")
+    mx(display, "global-auto-revert-mode")
+    mx(display, "auto-revert-mode") // Explicit local on works while global is off.
+    checkpoint(app, pid, saved_path, "disabled\n")
+    File.remove(file); sleep_ms(350); checkpoint(app, pid, saved_path, "disabled\n")
+    File.writefile(file, "recovered\n"); checkpoint(app, pid, saved_path, "recovered\n")
+    close_app(app, pid, display, window); XCloseDisplay(display)
+    assert(File.readfile(file) == "recovered\n")
+    println("PASS: interpreted auto-revert startup settings, external updates, search deferral, dirty protection, undo, local/global toggles and missing-file recovery")
+}

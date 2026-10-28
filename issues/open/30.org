@@ -46,4 +46,4 @@ a new Til language mode.
   state using private file/GUI fixtures rather than personal chart files.
 
 Related: [[file:1.org][#1 editor environment]], [[file:3.org][#3 terminal image protocols
-(a separate feature)]], and the text-buffer auto-revert work.
+(a separate feature)]], and [[file:../fixed/31.org][#31 text-buffer auto-revert]].

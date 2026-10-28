@@ -1,0 +1,76 @@
+mode lib
+import("editor_model")
+link_c("editor_autorevert.c")
+editor_revert_stamp := ext_proc(path: Str, mut error: I32) returns Str {}
+editor_revert_read := ext_proc(path: Str, stamp: Str, mut error: I32) returns Str {}
+
+EditorAutoRevert := struct {
+    global_enabled := false
+    interval_ms : I64 = 5000
+    checked_at : I64 = -1
+namespace:
+    enabled := func(a: EditorAutoRevert, b: EditorBuffer) returns Bool {
+        return b.alive && b.filename.len() > 0 && b.terminal < 0 &&
+            (b.auto_revert_mode > 0 || (b.auto_revert_mode == 0 && a.global_enabled))
+    }
+    toggle_buffer := func(mut a: EditorAutoRevert, mut editor: EditorState) returns Str {
+        ref mut b : EditorBuffer = editor.buffers[editor.nodes[editor.focused].view.buffer]
+        if b.filename.len() == 0 || b.terminal >= 0 { return "Auto-revert requires a file-backed text buffer" }
+        was_enabled := a.enabled(b)
+        b.auto_revert_mode = 1
+        if was_enabled { b.auto_revert_mode = -1 }
+        b.auto_revert_active = a.enabled(b)
+        b.auto_revert_stamp = ""; b.auto_revert_pending = true; b.auto_revert_note = ""
+        a.checked_at = -1
+        if b.auto_revert_active { return "Auto-revert mode enabled" }
+        return "Auto-revert mode disabled"
+    }
+    toggle_global := func(mut a: EditorAutoRevert) returns Str {
+        a.global_enabled = !a.global_enabled; a.checked_at = -1
+        if a.global_enabled { return "Global auto-revert mode enabled" }
+        return "Global auto-revert mode disabled"
+    }
+    tick := proc(mut a: EditorAutoRevert, mut editor: EditorState, now: I64) returns Str {
+        assert(a.interval_ms >= 100)
+        if a.checked_at >= 0 && now >= a.checked_at && now - a.checked_at < a.interval_ms { return "" }
+        a.checked_at = now
+        mut message := ""
+        for id : USize in editor.live_buffers() {
+            ref mut b : EditorBuffer = editor.buffers[id]
+            b.auto_revert_active = a.enabled(b)
+            if !b.auto_revert_active {
+                b.auto_revert_stamp = ""; b.auto_revert_pending = false; b.auto_revert_note = ""
+                continue
+            }
+            old_note := b.auto_revert_note.clone()
+            if b.auto_revert_path != b.filename { b.auto_revert_stamp = ""; b.auto_revert_pending = true; b.auto_revert_path = b.filename.clone() }
+            mut error : I32 = 0
+            stamp := editor_revert_stamp(b.filename, error)
+            if error == 0 && stamp == b.auto_revert_stamp && !b.auto_revert_pending { continue }
+            if error == 0 && stamp == b.auto_revert_stamp && b.auto_revert_pending && (b.dirty || b.needs_save) && b.auto_revert_note == "File changed on disk; local edits kept" { continue }
+            mut bytes := ""
+            if error == 0 { bytes = editor_revert_read(b.filename, stamp, error) }
+            if error != 0 {
+                b.auto_revert_pending = true
+                b.auto_revert_note = format("Auto-revert read error ", error.to_str(), "; contents kept")
+                if error == -1 { b.auto_revert_note = "File missing; contents kept" }
+                if error == -2 { b.auto_revert_note = "File changing; auto-revert will retry" }
+            } else {
+                b.auto_revert_stamp = stamp.clone()
+                b.auto_revert_pending = bytes != b.disk_text
+                if b.auto_revert_pending && (b.dirty || b.needs_save) {
+                    b.auto_revert_note = "File changed on disk; local edits kept"
+                } else {
+                    b.auto_revert_note = ""
+                    if b.auto_revert_pending {
+                        editor.revert_file_buffer(id, bytes)
+                        b.auto_revert_pending = false
+                        message = format("Auto-reverted ", editor.buffer_name(id))
+                    }
+                }
+            }
+            if b.auto_revert_note != old_note && b.auto_revert_note.len() > 0 { message = format(editor.buffer_name(id), ": ", b.auto_revert_note) }
+        }
+        return message
+    }
+}

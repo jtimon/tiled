@@ -79,8 +79,11 @@ main := proc() {
         x.cast(I64) + width.cast(U64).cast(I64) <= 1600 && y.cast(I64) + height.cast(U64).cast(I64) <= 1200, "restored frame was not clamped to the available display")
     restored := checkpoint(again, again_pid, saved, "EDIT_ORIGINAL")
     require(again, again_pid, restored.editor.views().len() == 2, "layout was not restored")
-    prefix(display, 98); type_text(display, "notes.txt"); sleep_ms(150)
-    type_keys(display, "X"); chord(display, 120); chord(display, 115); sleep_ms(150)
+    prefix(display, 98); type_text(display, "notes.txt")
+    wait_window(again, again_pid, "Tiled - notes.txt")
+    type_keys(display, "X"); checkpoint(again, again_pid, saved, "EDIT_XORIGINAL")
+    chord(display, 120); chord(display, 115)
+    for _ in 0..100 { if File.readfile(file) == "EDIT_XORIGINAL" { break }; sleep_ms(50) }
     require(again, again_pid, File.readfile(file) == "EDIT_XORIGINAL", "buffer history point or recovered edits were lost")
     request_close(display, again_window); finished(again, again_pid)
     println("PASS: normal exit Keep, layout/history points, terminal output and file-safe restore")

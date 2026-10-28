@@ -19,6 +19,13 @@ EditorBuffer := struct {
     saved_directory := ""
     undo := UndoTree()
     needs_save := false
+    // Runtime-only minor-mode state, intentionally absent from session files.
+    auto_revert_mode : I64 = 0 // 0 inherits global, +1 on, -1 off.
+    auto_revert_active := false
+    auto_revert_path := ""
+    auto_revert_stamp := ""
+    auto_revert_pending := false
+    auto_revert_note := ""
     // Native sessions live in the host's owning pool, not in clonable layout data.
     terminal : I64 = -1
     terminal_name := ""
@@ -139,6 +146,23 @@ text_row := func(text: Str, cursor: USize) returns I32 {
         i++
     }
     return row
+}
+
+editor_revert_point := func(old: Str, replacement: Str, position: USize) returns USize {
+    if position >= old.len() { return replacement.len() } // Follow EOF for log watching.
+    point := grapheme_floor(old, position)
+    row := text_row(old, point)
+    column := grapheme_count(old, text_line_start(old, point), point)
+    start := text_row_start(replacement, row)
+    end := grapheme_floor(replacement, text_line_end(replacement, start))
+    return grapheme_offset(replacement, start, end, column)
+}
+editor_revert_view := func(mut view: EditorView, old: Str, replacement: Str) {
+    view.cursor = editor_revert_point(old, replacement, view.cursor)
+    if view.mark_active { view.mark = editor_revert_point(old, replacement, view.mark) }
+    view.dragging = false
+    last_row := text_row(replacement, replacement.len())
+    if view.scroll_y > last_row { view.scroll_y = last_row }
 }
 
 EditorState := struct {
@@ -540,6 +564,34 @@ namespace:
         ref mut buffer : EditorBuffer = self.buffers[id]
         buffer.disk_text = buffer.text.clone()
         buffer.needs_save = false; buffer.dirty = false
+        buffer.auto_revert_stamp = ""; buffer.auto_revert_pending = false; buffer.auto_revert_note = ""
+        buffer.undo.mark_saved()
+    }
+
+    revert_file_buffer := func(mut self: EditorState, id: USize, text: Str) {
+        ref mut buffer : EditorBuffer = self.buffers[id]
+        assert(buffer.alive && buffer.filename.len() > 0 && buffer.terminal < 0 && !buffer.dirty && !buffer.needs_save)
+        if text == buffer.text { return }
+        old := buffer.text.clone()
+        mut before : USize = 0; mut view_id : I64 = 0
+        if self.nodes[self.focused].view.buffer == id {
+            before = self.nodes[self.focused].view.cursor; view_id = self.nodes[self.focused].session_id
+        }
+        after := editor_revert_point(old, text, before)
+        buffer.undo.boundary()
+        buffer.undo.record(UndoEdit(start = 0, removed = old.clone(), inserted = text.clone()), before, after,
+            view_id, self.edit_time_ms, 0, 0, "auto-revert", true)
+        for i in 0..self.nodes.len() {
+            ref mut node : EditorNode = self.nodes[i]
+            if !node.alive || node.first >= 0 { continue }
+            if node.view.buffer == id { editor_revert_view(node.view, old, text) }
+            for j in 0..node.history.len() {
+                ref mut saved : EditorView = node.history[j]
+                if saved.buffer == id { editor_revert_view(saved, old, text) }
+            }
+        }
+        buffer.text = text.clone(); buffer.disk_text = text.clone()
+        buffer.dirty = false; buffer.needs_save = false; buffer.recovery_note = ""
         buffer.undo.mark_saved()
     }
 

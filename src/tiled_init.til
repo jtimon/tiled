@@ -11,6 +11,7 @@ tiled_startup_config := proc() returns TiledConfig {
         initial_file = options.initial_file.clone(), draft_text = options.draft_text.clone(),
         scratch_text = options.scratch_text.clone(), font_path = options.font_path.clone(),
         font_size = options.font_size, tabs_visible = options.tabs_visible,
+        auto_revert = options.auto_revert, auto_revert_interval_ms = options.auto_revert_interval_ms,
         session = SessionConfig(enabled = options.session.enabled, restore = options.session.restore,
             name = options.session.name.clone(), interval_ms = options.session.interval_ms))
     for i in 0..startup.tiled_command_count() {
