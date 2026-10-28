@@ -1,6 +1,49 @@
 # priority: medium
 # category: features
-** OPEN #27 Provide Emacs/Vim preset modules and first-install configuration examples
+** FIXED #27 Provide Emacs/Vim preset modules and first-install configuration examples
+
+*** Resolution
+
+The Linux install target ships init.til, emacs_defaults.til and vim_defaults.til
+under PREFIX/share/tiled and populates the installing process's XDG config
+directory only when tiled/ is absent or completely empty. Nonempty directories,
+including hidden-only or partial configs without init.til, are preserved as a
+whole. A sibling staging directory is renamed into place only after all three
+files are copied. Missing roots skip setup with a template location; write
+failures are reported. Personal environment/account discovery is not inferred
+from sudo; startup and install use the same HOME/XDG_CONFIG_HOME rules.
+
+Init enables the Emacs helper with a commented Vim alternative immediately
+beside it, then calls apply_editor_defaults before personal overrides. The
+Emacs helper provides line/cursor bindings and removes selection-specific C-x
+cutting. The Vim helper is explicitly an insert-style starter (Escape cancels,
+C-h backspaces after removing the conflicting describe-key prefix). It does
+not claim normal/visual states or operators: real modal editing remains #11.
+Other editor presets can use this same single-init/import pattern later.
+
+The generated convenience init has both helpers alongside it. README,
+configuration, install and TilVm documentation now describe copying/loading
+the complete set. Native built-in defaults remain in src/emacs_defaults.til;
+editable user presets apply through the public API rather than importing native
+editor implementation files.
+
+Verification with private installed Til 0.0.1-85cce10bd:
+- ./make.til built both hosts.
+- ASAN test/install_config.til passed absent/empty/nonempty/hidden/partial and
+  non-directory paths, repeated setup, missing roots and write-failure cases.
+  Both helper alternatives loaded through TilVm; checks cover effective Emacs
+  C-a/C-x and Vim starter Escape/C-h plus ordinary letter input.
+- ASAN init_model passed generated-init/helper loading and existing init/error
+  regressions (its init-failure diagnostic is expected).
+- test/install_gui.til passed real prefix/user-template installation with
+  private HOME, compiler-only SDK, relocation after deleting private build/SDK
+  inputs, actual startup with either preset from an unrelated cwd/empty PATH,
+  guest Unicode edits, undo and terminal resources. The Vim starter's Escape
+  mapping was checked without exiting the application.
+- Build-cache and clean regressions are tracked in #29. No real user config,
+  installed SDK or personal sessions were modified by these checks.
+
+*** Original request and scope
 
 *** Request
 
@@ -12,7 +55,7 @@ entry point; it imports the selected preset explicitly. The user clarified
 that Emacs should be enabled by default, with the Vim alternative commented
 immediately alongside it, and both helper files included in the installation.
 
-*** Current state
+*** Earlier state
 
 Native Emacs-style editor bindings now live in =src/emacs_defaults.til= (#28),
 separate from command registration. There are not yet copyable Emacs/Vim user

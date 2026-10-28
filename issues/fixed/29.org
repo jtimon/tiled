@@ -1,0 +1,41 @@
+# priority: medium
+# category: optimizations
+** FIXED #29 Cache the build driver and unchanged application builds
+
+./make.til now enters through examples/run_make.sh, a small POSIX launcher
+which fingerprints the driver, its project dependencies, selected compiler/SDK
+and relevant build environment before reusing bin/make. It compiles the driver
+with installed Til when needed; it does not use GNU Make or bootstrap Til.
+
+Build policy remains in make.til with examples/build_cache.til. The full-host
+cache fingerprints source/defaults, compiler/SDK, external library inputs,
+mode/options, checkout/Git identity, and generated outputs. A hit leaves host
+binaries untouched. Missing/changed outputs invalidate; failure removes the
+success stamp before building. Packaging/config setup still runs on install
+when the development hosts are already current. The library-only target remains
+an explicit rebuild. Cache state is generated under gen/ and removed by clean.
+
+Current build/summary documentation uses ./make.til. Repetitive interpreter
+invocations were removed from quick test recipes; interpreter parity remains
+an explicit compiler-integration check, not a normal build entry point.
+
+Verification with private installed Til 0.0.1-85cce10bd:
+- ./make.til built both hosts. An unchanged repeat printed Up to date and left
+  bin/make, bin/tiled and bin/tilminal modification times unchanged.
+- test/build_cache.til built isolated source/SDK copies and passed driver/host
+  reuse, application-only source invalidation without driver recompilation,
+  changed executable version, SDK-triggered rebuild, failed-build recovery and
+  missing generated-binding invalidation. The real SDK was not modified.
+- test/make_clean.til passed launcher cleanup while retaining reference clones.
+- The real installed bundle/relocation test passed with the updated driver.
+
+*** Request
+
+Keep ./make.til as the documented entry point. Cache its compiled driver when
+the driver/dependencies/installed compiler and SDK have not changed; cache the
+host build only when source/configuration, mode/options, compiler/SDK, checkout
+identity and required outputs still match. Invalidate after missing outputs or
+failed builds. Keep build policy in Til, with a small launcher for driver reuse.
+
+Use ./make.til for current build/summary documentation instead of recommending
+til interpret. Direct interpreted test parity is a separate verification tool.

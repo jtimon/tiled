@@ -15,7 +15,7 @@ vm.load_file(path,
 
 The host owns the binding location. User init and relative helper modules use
 Tiled's public declarations implicitly, with no generated path in user source.
-The example in =defaults/init.til= can now be copied directly. The build's
+The example in =defaults/init.til= can be copied with its Emacs/Vim helpers. The build's
 =gen/tiled_init.til= is an identical convenience copy. The original handoff
 and acceptance contract below records the intended semantics.
 
@@ -143,7 +143,7 @@ the registry is destroyed before its VM.
 The user API is =tiled_options()= / =tiled_configure(settings)= plus
 =tiled_bind= / =tiled_unbind= for existing commands. Obtain settings from
 =tiled_options()= rather than constructing a partially populated record.
-Copy =defaults/init.til= into the config directory; no explicit API import is
+Copy =defaults/init.til= and its two preset helpers into the config directory; no explicit API import is
 needed. See [[file:configuration.org][configuration and migration]].
 
 =test/init_gui.til= runs the actual executable with config files created after

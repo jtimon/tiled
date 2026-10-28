@@ -1,6 +1,9 @@
 mode lib
 
-// Copy to $XDG_CONFIG_HOME/tiled/init.til (default ~/.config/tiled/init.til).
+import("emacs_defaults")
+// import("vim_defaults") // Alternative starter; normal/visual modes are pending.
+
+// Copy all three init/preset files to $XDG_CONFIG_HOME/tiled/ (default ~/.config/tiled/).
 // Tiled supplies its API as a host prelude.
 // User helper modules can be imported relative to this file.
 // Tiled interprets init() in-process before opening its window.
@@ -20,6 +23,7 @@ append_newline := proc() {
 }
 
 init := proc() {
+    apply_editor_defaults()
     mut config := tiled_options()
     config.maximized = false
     config.tile_left = true

@@ -1,0 +1,12 @@
+mode lib
+
+// Vim insert-style STARTER ONLY: normal/visual modes, operators, counts and
+// text objects are not implemented yet (issue #11). Letters still insert text.
+// This helper provides a place to select/customize that future profile without
+// adding another init entry point or pretending that h/j/k/l is a modal editor.
+apply_editor_defaults := proc() {
+    tiled_bind("text", "Escape", "cancel") // Do not quit the application on Escape.
+    tiled_unbind("text", "C-h") // Remove the Emacs describe-key prefix first.
+    tiled_bind("text", "C-h", "backspace", true)
+    // Saving currently uses C-x C-s; search uses C-s/C-r or M-x.
+}

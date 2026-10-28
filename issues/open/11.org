@@ -14,7 +14,7 @@ xfce4-terminal workflow; making that default workflow solid comes first.
 *** Direction
 
 Select the editing profile through the ordinary user =init.til= and its
-=vim_defaults.til= helper, as part of [[file:27.org][#27's configuration layout]]. There is
+=vim_defaults.til= helper, as part of [[file:../fixed/27.org][#27's configuration layout]]. There is
 no need for a separate Evil-mode subsystem or a second editor implementation.
 Emacs Evil remains a reference, not a required architecture or package.
 

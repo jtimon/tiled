@@ -149,7 +149,6 @@ xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/session_optin_
 #+begin_src sh
 ./make.til
 til run --usize=64 -o tmp/check_session_model -c tmp/check_session_model.c test/session_model.til
-til interpret --usize=64 test/session_model.til
 til run --asan --usize=64 -o tmp/check_session_store -c tmp/check_session_store.c test/session_store.til
 til run --usize=64 -o tmp/check_session_directory -c tmp/check_session_directory.c test/session_directory.til
 til build --usize=64 -o tmp/check_session_gui -c tmp/check_session_gui.c test/session_gui.til

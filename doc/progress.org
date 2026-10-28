@@ -18,6 +18,11 @@
 - [[file:../make.til][make.til]] uses the [[file:til-dependency.org][recorded installed Til]] to build Tiled and
   tilminal. The editor is imported by Tiled, with no separate editor example
   or build target.
+- =./make.til= caches its compiled driver and unchanged host builds. Content
+  fingerprints include source/defaults, options, compiler/SDK and generated
+  outputs. Installation ships editable init/Emacs/Vim starter files and only
+  populates absent or empty XDG config directories; existing nonempty directories
+  are preserved. See [[file:build.org][build caching]] and [[file:install.org][first-install configuration]].
 - Application, build-script, example and test imports use =std/sys= following
   Til #413. Reserved =std/= and =core/= imports resolve against the selected
   compiler's support tree; core continues to load automatically.
@@ -28,7 +33,7 @@
   with independent desktop keymaps, state and session identity.
   A missing file prints the defaults notice; Tiled starts fresh unless session
   saving/restoration is explicitly enabled. A working config lives at
-  [[file:../defaults/init.til][defaults/init.til]], directly usable without binding-path imports.
+  [[file:../defaults/init.til][defaults/init.til]], used with its preset helpers and without binding-path imports.
   Tiled now interprets =init()= in-process against a shared startup settings
   library. Isolated GUI fixtures verify file/tab restoration,
   imported settings, ignored =~/.tiled.til=, and preservation of disabled sessions.

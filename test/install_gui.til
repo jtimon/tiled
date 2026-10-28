@@ -42,11 +42,15 @@ main := proc(support_root: Str) {
         assert(copy_tree(directory, format(build_root, "/", directory)) == 0)
     }
     assert(copy_file("make.til", format(build_root, "/make.til")) == 0)
-    build := Cmd.new(format(toolchain, "/bin/til"), "run", "-o", "bin/make", "-c", "gen/make.c", "make.til", "install", format("--prefix=", original))
-    build.cwd(build_root).env("PATH", format(toolchain, "/bin:", get_env("PATH"))).capture()
+    build := Cmd.new("./make.til", "install", format("--prefix=", original))
+    build.cwd(build_root).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", format(toolchain, "/bin:", get_env("PATH"))).capture()
     status := build.run()
     File.writefile(format(base, "/build.log"), format(build.out(), build.err()))
     if status != 0 { panic("isolated installation failed:\n", build.out(), build.err()) }
+    for name : Str in array(Str, "init.til", "emacs_defaults.til", "vim_defaults.til") {
+        assert(File.readfile(format(home, "/.config/tiled/", name)) == File.readfile(format("defaults/", name)))
+        assert(File.readfile(format(original, "/share/tiled/", name)) == File.readfile(format("defaults/", name)))
+    }
     // A second install must not clobber an existing application runtime.
     repeat := Cmd.new(format(build_root, "/bin/make"), "install", format("--prefix=", original))
     repeat.cwd(build_root).env("PATH", "").capture()
@@ -67,6 +71,25 @@ main := proc(support_root: Str) {
 
     font_query := Cmd.new("fc-match", "--format=%{file}", "monospace"); font_query.capture_out(); font_query.run_checked()
     font := font_query.out()
+    display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
+    if is_null(display) { panic("run under xvfb-run") }
+    // Exercise the installed starter and both relative preset imports before
+    // replacing init with the live-command fixture below. Pin only the font so
+    // these launches also work without any compiler or fontconfig on PATH.
+    init_path := format(home, "/.config/tiled/init.til")
+    starter := File.readfile(init_path).replace("    tiled_configure(config)", format("    config.font_path = ", fixture_quote(font), "; tiled_configure(config)"))
+    for emacs : Bool in array(Bool, true, false) {
+        mut source := starter.clone()
+        if !emacs { source = source.replace("import(\"emacs_defaults\")", "import(\"vim_defaults\")") }
+        File.writefile(init_path, source)
+        configured := Cmd.new(binary)
+        configured.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").env("LD_LIBRARY_PATH", "")
+        configured.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout()
+        configured_pid := configured.start(); configured_window := wait_window(configured, configured_pid, "Tiled - *draft*")
+        sleep_ms(250); XSetInputFocus(display, configured_window, 2, 0); XFlush(display)
+        if !emacs { tap(display, 65307); require(configured, configured_pid, !configured.poll(), "Vim starter Escape quit instead of cancelling") }
+        close_app(configured, configured_pid, display, configured_window)
+    }
     file := format(home, "/notes.txt"); File.writefile(file, "base")
     File.writefile(format(home, "/.config/tiled/options.til"), format("mode lib\nconfigure := proc() { mut config := tiled_options(); config.tile_left = false; config.width = 900; config.height = 640; config.font_path = ", fixture_quote(font), "; tiled_configure(config) }\n"))
     File.writefile(format(home, "/.config/tiled/init.til"), "mode lib\nimport(\"options\")\nimport(\"std/unicode\")\nappend := proc() { h := tiled_current_buffer()!; text := tiled_buffer_text(h)!; mark := Str.from_codepoint(0x301); assert(mark.read_utf8(0).value == 0x301); joined := format(text, mark); assert(joined.is_valid_utf8() && grapheme_count(joined, 0, joined.len()) == 4); tiled_buffer_replace(h, text.len(), 0, mark)! }\ninit := proc() { configure(); tiled_command(\"append\", \"append\"); tiled_bind(\"text\", \"F8\", \"append\"); tiled_bind(\"text\", \"F9\", \"save-buffer\") }\n")
@@ -74,8 +97,6 @@ main := proc(support_root: Str) {
     app.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").env("LD_LIBRARY_PATH", "").env("SHELL", "/bin/sh").env("ENV", "")
     app.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout()
     pid := app.start(); window := wait_window(app, pid, "Tiled - notes.txt")
-    display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
-    if is_null(display) { panic("run under xvfb-run") }
     sleep_ms(250); XSetInputFocus(display, window, 2, 0); XFlush(display)
     mut root_window : UPtr = 0; mut x : I32 = 0; mut y : I32 = 0
     mut width : U32 = 0; mut height : U32 = 0; mut border : U32 = 0; mut depth : U32 = 0

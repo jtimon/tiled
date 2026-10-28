@@ -21,7 +21,7 @@ then High/Medium/Low priority, and sorted numerically within each group.
 10. Regenerate the summary from the repository root:
 
 #+begin_src sh
-til interpret make.til summary
+./make.til summary
 #+end_src
 
 The generator is [[file:../examples/issues.til][examples/issues.til]], adapted from Til to use installed

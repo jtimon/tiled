@@ -12,7 +12,7 @@ There is one terminal implementation and two hosts. See
 Build both applications with installed Til (see [[file:til-dependency.org][Til build dependency]]):
 
 #+begin_src sh
-til interpret make.til
+./make.til
 ./bin/tilminal
 ./bin/tilminal 'printf "hello\n"'
 #+end_src
@@ -189,14 +189,10 @@ Rendering accepts an explicit viewport and clips wide cells at its boundary.
 Run from this repository's root after building the applications:
 
 #+begin_src sh
-til interpret --usize=64 test/terminal_model.til
 til build --usize=64 -o tmp/check_terminal_font_gui -c tmp/check_terminal_font_gui.c test/terminal_font_gui.til
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/check_terminal_font_gui
-til interpret --usize=64 test/terminal_alternate.til
 til run --usize=64 -o tmp/check_terminal_scrollback -c tmp/check_terminal_scrollback.c test/terminal_scrollback.til
-til interpret --usize=64 test/terminal_scrollback.til
 til run --usize=64 -o tmp/check_terminal_selection -c tmp/check_terminal_selection.c test/terminal_selection.til
-til interpret --usize=64 test/terminal_selection.til
 til run --usize=64 -o tmp/check_editor_selection -c tmp/check_editor_selection.c test/editor_selection.til
 til build --usize=64 -o tmp/check_clipboard_gui -c tmp/check_clipboard_gui.c test/clipboard_gui.til
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/check_clipboard_gui

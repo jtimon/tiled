@@ -1,0 +1,53 @@
+mode cli
+import("../examples/install_tiled")
+
+invoke := proc(root: Str, toolchain: Str, success: Bool = true) returns Str {
+    cmd := Cmd.new("./make.til")
+    cmd.cwd(root).env("PATH", format(toolchain, "/bin:", get_env("PATH"))).capture()
+    status := cmd.run()
+    if success && status != 0 { panic("fixture build failed:\n", cmd.out(), cmd.err()) }
+    if !success { assert(status != 0) }
+    return format(cmd.out(), cmd.err())
+}
+
+main := proc(support_root: Str) {
+    root := format(get_cwd_str(), "/tmp/build-cache-", process_id().to_str())
+    project := format(root, "/project"); toolchain := format(root, "/toolchain")
+    assert(mkdir_p(format(project, "/doc")) == 0)
+    assert(mkdir_p(format(toolchain, "/bin")) == 0)
+    query := Cmd.new("sh", "-c", "command -v til"); query.capture_out(); query.run_checked()
+    found := query.out()
+    assert(copy_file(realpath_str(found.trim()), format(toolchain, "/bin/til")) == 0)
+    assert(copy_tree(support_root, format(toolchain, "/lib/til")) == 0)
+    for directory : Str in array(Str, "src", "lib", "defaults", "examples") { assert(copy_tree(directory, format(project, "/", directory)) == 0) }
+    assert(copy_file("make.til", format(project, "/make.til")) == 0)
+    invoke(project, toolchain)
+    driver := file_mtime(format(project, "/bin/make"))
+    editor := file_mtime(format(project, "/bin/tiled")); terminal := file_mtime(format(project, "/bin/tilminal"))
+    assert(invoke(project, toolchain).contains("Up to date"))
+    assert(file_mtime(format(project, "/bin/make")) == driver)
+    assert(file_mtime(format(project, "/bin/tiled")) == editor && file_mtime(format(project, "/bin/tilminal")) == terminal)
+
+    source := format(project, "/src/tiled.til"); original := File.readfile(source)
+    File.writefile(source, original.replace("BASE_VERSION := \"0.0.1-\"", "BASE_VERSION := \"0.0.2-\""))
+    assert(!invoke(project, toolchain).contains("Up to date"))
+    version := Cmd.new(format(project, "/bin/tiled"), "-v"); version.capture_out(); version.run_checked()
+    assert(version.out().starts_with("0.0.2-"))
+    assert(file_mtime(format(project, "/bin/make")) == driver) // App-only edits need no driver rebuild.
+
+    File.writefile(source, "%%% invalid source\n")
+    invoke(project, toolchain, false)
+    assert(!File.exists(format(project, "/gen/build.state")))
+    File.writefile(source, original)
+    assert(!invoke(project, toolchain).contains("Up to date"))
+    assert(invoke(project, toolchain).contains("Up to date"))
+
+    // Only mutate this test's private SDK, never the system/worktree install.
+    File.appendfile(format(toolchain, "/lib/til/src/std/sys.til"), "\n// SDK dependency change fixture.\n")
+    assert(!invoke(project, toolchain).contains("Up to date"))
+    assert(file_mtime(format(project, "/bin/make")) != driver)
+    assert(invoke(project, toolchain).contains("Up to date"))
+    File.remove(format(project, "/gen/tiled_startup_api.til"))
+    assert(!invoke(project, toolchain).contains("Up to date"))
+    println("PASS: driver/host cache reuse, source and SDK invalidation, failure recovery and missing-output rebuild")
+}

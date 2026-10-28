@@ -1,12 +1,13 @@
-#!/usr/bin/env -S til run
+#!/usr/bin/env -S sh examples/run_make.sh
 mode cli
 
-// Run from the repository root: ./make.til (or til run make.til).
+// Run from the repository root: ./make.til.
 // std/ resolves against the installed compiler's matching support tree.
 // Core and GUI support are loaded from that same installed distribution.
 import("std/sys")
 import("std/file")
 import("examples/install_tiled")
+import("examples/build_cache")
 
 get_cwd_str := ext_proc() returns Str {}
 realpath_str := ext_proc(path: Str) returns Str {}
@@ -30,15 +31,21 @@ library := proc(opt: Str) {
         "-c", "gen/terminal.c", "lib/libterminal/terminal.til").run_checked()
 }
 
-startup_library := proc(opt: Str) returns Str {
+installed_compiler := proc() returns Str {
     compiler := Cmd.new("sh", "-c", "command -v til")
     compiler.capture_out(); compiler.run_checked()
     output := compiler.out()
     executable := realpath_str(output.trim())
+    return executable
+}
+installed_sdk := proc(executable: Str) returns Str {
     bindir := executable.substr(0, executable.rfind("/").to_usize()).clone()
     prefix := bindir.substr(0, bindir.rfind("/").to_usize()).clone()
     sdk := format(prefix, "/lib/til")
     if !File.is_file(format(sdk, "/src/std/tilvm.til")) { panic("installed Til SDK not found beside compiler: ", sdk) }
+    return sdk
+}
+startup_library := proc(opt: Str, sdk: Str) {
     File.writefile("gen/tiled_runtime.til", format("mode lib\n// Generated development runtime locations.\nTILED_PACKAGED := false\nTILED_SDK := \"",
         sdk.replace("\\", "\\\\").replace("\"", "\\\""), "\"\nTILED_API_BASE := \"",
         format(get_cwd_str(), "/gen").replace("\\", "\\\\").replace("\"", "\\\""), "\"\n"))
@@ -56,7 +63,7 @@ startup_library := proc(opt: Str) returns Str {
         binding.replace("link(\"tiled_startup\")", format("link(\"", library.replace("\\", "\\\\").replace("\"", "\\\""), "\")")), "\n", helpers))
     // Retain the convenience copy; the canonical example needs no path rewriting.
     File.writefile("gen/tiled_init.til", File.readfile("defaults/init.til"))
-    return sdk
+    for name : Str in array(Str, "emacs_defaults.til", "vim_defaults.til") { File.writefile(format("gen/", name), File.readfile(format("defaults/", name))) }
 }
 
 select_api := proc(mode: Str, prefix: Str = "") {
@@ -155,18 +162,28 @@ main := proc(args: ..Str) {
         install_prefix = install_tiled_destination(install_prefix)
     } else if install_prefix.len() > 0 { panic("--prefix is only for install") }
     if prefix.len() > 0 && (mode == "source" || mode == "library") { panic("--lib-prefix is for static/shared consumers") }
+    compiler := installed_compiler()
+    sdk := installed_sdk(compiler)
+    mut terminal_mode := mode.clone()
+    if mode == "install" { terminal_mode = "static" }
+    key := build_input_key(get_cwd_str(), compiler, sdk, terminal_mode, opt, prefix)
+    if mode != "library" && build_is_current(key) {
+        println("Up to date: bin/tiled and bin/tilminal")
+        if mode == "install" { install_tiled(install_prefix, opt, sdk) }
+        return
+    }
+    File.remove("gen/build.state")
     if mode != "source" {
         if host_os() != "linux" { panic("static/shared build staging currently supports Linux; use source on other hosts") }
         if prefix.len() == 0 { library(opt) }
     }
     if mode == "library" { select_api("shared"); return }
-    mut terminal_mode := mode.clone()
-    if mode == "install" { terminal_mode = "static" }
     select_api(terminal_mode, prefix)
     terminal_profile()
-    sdk := startup_library(opt)
+    startup_library(opt, sdk)
     build("tiled", "src/tiled.til", opt)
     build("tilminal", "src/tilminal.til", opt)
     record_til_dependency()
+    File.writefile("gen/build.state", format(key, build_output_key()))
     if mode == "install" { install_tiled(install_prefix, opt, sdk) }
 }

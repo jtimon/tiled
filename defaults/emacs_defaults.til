@@ -1,0 +1,17 @@
+mode lib
+
+// Applied by init() before personal overrides. Built-in Emacs-style commands
+// are already available; these remove conflicting desktop conveniences.
+apply_editor_defaults := proc() {
+    tiled_unbind("text-selection", "C-x") // Keep C-x as a prefix even with a region.
+    tiled_bind("text", "C-a", "home", true)
+    tiled_bind("text", "C-e", "end", true)
+    tiled_bind("text", "C-b", "left", true)
+    tiled_bind("text", "C-f", "right", true)
+    tiled_bind("text", "C-p", "up", true)
+    tiled_bind("text", "C-n", "down", true)
+    tiled_bind("text", "C-s", "isearch-forward")
+    tiled_bind("text", "C-r", "isearch-backward")
+    // C-x C-s saves. C-x h selects the whole buffer.
+    // Page movement and a kill ring are not implemented yet.
+}

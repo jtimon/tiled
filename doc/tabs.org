@@ -89,7 +89,6 @@ opt-in persistence policy; an explicitly named one-shot targets the active tab.
 #+begin_src sh
 ./make.til
 til run --asan --usize=64 -o tmp/check_tabs -c tmp/check_tabs.c test/tabs.til
-til interpret --usize=64 test/tabs.til
 til build --usize=64 -o tmp/check_tabs_gui -c tmp/check_tabs_gui.c test/tabs_gui.til
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/check_tabs_gui
 #+end_src

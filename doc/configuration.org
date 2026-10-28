@@ -116,13 +116,15 @@ are deferred.
 | Ctrl+Home | beginning-of-buffer | Move to the start of the text buffer |
 | Ctrl+End | end-of-buffer | Move to the end of the text buffer |
 | Ctrl+Shift+Home/End | beginning-of-buffer / end-of-buffer | Extend selection to that endpoint |
-| Ctrl+A or C-x h | select-all | Select the entire text buffer |
+| C-x h | select-all | Select the entire text buffer |
 | M-g g | goto-line | Prompt for a one-based logical line number |
 
 These commands also work through =M-x= and can be rebound in init. They apply
 to editable text views; terminal input retains its own bindings. Plain endpoint
 movement clears an ordinary selection; an explicit mark still extends it, as
 with arrow movement. Selection is per view, including when two views share text.
+Without a preset, Ctrl+A is also select-all. The shipped Emacs helper overrides
+it with beginning-of-line (=home=); use =C-x h= for select-all under that preset.
 
 =goto-line= moves to the start of an existing line and clears the selection.
 An empty buffer has line 1, and a trailing newline introduces an empty final
@@ -159,9 +161,11 @@ forward search considers starts at or after it, then each wraps if necessary.
 Terminal panes keep their ordinary Ctrl+S/Ctrl+R child input.
 
 Save text with =C-x C-s= (or the existing =M-s= alias). Ctrl+S no longer saves.
-The Emacs-style editor bindings are grouped in =src/emacs_defaults.til= and
-applied before user init overrides. Copyable Emacs/Vim user presets and optional
-first-install config setup are tracked separately in [[file:../issues/open/27.org][#27]].
+The built-in Emacs-style editor bindings are grouped in =src/emacs_defaults.til=
+and applied before user init overrides. The installed user helper
+=emacs_defaults.til= adds the Emacs cursor bindings and removes selection-specific
+Ctrl+X cutting. =vim_defaults.til= is an insert-style starter, not full modal
+editing; see [[file:install.org][first-install configuration]] and [[file:../issues/open/11.org][#11]].
 
 *** Buffer commands
 
@@ -295,17 +299,25 @@ automatic saving/restoration defaults. Both config types expose
 =--fresh= bypasses restoration and =--no-session= disables persistence for that launch.
 Dirty-buffer exit prompts offer =keep= when a session checkpoint is available.
 
-[[file:../defaults/init.til][defaults/init.til]] is directly usable; Tiled supplies the application API
-as a host prelude. The build also keeps an identical =gen/tiled_init.til= convenience copy.
+[[file:../defaults/init.til][defaults/init.til]] and its two preset helpers form the starter configuration;
+Tiled supplies the application API as a host prelude. Installation populates
+only absent/empty user config directories. The build also keeps an identical
+=gen/tiled_init.til= convenience copy with both helpers beside it.
 From the repository root:
 
 #+begin_src sh
 ./make.til
-mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/tiled"
-cp defaults/init.til "${XDG_CONFIG_HOME:-$HOME/.config}/tiled/init.til"
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+case "$config" in /*) ;; *) config="$HOME/.config" ;; esac
+mkdir -p "$config/tiled"
+cp defaults/init.til defaults/emacs_defaults.til defaults/vim_defaults.til "$config/tiled/"
 #+end_src
 
 It defines a zero-argument =init()=, interpreted before the editor opens.
+=import("emacs_defaults")= is enabled, with a commented Vim alternative beside
+it. Keep only one preset import enabled. =apply_editor_defaults()= selects the
+bindings before any personal overrides in init. Additional presets can follow
+this same pattern without changing the single init entry point.
 =tiled_options()= returns an owned =TiledSettings= snapshot. Change its fields,
 then call =tiled_configure(config)= to publish them to the shared startup library.
 The supported fields are =width=, =height=, =maximized=, =tile_left=, =draft_text=,

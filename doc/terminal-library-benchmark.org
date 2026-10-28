@@ -141,7 +141,7 @@ til build --opt=2 --usize=64 -o tmp/terminal_memory -c tmp/terminal_memory.c ben
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/terminal_memory 3 0
 til build --opt=2 --usize=64 -o tmp/terminal_gui_latency -c tmp/terminal_gui_latency.c bench/gui_latency.til
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/terminal_gui_latency 5
-til interpret make.til
+./make.til
 #+end_src
 
 The final command restores the default static, unoptimized development build;

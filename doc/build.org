@@ -75,12 +75,26 @@ From the repository root:
 ./make.til
 #+end_src
 
-=make.til= is executable, with =#!/usr/bin/env -S til run=. The equivalent
-explicit invocation is =til run make.til=; =til interpret make.til= also
-works. In installed Til =f24e6004c=, =run= still translates and compiles the
-driver on each invocation. The build script also invokes =til build= for the
-library and both applications unconditionally. It does not yet skip host builds
-when only tests change; incremental dependency checking remains future work.
+=./make.til= is the build entry point. A small POSIX launcher in
+=examples/run_make.sh= reuses =bin/make= when the driver, its dependencies and
+installed Til compiler/SDK have not changed. It uses ordinary =sh=, =realpath=,
+=find=, =cksum=, =sort= and =cmp= utilities, not GNU Make or a compiler bootstrap.
+The actual build policy remains Til code in =make.til=.
+
+Full host builds use content fingerprints for source/defaults, build options,
+checkout location/Git revision, compiler/SDK and external library inputs. The
+cache also checks the contents/presence of the generated runtime assets and
+both host binaries. A matching build prints =Up to date= and preserves outputs.
+Changed inputs, deleted outputs or a failed build require rebuilding. There is
+one cached host configuration per checkout; switching source/static/shared mode
+or optimization options replaces it. Tests/logs under tmp/ are not build inputs.
+The library-only target remains an explicit rebuild. Install always performs
+packaging/config setup even when the development hosts are up to date.
+
+Cache metadata live under gen/ and are removed by clean. Use =./make.til clean=
+after changing host C toolchains/system build dependencies not carried by the
+installed SDK. Compiler integration may explicitly test interpreted parity;
+ordinary Tiled build commands do not need an interpreter invocation.
 
 =./make.til clean= removes =bin/=, =gen/= and =tmp/= from the repository
 root. Rebuild afterwards before running the applications. Reference checkouts
@@ -107,10 +121,10 @@ See [[file:configuration.org][startup and configuration]] for init-file loading 
 ** Library build modes
 
 #+begin_src sh
-til interpret make.til library --opt=2
-til interpret make.til static --opt=2
-til interpret make.til shared --opt=2
-til interpret make.til source --opt=2
+./make.til library --opt=2
+./make.til static --opt=2
+./make.til shared --opt=2
+./make.til source --opt=2
 #+end_src
 
 =library= builds the headless component only. =static= and =shared= select
@@ -134,7 +148,8 @@ local to the caller while native dispatch exchanges value-only replies.
 =gen/tiled_runtime.til= records the matching SDK beside the selected installed
 compiler (=<prefix>/bin/til= and =<prefix>/lib/til=) and the API prelude's base
 directory. The build keeps =gen/tiled_init.til= as a convenience copy of
-=defaults/init.til=; both now work without path substitution.
+=defaults/init.til=, with the Emacs/Vim helper files beside it. Both copies work
+without path substitution; copy the complete init/helper set for manual setup.
 The library-only terminal target does not build these startup assets.
 
 =./make.til install --prefix=PATH= additionally stages a relocatable Linux Tiled
@@ -153,7 +168,7 @@ To use an already installed library rather than rebuilding its implementation:
 
 #+begin_src sh
 til install --cpu=baseline --opt=2 --usize=64 --prefix="$PWD/tmp/libterminal-install" lib/libterminal/terminal.til
-til interpret make.til shared --opt=2 --lib-prefix="$PWD/tmp/libterminal-install"
+./make.til shared --opt=2 --lib-prefix="$PWD/tmp/libterminal-install"
 #+end_src
 
 [[file:terminal-library-benchmark.org][The linking comparison]] records parser, startup, memory and visible-output
@@ -166,7 +181,7 @@ The [[file:../issues/process.org][file-based issue tracker]] follows Til's workf
 [[file:../issues/summary.org][issues/summary.org]] without building the GUI applications:
 
 #+begin_src sh
-til interpret make.til summary
+./make.til summary
 #+end_src
 
 This runs [[file:../examples/issues.til][examples/issues.til]] using installed Til. The generator groups open

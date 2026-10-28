@@ -38,7 +38,7 @@
   Cancelled issues go in =issues/cancelled/= with a reason.
 - Keep issue changes aligned with the requested work; ask before unrelated
   tracker reorganization or priority changes.
-- Regenerate =issues/summary.org= with =til interpret make.til summary= after
+- Regenerate =issues/summary.org= with =./make.til summary= after
   issue changes. Do not hand-edit the generated summary.
 
 =CLAUDE.md= at the repository root is a symlink to this file.

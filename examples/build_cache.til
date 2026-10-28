@@ -1,0 +1,48 @@
+mode lib
+import("std/sys")
+import("std/file")
+import("std/hash")
+
+// Content fingerprints, not mtimes: preserve correctness after restored files,
+// deleted dependencies, compiler upgrades and relocated checkouts. Directory
+// entries are sorted and included, so additions/removals also invalidate.
+build_tree_hash := proc(path: Str, outputs: Bool = false) returns U64 {
+    if File.is_file(path) { return hash_str(File.readfile(path)) }
+    if !File.is_dir(path) { return 0 }
+    mut names := Set(Str).new()
+    for name : Str in Dir.list(path) {
+        if outputs && (name == "build.state" || name.starts_with("make.") || name.starts_with("make_") || name.starts_with("issues_summary")) { continue }
+        names.add(own name.clone())
+    }
+    mut result := hash_str(path)
+    for name : Str in names {
+        result = result.mul(FNV_PRIME).bxor(hash_str(name))
+        result = result.mul(FNV_PRIME).bxor(build_tree_hash(format(path, "/", name), outputs))
+    }
+    return result
+}
+
+build_input_key := proc(root: Str, compiler: Str, sdk: Str, mode: Str, opt: Str, prefix: Str) returns Str {
+    revision := Cmd.new("git", "rev-parse", "HEAD"); revision.capture_out(); revision.run_checked()
+    mut key := format("tiled-build-1\n", root, "\n", compiler, "\n", sdk, "\n", mode, "\n", opt, "\n", prefix, "\n", revision.out(),
+        "\nPATH=", get_env("PATH"), "\nCC=", get_env("CC"), "\nCFLAGS=", get_env("CFLAGS"),
+        "\nLIBRARY_PATH=", get_env("LIBRARY_PATH"), "\nLD_LIBRARY_PATH=", get_env("LD_LIBRARY_PATH"), "\n")
+    for path : Str in array(Str, "make.til", "examples", "src", "lib", "defaults", compiler, sdk) {
+        key = format(key, path, " ", build_tree_hash(path).to_str(), "\n")
+    }
+    if prefix.len() > 0 { key = format(key, "external-library ", build_tree_hash(prefix).to_str(), "\n") }
+    return key
+}
+
+build_output_key := proc() returns Str {
+    mut key := ""
+    for path : Str in array(Str, "bin/tiled", "bin/tilminal", "gen", "doc/til-dependency.org") {
+        key = format(key, path, " ", build_tree_hash(path, true).to_str(), "\n")
+    }
+    return key
+}
+
+build_is_current := proc(key: Str) returns Bool {
+    if !File.is_file("gen/build.state") || !File.is_file("bin/tiled") || !File.is_file("bin/tilminal") { return false }
+    return File.readfile("gen/build.state") == format(key, build_output_key())
+}

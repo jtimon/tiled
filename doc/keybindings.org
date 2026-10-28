@@ -14,8 +14,10 @@ See [[file:configuration.org][startup configuration]] and [[file:../defaults/til
 The built-in editor's Emacs-style binding set lives in
 [[file:../src/emacs_defaults.til][src/emacs_defaults.til]], separate from command registration and generic
 desktop bindings. =C-s=/=C-r= start incremental search; =C-x C-s= saves.
-This native source module is not an additional user init file. User overrides
-still apply afterwards through the API below.
+This native source module is not an additional user init file. The shipped
+user =emacs_defaults.til= helper adds cursor bindings and removes conflicting
+selection-specific Ctrl+X cutting; init imports that helper explicitly.
+User overrides still apply afterwards through the API below.
 
 For Tiled, these lines in =init()= change terminal paste to plain Ctrl-V
 and retain explicit forwarding of Ctrl-V to the foreground program:
@@ -167,11 +169,9 @@ reload remain later milestones; see [[file:configuration.org][startup configurat
 #+begin_src sh
 ./make.til
 til run --usize=64 -o tmp/check_keymap -c tmp/check_keymap.c test/keymap.til
-til interpret --usize=64 test/keymap.til
 til build --usize=64 -o tmp/check_keymap_gui -c tmp/check_keymap_gui.c test/keymap_gui.til
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/check_keymap_gui
 til run --asan --usize=64 -o tmp/check_command_discovery -c tmp/check_command_discovery.c test/command_discovery.til
-til interpret --usize=64 test/command_discovery.til
 til build --usize=64 -o tmp/check_command_discovery_gui -c tmp/check_command_discovery_gui.c test/command_discovery_gui.til
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/check_command_discovery_gui
 #+end_src

@@ -20,14 +20,17 @@ From the repository root:
 ./bin/tilminal
 #+end_src
 
-The executable Til build script uses installed =til run=; no GNU Make or
-compiler bootstrap is needed here. =./make.til clean= removes build outputs
+The executable build entry point caches its Til driver and unchanged host
+builds using installed Til; no GNU Make or compiler bootstrap is needed here.
+=./make.til clean= removes build outputs
 and =tmp/=, preserving reference repositories under =.inspirations/=.
 
 Tiled starts fresh by default. Opt in to saving/restoring opened files and tabs
 in =~/.config/tiled/init.til= (or =$XDG_CONFIG_HOME/tiled/init.til=);
-see [[file:doc/sessions.org][saved sessions]]. Copy [[file:defaults/init.til][defaults/init.til]]
-to that path as a starting point. Tiled interprets it in-process and supplies
+see [[file:doc/sessions.org][saved sessions]]. Installation populates an absent or empty config
+directory with [[file:defaults/init.til][init.til]] and Emacs/Vim starter helpers; nonempty directories
+are preserved. For manual setup, copy all three files as described in
+[[file:doc/configuration.org][configuration]]. Tiled interprets init in-process and supplies
 its API automatically to init and user helper modules; no binding import is needed.
 Use =--no-session= to bypass persistence for one launch.
 
