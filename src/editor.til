@@ -435,6 +435,7 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
             editor_mouse_text(editor, font, font_size, line_h)
         }
         wheel := GetMouseWheelMove()
+        if wheel != 0 || IsMouseButtonPressed(0) { session.activity() }
         if wheel != 0 && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && key_state.pending.len() == 0 {
             mouse := GetMousePosition()
             terminals.wheel(editor, (wheel * 3).to_i64(), mouse.x, mouse.y, line_h + 8)
@@ -448,6 +449,7 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
         mut key : I32 = 1
         if mouse_command.len() > 0 { action = 5 } else { key = window_next_event(mods, action) }
         while key > 0 {
+            session.activity()
             mut save := false
             mut open := false
             current := editor.nodes[editor.focused].view.buffer

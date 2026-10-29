@@ -91,23 +91,28 @@ A command-line file opens in the restored focused pane, reusing an existing
 buffer (and its unsaved edits) when already present. =config.initial_file= is
 used only when there is no restored workspace or command-line file.
 
-One process holds the profile's OS lock. A second instance automatically gets
-a fresh profile named =NAME-PID-N= and reports that name; it does not overwrite
-the first instance. Reopen that exact name to resume its workspace later.
-The lock is released on process exit/crash; a leftover =.lock= filename does
-not mean a session is still locked.
+Names select logical workspaces. A normal launch automatically resumes the
+most recently used or closed window in the configured workspace (=default=
+unless changed). Both the window close button and =C-x C-c= publish the workspace
+for the next normal launch, including when nothing changed since its last save.
+Generated checkpoint names do not need to be supplied on the command line.
 
-If a restart seems to miss recently opened buffers, check for another running
-Tiled window and inspect =M-x list-sessions=. A secondary window that found
-=default= in use saves to its allocated =default-PID-N= profile. Closing it with
-the window close button or =C-x C-c= saves that profile; it does not replace the
-original window's profile. Reopen the allocated name explicitly, for example:
+Concurrent windows keep separate checkpoint-writer locks. If the selected
+checkpoint is already in use, another window restores a copy of its saved
+workspace and writes to an internal =NAME-PID-N= checkpoint. It does not start
+empty or overwrite the other live writer. Each named workspace has its own
+automatic resume selection, so =--session work= remains separate from default.
 
-#+begin_src sh
-./bin/tiled --session default-12345-1
-#+end_src
+Keyboard/mouse activity selects a window for automatic resume at its next
+checkpoint. Background terminal output, auto-revert or window-manager resize
+checkpoints do not steal selection from a more recently used/closed window.
+The last window to close becomes the restart target. Windows remain independent
+snapshots; their buffer lists are not merged automatically.
 
-A plain launch targets =default=, not the most recently modified profile.
+The writer lock is released on process exit/crash; a leftover =.lock= filename
+does not mean a session is still locked. =M-x list-sessions= can still inspect
+the individual checkpoints, and an exact checkpoint name can be opened explicitly
+for recovery, but this is not necessary for ordinary close/reopen use.
 
 One-shot =tilminal 'command'= invocations do not touch the interactive default
 session. An explicit =--session NAME= opts a one-shot invocation into persistence.
@@ -143,8 +148,13 @@ Unset, empty or relative XDG values fall back to =$HOME/.config=. An absolute
 XDG root works without HOME; without either usable root, persistence is disabled.
 Only these new roots are used, with no legacy-directory fallback or migration.
 
-The files are
-=NAME.session=, =NAME.session.previous= and =NAME.session.lock=. The shared
+Checkpoint files are =NAME.session=, =NAME.session.previous= and =NAME.session.lock=.
+Each logical workspace also has =NAME.resume=, =NAME.resume.previous= and
+=NAME.resume.lock=. The small checksummed resume record identifies its selected
+checkpoint. A short-lived separate lock and atomic publication serialize updates
+across windows; malformed records fall back to a validated previous record or
+the workspace's base checkpoint. Checkpoint write/publication errors are reported
+and failed resume updates are retried. The shared
 version-2 codec uses length-framed fields with a =tiled-session-2= envelope and
 an FNV-1a-derived integrity checksum. It stores editor/terminal resource data,
 not memory layouts. Version 1 is still accepted and upgraded; unknown versions
@@ -225,6 +235,15 @@ missing files, corrupt/truncated data, write failure, concurrent writers,
 fresh/disabled sessions, terminal output and cwd restoration. The store/native
 checkpoint bridge passes ASAN with leak detection. Existing exit tests use
 =--fresh= where each case requires an independent fixture state.
+
+=test/session_resume.til= covers automatic selection across busy writers,
+last-exit publication, background-save isolation, user-activity selection,
+named workspaces, publication failure/retry, checksum/path validation and previous
+selector fallback under ASAN. =test/session_resume_gui.til= exercises ordinary
+launches without profile arguments while an older window remains running,
+copies its saved buffers, opens another file, closes via mouse/keyboard, and
+restarts into the correct workspace. Background resize checkpoints and explicit
+disable are included.
 
 =test/session_browser.til= checks read-only catalog/inspection, lock/current
 indications, previous-only/fallback/corrupt/legacy data, refresh and live-state

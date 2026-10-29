@@ -1,0 +1,118 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+import("../src/editor_session")
+XResizeWindow := ext_proc(display: Dynamic, shallow window: UPtr, shallow width: U32, shallow height: U32) returns shallow I32 {}
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(70) }
+chord := proc(display: Dynamic, key: UPtr) { send(display, 65507, 1); tap(display, key); send(display, 65507, 0); sleep_ms(70) }
+focus := proc(display: Dynamic, window: UPtr) { sleep_ms(200); XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(100) }
+launch := proc(home: Str, args: ..Str) returns Cmd {
+    app := Cmd.new("./bin/tiled", ..args)
+    app.env("HOME", home).env("XDG_CONFIG_HOME", "")
+    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
+    return app
+}
+finished := proc(app: Cmd, pid: I64) {
+    for _ in 0..100 { if app.poll() { break }; sleep_ms(50) }
+    require(app, pid, app.poll(), "automatic session window did not close")
+    assert(app.wait() == 0)
+}
+window_for_pid := proc(app: Cmd, pid: I64, title: Str) returns UPtr {
+    for _ in 0..200 {
+        tree := Cmd.new("xwininfo", "-root", "-tree", "-int"); tree.capture_out()
+        if tree.run() != 0 { panic("xwininfo failed") }
+        for line : Str in tree.out().split("\n") {
+            if !line.contains(format("\"", title, "\"")) { continue }
+            fields := line.trim().split(" "); id := fields[0].clone()
+            property := Cmd.new("xprop", "-id", id, "_NET_WM_PID"); property.capture()
+            if property.run() == 0 {
+                value := property.out()
+                if value.trim().ends_with(format("= ", pid.to_str())) { return id.to_i64().cast(UPtr) }
+            }
+        }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, format("missing process-specific window: ", title))
+    return 0
+}
+checkpoint := proc(app: Cmd, pid: I64, path: Str, filename: Str, count: USize, text: Str = "") returns EditorCheckpoint {
+    for _ in 0..200 {
+        mut error : I32 = 0; bytes := workspace_read(path, error)
+        if error == 0 {
+            saved := EditorCheckpoint.decode(bytes)
+            if saved.error == "" && saved.editor.buffers.len() == count {
+                id := saved.editor.nodes[saved.editor.focused].view.buffer
+                if saved.editor.buffers[id].filename == filename && (text.len() == 0 || saved.editor.buffers[id].text == text) { return saved }
+            }
+        }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, "automatic session did not conserve the expected workspace")
+    return EditorCheckpoint()
+}
+main := proc() {
+    home := format(get_cwd_str(), "/tmp/session-resume-gui-", process_id().to_str())
+    assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\ninit := proc() { mut c := tiled_options(); c.tile_left = false; c.font_path = ",
+        fixture_quote(query.out()), "; c.session.interval_ms = 100; tiled_configure(c) }\n"))
+    one_file := format(home, "/one.txt"); two_file := format(home, "/two.txt")
+    File.writefile(one_file, "ONE"); File.writefile(two_file, "TWO")
+    base := format(home, "/.config/tiled/sessions/")
+    display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
+    original := launch(home, one_file); original_pid := original.start()
+    original_window := window_for_pid(original, original_pid, "Tiled - one.txt")
+    checkpoint(original, original_pid, format(base, "default.session"), one_file, 1)
+
+    // No --session argument: a second normal launch restores the live snapshot.
+    second := launch(home); second_pid := second.start()
+    second_window := window_for_pid(second, second_pid, "Tiled - one.txt"); focus(display, second_window)
+    secondary_path := format(base, "default-", second_pid.to_str(), "-1.session")
+    checkpoint(second, second_pid, secondary_path, one_file, 1)
+    chord(display, 120); chord(display, 102)
+    dialog := wait_window(second, second_pid, "Open file"); focus(display, dialog)
+    chord(display, 108); type_text(display, two_file)
+    wait_window(second, second_pid, "Tiled - two.txt")
+    checkpoint(second, second_pid, secondary_path, two_file, 2)
+    request_close(display, second_window); finished(second, second_pid)
+    require(original, original_pid, !original.poll(), "original window unexpectedly exited")
+    XResizeWindow(display, original_window, 950, 650); XFlush(display); sleep_ms(400)
+    background := checkpoint(original, original_pid, format(base, "default.session"), one_file, 1)
+    require(original, original_pid, background.frame.width == 950, "background resize was not checkpointed")
+
+    // Still no generated name: both mouse-close and keyboard-close resume TWO
+    // while the older original window continues holding its own checkpoint.
+    for mouse : Bool in array(Bool, false, true) {
+        again := launch(home); again_pid := again.start()
+        again_window := window_for_pid(again, again_pid, "Tiled - two.txt"); focus(display, again_window)
+        checkpoint(again, again_pid, secondary_path, two_file, 2)
+        sleep_ms(300) // Idle autosaves in the original must not steal selection.
+        if mouse { request_close(display, again_window) } else { chord(display, 120); chord(display, 99) }
+        finished(again, again_pid)
+        require(original, original_pid, !original.poll(), "restart interfered with original window")
+    }
+    crashed := launch(home); crashed_pid := crashed.start()
+    crashed_window := window_for_pid(crashed, crashed_pid, "Tiled - two.txt"); focus(display, crashed_window)
+    type_keys(display, "CRASH_")
+    checkpoint(crashed, crashed_pid, secondary_path, two_file, 2, "CRASH_TWO")
+    Cmd.new("kill", "-KILL", crashed_pid.to_str()).run_checked(); crashed.wait()
+    recovered := launch(home); recovered_pid := recovered.start()
+    recovered_window := window_for_pid(recovered, recovered_pid, "Tiled - two.txt"); focus(display, recovered_window)
+    checkpoint(recovered, recovered_pid, secondary_path, two_file, 2, "CRASH_TWO")
+    request_close(display, recovered_window); sleep_ms(200); type_text(display, "keep"); finished(recovered, recovered_pid)
+    before := File.readfile(format(base, "default.resume"))
+    bypass := launch(home, "--no-session"); bypass_pid := bypass.start()
+    bypass_window := wait_window(bypass, bypass_pid, "Tiled - *draft*")
+    request_close(display, bypass_window); finished(bypass, bypass_pid)
+    assert(File.readfile(format(base, "default.resume")) == before)
+
+    // Closing the original last publishes its workspace even without edits.
+    request_close(display, original_window); finished(original, original_pid)
+    last := launch(home); last_pid := last.start(); last_window := wait_window(last, last_pid, "Tiled - one.txt")
+    checkpoint(last, last_pid, format(base, "default.session"), one_file, 1)
+    request_close(display, last_window); finished(last, last_pid)
+    XCloseDisplay(display)
+    assert(File.readfile(one_file) == "ONE" && File.readfile(two_file) == "TWO")
+    println("PASS: ordinary launches resume the last used/exited workspace across overlapping windows, background resize, WM/keyboard close, crash recovery and explicit disable")
+}

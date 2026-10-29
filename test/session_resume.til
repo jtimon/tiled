@@ -1,0 +1,118 @@
+mode cli
+import("../src/editor_session")
+
+open_store := proc(directory: Str, name: Str, restore: Bool = true) returns SessionStore {
+    mut store := SessionStore.new("unused", SessionConfig(enabled = false, restore = restore), SessionArgs())
+    store.enabled = true; store.directory = directory.clone(); store.select_profile(name)
+    assert(store.enabled)
+    return store
+}
+encode := func(text: Str) returns Str {
+    editor := EditorState.new("", text)
+    return EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())
+}
+restore_text := proc(mut store: SessionStore) returns Str {
+    mut editor := EditorState.new("", ""); mut frame := SessionFrame()
+    assert(editor_restore_session(store, editor, frame))
+    return editor.buffers[0].text.clone()
+}
+main := proc() {
+    directory := format(get_cwd_str(), "/tmp/session-resume-", process_id().to_str()); assert(mkdir_p(directory) == 0)
+    one := encode("ONE"); two := encode("TWO"); three := encode("THREE")
+    mut original := open_store(directory, "default")
+    assert(original.name == "default" && original.save(one))
+    original_path := original.path.clone()
+    mut secondary := open_store(directory, "default")
+    assert(secondary.name != "default" && secondary.restore)
+    assert(restore_text(secondary) == "ONE") // Busy launch copies the saved workspace.
+    assert(secondary.seal(two))
+    secondary_path := secondary.path.clone()
+    own secondary.delete()
+    mut restarted := open_store(directory, "default")
+    assert(restarted.path == secondary_path && restore_text(restarted) == "TWO")
+    assert(original.save(one) && original.resume_name() == restarted.name) // Idle autosave cannot steal resume.
+    assert(restarted.save(three))
+    assert(File.readfile(original_path) == one)
+    // Each successful exit becomes the normal restart target, even unchanged.
+    assert(original.seal(one))
+    background := encode("BACKGROUND")
+    assert(restarted.save(background) && restarted.resume_name() == "default")
+    restarted.activity()
+    assert(restarted.save(background) && restarted.resume_name() == restarted.name)
+    assert(original.seal(one))
+    own original.delete()
+    {
+        mut after_original := open_store(directory, "default")
+        assert(after_original.path == original_path && restore_text(after_original) == "ONE")
+    }
+    assert(restarted.seal(three))
+    own restarted.delete()
+    {
+        mut after_secondary := open_store(directory, "default")
+        assert(after_secondary.path == secondary_path && restore_text(after_secondary) == "THREE")
+    }
+    // An explicit named family remains independent.
+    {
+        mut other := open_store(directory, "work")
+        assert(other.seal(one))
+    }
+    {
+        mut normal := open_store(directory, "default")
+        assert(restore_text(normal) == "THREE")
+    }
+    // Resume publication errors retain the checkpoint and are retried even if
+    // its data no longer changes. No partially published selector is adopted.
+    {
+        mut retry := open_store(directory, "retry")
+        assert(retry.save(one))
+        target := format(directory, "/retry.resume")
+        before := File.readfile(target)
+        assert(mkdir_p(format(target, ".tmp")) == 0)
+        retry.activity()
+        assert(!retry.save(two) && retry.resume_pending)
+        assert(File.readfile(retry.path) == two && File.readfile(target) == before)
+        File.remove_tree(format(target, ".tmp"))
+        assert(retry.save(two) && !retry.resume_pending)
+        assert(retry.seal(two))
+    }
+    // Selector generations are validated independently of checkpoint contents.
+    File.writefile(format(directory, "/retry.resume"), "broken")
+    {
+        mut previous := open_store(directory, "retry")
+        assert(restore_text(previous) == "TWO")
+    }
+    payload := "retry\n../escape"
+    malformed := format("tiled-resume-1\n", payload, "\n", workspace_hash(payload).to_str())
+    File.writefile(format(directory, "/retry.resume"), malformed)
+    {
+        mut safe := open_store(directory, "retry")
+        assert(restore_text(safe) == "TWO")
+    }
+    {
+        mut fresh := open_store(directory, "default", false)
+        assert(!fresh.restore && fresh.name == "default" && fresh.seal(one))
+    }
+    {
+        mut after_fresh := open_store(directory, "default")
+        assert(restore_text(after_fresh) == "ONE")
+    }
+    {
+        mut owner := open_store(directory, "reserve")
+        assert(owner.save(one))
+        mut child := open_store(directory, "reserve")
+        assert(restore_text(child) == "ONE" && child.seal(two))
+        retained := child.path.clone(); own child.delete()
+        owner.activity(); assert(owner.save(one))
+        mut next_child := open_store(directory, "reserve")
+        assert(next_child.path != retained && restore_text(next_child) == "ONE")
+        assert(File.readfile(retained) == two) // Reused PID slots must not erase older checkpoints.
+    }
+    assert(mkdir_p(format(directory, "/blocked.resume.lock")) == 0)
+    {
+        mut blocked := SessionStore.new("unused", SessionConfig(enabled = false), SessionArgs())
+        blocked.enabled = true; blocked.directory = directory.clone(); blocked.select_profile("blocked")
+        assert(!blocked.enabled && blocked.path == "" && blocked.notice.contains("resume selection"))
+        assert(!File.exists(format(directory, "/blocked.session")))
+    }
+    println("PASS: automatic resume follows activity/exits across busy writers, isolates background saves and named families, retries publication and validates selector fallback")
+}

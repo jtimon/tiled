@@ -204,7 +204,7 @@ editor_restore_session := proc(mut store: SessionStore, mut editor: EditorState,
     for suffix : Str in array(Str, "", ".previous") {
         raw := store.read(suffix)
         if raw.len() == 0 {
-            if File.exists(format(store.path, suffix)) { broken = true }
+            if File.exists(format(store.read_path(), suffix)) { broken = true }
             continue
         }
         mut loaded := EditorCheckpoint.decode(raw)
@@ -212,8 +212,8 @@ editor_restore_session := proc(mut store: SessionStore, mut editor: EditorState,
         warnings := loaded.recover_files()
         if loaded.version == 1 { loaded.editor.tabs_visible = editor.tabs_visible }
         editor = loaded.editor; frame = loaded.frame
-        store.main_good = suffix == ""
-        store.notice = format("Restored session ", store.name)
+        store.restored(suffix)
+        store.notice = format("Restored session ", store.display_name())
         if suffix.len() > 0 { store.notice = format(store.notice, " from previous checkpoint") }
         if warnings > 0 { store.notice = format(store.notice, "; ", warnings.to_str(), " recovered file(s), see mode lines") }
         return true

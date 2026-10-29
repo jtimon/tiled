@@ -65,6 +65,31 @@ namespace:
     }
 }
 
+// Resume selection is a short, separately locked publication. Checkpoint
+// writers keep their own lifetime locks; the selector must not share a temp
+// file across concurrent writers without this guard.
+SessionResumeGuard := struct {
+    ref handle : U8
+namespace:
+    acquire := proc(guard: SessionResumeGuard, path: Str) returns I32 {
+        mut state : I32 = 0
+        for _ in 0..100 {
+            state = workspace_lock_open(guard.handle, path)
+            if state != 0 { return state }
+            sleep_ms(10)
+        }
+        return state
+    }
+    read := proc(guard: SessionResumeGuard, path: Str, suffix: Str, mut error: I32) returns Str {
+        if guard.acquire(format(path, ".lock")) != 1 { error = -3; return "" }
+        return workspace_read(format(path, suffix), error)
+    }
+    delete := func(own guard: SessionResumeGuard, call_free: Bool = true) {
+        workspace_lock_free(guard.handle)
+        if call_free { free(own guard) }
+    }
+}
+
 SessionStore := struct {
     ref handle : U8
     enabled := false
@@ -75,6 +100,9 @@ SessionStore := struct {
     notice := ""
     last := ""
     main_good := false
+    family := ""
+    source_path := ""
+    resume_pending := false
 namespace:
     new := proc(host: Str, config: SessionConfig, args: SessionArgs) returns SessionStore {
         ref handle : Dynamic = workspace_lock_new()
@@ -88,27 +116,93 @@ namespace:
         s.directory = session_storage_directory(host)
         if s.directory.len() == 0 { s.enabled = false; s.notice = "Session saving disabled: no user configuration directory"; return s }
         if mkdir_p(s.directory) != 0 { s.enabled = false; s.notice = format("Cannot create ", s.directory, "; session saving disabled"); return s }
-        s.acquire(s.name)
+        s.select_profile(s.name)
         return s
     }
-    acquire := proc(mut s: SessionStore, requested: Str) {
-        base := requested.clone()
+    resume_name := proc(mut s: SessionStore) returns Str {
+        guard := SessionResumeGuard(handle = workspace_lock_new())
+        for suffix : Str in array(Str, "", ".previous") {
+            mut error : I32 = 0
+            bytes := guard.read(format(s.directory, "/", s.family, ".resume"), suffix, error)
+            if error == -3 { s.enabled = false; s.notice = "Cannot read automatic resume selection; session saving disabled"; return s.family.clone() }
+            if error != 0 || bytes.len() > 1024 { continue }
+            parts := bytes.split("\n")
+            if parts.len() != 4 { continue }
+            if parts[0] != "tiled-resume-1" || parts[1] != s.family || !session_name_valid(parts[2]) { continue }
+            payload := format(parts[1], "\n", parts[2])
+            if parts[3] != workspace_hash(payload).to_str() { continue }
+            target := format(s.directory, "/", parts[2], ".session")
+            if File.is_file(target) || File.is_file(format(target, ".previous")) { return parts[2].clone() }
+        }
+        return s.family.clone()
+    }
+    select_profile := proc(mut s: SessionStore, requested: Str) {
+        s.family = requested.clone()
+        mut selected := requested.clone()
+        restore := s.restore
+        if restore { selected = s.resume_name() }
+        if !s.enabled { return }
+        source := format(s.directory, "/", selected, ".session")
+        s.acquire(selected, requested)
+        // A busy checkpoint writer requires another file, not an empty editor.
+        s.restore = restore
+        if s.path != source && restore { s.source_path = source.clone() }
+    }
+    acquire := proc(mut s: SessionStore, requested: Str, fallback: Str = "") {
+        mut base := requested.clone()
+        if fallback.len() > 0 { base = fallback.clone() }
         mut attempt : I64 = 0
         while true {
-            s.name = base.clone()
+            s.name = requested.clone()
             if attempt > 0 {
                 mut length := base.len(); if length > 40 { length = 40 }
                 s.name = format(base.substr(0, length), "-", process_id().to_str(), "-", attempt.to_str())
             }
             s.path = format(s.directory, "/", s.name, ".session")
+            if attempt > 0 && (File.exists(s.path) || File.exists(format(s.path, ".previous")) || File.exists(format(s.path, ".tmp"))) {
+                attempt++; continue
+            }
             state := workspace_lock_open(s.handle, format(s.path, ".lock"))
             if state == 1 { break }
             if state < 0 { s.enabled = false; s.notice = format("Cannot lock ", s.path, " (error ", (0 - state.cast(I64)).to_str(), "); session saving disabled"); return }
             attempt++
         }
-        if attempt > 0 { s.notice = format("Session in use; new session: ", s.name); s.restore = false }
+        if attempt > 0 {
+            if s.family.len() > 0 { s.notice = format("Session ", s.family, " (independent window; automatic resume)") }
+            else { s.notice = format("Session in use; new session: ", s.name) }
+            s.restore = false
+        }
         else { s.notice = format("Session ", s.name, " (automatic checkpoints)") }
         s.last = ""; s.main_good = false
+        s.source_path = ""; s.resume_pending = s.family.len() > 0
+    }
+    read_path := func(s: SessionStore) returns Str {
+        if s.source_path.len() > 0 { return s.source_path.clone() }
+        return s.path.clone()
+    }
+    restored := func(mut s: SessionStore, suffix: Str) {
+        s.main_good = suffix == "" && s.source_path.len() == 0
+        s.source_path = ""
+    }
+    display_name := func(s: SessionStore) returns Str {
+        if s.family.len() > 0 { return s.family.clone() }
+        return s.name.clone()
+    }
+    activity := func(mut s: SessionStore) {
+        if s.enabled { s.resume_pending = true }
+    }
+    publish_resume := proc(mut s: SessionStore) returns Bool {
+        if s.family.len() == 0 { s.resume_pending = false; return true }
+        guard := SessionResumeGuard(handle = workspace_lock_new())
+        target := format(s.directory, "/", s.family, ".resume")
+        state := guard.acquire(format(target, ".lock"))
+        if state != 1 { s.notice = "Checkpoint saved; automatic resume selection is unavailable"; return false }
+        payload := format(s.family, "\n", s.name)
+        record := format("tiled-resume-1\n", payload, "\n", workspace_hash(payload).to_str())
+        error := workspace_write(guard.handle, target, record, true)
+        if error != 0 { s.notice = format("Checkpoint saved; automatic resume update failed: error ", error.to_str()); return false }
+        s.resume_pending = false
+        return true
     }
     preserve_broken := proc(mut s: SessionStore) {
         broken := s.name.clone()
@@ -119,27 +213,37 @@ namespace:
     }
     read := proc(mut s: SessionStore, suffix: Str) returns Str {
         mut error : I32 = 0
-        data := workspace_read(format(s.path, suffix), error)
-        if error > 0 { s.notice = format("Cannot read ", s.path, suffix, ": error ", error.to_str()) }
+        path := s.read_path()
+        data := workspace_read(format(path, suffix), error)
+        if error > 0 { s.notice = format("Cannot read ", path, suffix, ": error ", error.to_str()) }
         return data
     }
     save := proc(mut s: SessionStore, data: Str) returns Bool {
         if !s.enabled { return false }
         if data.len() == 0 { s.notice = "Workspace exceeds the supported checkpoint structure limits; checkpoint not written"; return false }
-        if data == s.last { return true }
+        if data == s.last {
+            if s.resume_pending { return s.publish_resume() }
+            return true
+        }
         if data.len() > 67108864 { s.notice = "Session exceeds 64 MiB; checkpoint not written"; return false }
         error := workspace_write(s.handle, s.path, data, s.main_good)
         if error != 0 { s.notice = format("Session checkpoint failed for ", s.path, ": error ", error.to_str()); return false }
-        s.last = data.clone(); s.main_good = true
+        s.last = data.clone(); s.main_good = true; s.source_path = ""
+        // Background terminal output, auto-revert and WM geometry changes must
+        // not steal automatic resume from a more recently used/closed window.
+        if s.resume_pending { return s.publish_resume() }
         return true
     }
     seal := proc(mut s: SessionStore, data: Str) returns Bool {
         // After a clean exit both generations reflect final discard/close
         // decisions. Fallback must not resurrect a deliberately discarded edit.
+        s.activity()
         if !s.save(data) { return false }
         error := workspace_write(s.handle, s.path, data, true)
         if error != 0 { s.notice = format("Final session checkpoint failed: error ", error.to_str()); return false }
-        return true
+        // Even an unchanged final checkpoint becomes the ordinary restart target.
+        s.resume_pending = true
+        return s.publish_resume()
     }
     clone := func(_s: SessionStore) returns SessionStore { panic("SessionStore cannot be cloned") }
     delete := func(own s: SessionStore, call_free: Bool = true) {
@@ -149,6 +253,8 @@ namespace:
         own s.path.delete(false)
         own s.notice.delete(false)
         own s.last.delete(false)
+        own s.family.delete(false)
+        own s.source_path.delete(false)
         if call_free { free(own s) }
     }
 }

@@ -80,11 +80,11 @@ tilminal_load_session := proc(mut store: SessionStore) returns TerminalWorkspace
     mut broken := false
     for suffix : Str in array(Str, "", ".previous") {
         raw := store.read(suffix)
-        if raw.len() == 0 { if File.exists(format(store.path, suffix)) { broken = true }; continue }
+        if raw.len() == 0 { if File.exists(format(store.read_path(), suffix)) { broken = true }; continue }
         out := TerminalWorkspace.decode(raw)
         if out.error.len() > 0 { broken = true; continue }
-        store.main_good = suffix == ""
-        store.notice = format("Restored tabs for ", store.name, "; starting NEW shells, not reattaching")
+        store.restored(suffix)
+        store.notice = format("Restored tabs for ", store.display_name(), "; starting NEW shells, not reattaching")
         if suffix.len() > 0 { store.notice = format(store.notice, " (previous checkpoint)") }
         return out
     }

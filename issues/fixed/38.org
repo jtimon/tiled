@@ -1,27 +1,50 @@
 # priority: medium
 # category: bugs
-** FIXED #38 Investigate apparent session loss after closing secondary windows
+** FIXED #38 Make automatic session resume consistent across windows
 
-Read-only investigation confirmed that persistence was enabled and an older
-running Tiled instance still held the default session lock. Newer windows had
-saved valid secondary profiles. Their buffers were conserved, but a plain
-launch targets default rather than the last-used secondary profile. The user
-was given the exact profile name needed to reopen the recent workspace.
+The earlier investigation verified that secondary checkpoints existed, but did
+not fix normal close/reopen behavior. The user correctly required reliable
+automatic resume, not recovery commands containing generated names.
 
-All inspected primary checkpoints decoded successfully. Inspection reported
-only sizes, counts and lock status, without displaying saved document contents
-or modifying personal session/configuration data or running processes.
+Ordinary launches now follow automatic resume selection for the configured
+logical workspace. When its selected checkpoint is busy, a new window restores
+the saved workspace into an isolated writer checkpoint instead of starting
+empty. Closing a window publishes that workspace as the next ordinary restart
+target, even when its final checkpoint did not change. Named workspaces remain
+independent; fresh/disabled overrides retain their meanings.
 
-Documented the profile-selection behavior and explicit reopen command in
-=doc/sessions.org=. Session-selection policy and application code are unchanged.
+Keyboard/mouse activity claims selection at the next successful checkpoint.
+Background saves (terminal output, auto-revert or WM geometry changes) update
+their checkpoint without stealing selection from a more recently used/closed
+window. Reused PID slots cannot overwrite existing secondary checkpoints.
+
+Implemented in shared Til session-store code. Checksummed =NAME.resume= records
+stay under the current host session directory. A short separately held OS lock,
+atomic publication and previous-generation validation coordinate readers/writers.
+Failed selection publication is reported and retried even with unchanged data.
+No old-path lookup/migration or personal-data changes were introduced.
 
 *** Verification
 
-Extended =test/session_gui.til= with a private-fixture regression that closes a
-secondary window through WM_DELETE_WINDOW, reopens its allocated session while
-the original window is still running, checks the recovered buffers, and verifies
-the original profile remains intact.
+Installed Til =0.0.1-4859f9e8d=:
 
-The complete Xvfb session GUI suite passes: normal WM-close/Keep restoration,
-terminal output and file-safe restore, crash recovery/discard sealing,
-fresh/disabled sessions, concurrent isolation and secondary WM-close/reopen.
+- =./make.til=: both hosts build.
+- New ASAN =test/session_resume.til=: busy-writer snapshot copying, automatic
+  restart into a secondary checkpoint, unchanged final publication, idle and
+  changed background saves, activity-based selection, named isolation,
+  publication error/retry, malformed/traversal selector validation, previous
+  selector fallback, explicit fresh mode, lock failure and PID-slot retention.
+- New =test/session_resume_gui.til= under Xvfb: ordinary launches without profile
+  arguments while an older window stays running, native file opening, mouse and
+  keyboard close/reopen, background resize checkpoints, crash/Keep recovery,
+  explicit disable and last-window-close selection. Targets windows by PID when
+  restored buffers have identical titles.
+- ASAN =session_store=, =session_model= and =session_browser= PASS; the native
+  terminal directory model also passed.
+- Xvfb =session_gui=, =session_startup_gui=, =images_session_gui=,
+  =tilminal_session_gui=, =tabs_gui=, =file_open_gui= and =session_browser_gui= PASS.
+  The existing concurrent GUI test now reopens through the logical name and
+  checks that busy launches retain the saved workspace instead of starting empty.
+
+All fixtures/checkpoints are private under =tmp/=. Personal session inspection
+during diagnosis was read-only and printed only validity/count/lock metadata.

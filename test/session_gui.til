@@ -128,10 +128,10 @@ main := proc() {
     // the original window is still running.
     secondary_name := format("shared-", two_pid.to_str(), "-1")
     secondary_path := format(home, "/.config/tiled/sessions/", secondary_name, ".session")
-    secondary := app_for(home, secondary_name); secondary_pid := secondary.start()
+    secondary := app_for(home, "shared"); secondary_pid := secondary.start()
     secondary_window := wait_window(secondary, secondary_pid, "Tiled - two.txt")
     secondary_saved := checkpoint(secondary, secondary_pid, secondary_path, "TWO")
-    require(secondary, secondary_pid, secondary_saved.editor.live_buffers().len() == 1 && !one.poll(), "secondary WM-close restart lost buffers or affected the original session")
+    require(secondary, secondary_pid, secondary_saved.editor.live_buffers().len() == 2 && !one.poll(), "automatic secondary WM-close restart lost buffers or affected the original session")
     request_close(display, secondary_window); finished(secondary, secondary_pid)
     original_saved := EditorCheckpoint.decode(File.readfile(format(home, "/.config/tiled/sessions/shared.session")))
     assert(original_saved.error == "" && original_saved.editor.buffers[0].text == "ONE")
