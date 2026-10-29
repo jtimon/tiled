@@ -64,6 +64,10 @@ the terminal. There is no recursive key-to-key expansion.
 *** Contexts and precedence
 
 - Text: =text-selection= (when nonempty), then =text=, then =global=.
+- Images: =image= then =global=; ordinary typing and text editing are inactive.
+  Source views use =text-selection= when selected, =image-source=, =text=,
+  then =global=. =F7= or =C-c C-c= toggles presentation in these image contexts.
+  See [[file:images.org][image commands, zoom and pan]].
 - Terminal: =terminal-selection= (when nonempty), =terminal-primary= (outside
   alternate screen), =terminal=, then =global=.
 - Prompts: =minibuffer= only, so ordinary application commands do not leak

@@ -64,9 +64,11 @@ adopting bytes; a change during reading is retried. Reads are bounded to 64 MiB,
 and POSIX nonblocking open prevents a substituted FIFO from waiting for a writer.
 An unchanged metadata stamp avoids reading the file contents on every poll.
 
-This is polling, not a native file-notification service. Image/SVG rendering,
-tail-only loading, non-file-buffer refresh hooks and remote-file adapters are
-separate work. Native runtime checks here were performed on Linux; the existing
+[[file:images.org][Image/SVG buffers]] reuse this polling and snapshot policy and enable their
+local watch by default, retaining the last usable texture on decode errors.
+Text-buffer auto-revert remains opt-in. Tail-only loading, native file
+notifications, non-file-buffer hooks and remote adapters remain separate work.
+Native runtime checks here were performed on Linux; the existing
 cross-platform packaging work remains tracked separately.
 
 #+begin_src sh

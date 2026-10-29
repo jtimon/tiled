@@ -1,0 +1,113 @@
+# priority: medium
+# category: features
+** FIXED #30 Add Emacs-style image buffers, including an Image[svg] view
+
+*** Resolution
+
+Implemented [[file:../../doc/images.org][image buffers]] for SVG, PNG and Windows BMP. Images open
+automatically with format/dimensions/scale in the mode line. Each view has
+independent image/source presentation, zoom, fit and pan; a host-managed pool
+owns one texture per live buffer. Candidate decoding/upload precedes texture
+replacement; replacement, kill/ID reuse and editor shutdown release resources.
+
+Studied the local Emacs =lisp/image-mode.el= reference first: display over
+unchanged buffer data, image/source toggles, per-window properties and transform
+controls. Tiled independently implements these behaviors in Til. SVG uses
+librsvg/Cairo through shared Til/libffi imports and TilVm's existing resident
+native-library loader; there is no new C bridge. The same decoder imports run
+compiled and interpreted. The SVG backend currently targets Linux x64 and
+reports missing runtime libraries without preventing access to source.
+
+=F7= and =C-c C-c= toggle presentation; ~+~/~=~, =-=, =0=, =f=, arrows,
+wheel and drag control the viewport. Separate =image= and =image-source= maps
+keep image shortcuts out of ordinary text buffers; source inherits text maps.
+Unsaved SVG source is previewed from the existing buffer bytes without saving
+or discarding it. Image presentation consumes text input instead of editing
+hidden source. Commands remain discoverable in M-x/describe-key.
+
+Images enable local auto-revert by default. Clean external replacements refresh
+while retaining viewport state; malformed/missing files keep the last usable
+rendering and later valid writes recover. Dirty source edits remain protected.
+Manual local auto-revert disable overrides image defaults. Viewport/presentation
+state is runtime-only; the existing byte-oriented session format is unchanged.
+
+*** Verification
+
+Installed Til =0.0.1-4859f9e8d=:
+
+- =./make.til=: both hosts build.
+- =test/image_svg.til=: compiled ASAN/LSan and interpreted PASS; dimensions,
+  straight alpha, malformed/oversized inputs, retries and native handle cleanup.
+- =test/image_svg_text.til=: compiled and interpreted PASS; distinct chart
+  text/path pixels, viewBox and group transforms.
+- =test/images.til= under Xvfb: decoded/rendered SVG/PNG/BMP pixels, shared
+  textures and independent split zoom/pan, fit/actual-size, source/dirty preview,
+  undo, refresh, failed/missing/recovered writes, dirty protection, unsupported
+  inputs, resource release/ID reuse, contextual discovery and key inheritance.
+- =test/images_gui.til=: real host rendering/input, no hidden source edits,
+  automatic refresh, malformed/missing recovery, source toggles, unsaved preview
+  and atomic paste undo with private HOME and empty compiler PATH.
+- ASAN model regressions: =buffers=, =keymap=, =command_discovery=,
+  =navigation=, =search=, =autorevert=, =undo_tree=, =session_model=,
+  =session_browser= and =live_buffers_model= PASS.
+- Xvfb GUI regressions: =keymap_gui=, =command_discovery_gui=, =search_gui=,
+  =autorevert_gui=, =tabs_gui=, =session_gui=, =session_browser_gui=,
+  =editor_terminal_gui= and =init_gui= PASS. The keymap regression caught and
+  verified the fix for ordinary text-buffer F7 prefix shadowing.
+- Extended =test/install_gui.til /usr/local/lib/til= PASS: actual relocated
+  installed SVG pixels after removing build/compiler SDK inputs, with empty
+  compiler PATH/LD_LIBRARY_PATH, alongside existing guest/preset/terminal checks.
+
+Additional ASAN runs reach the text/GPU assertions but have external-library
+exit diagnostics: Fontconfig/Pango retains font allocations, and Mesa/LLVM
+reports 368 bytes. The latter is reproduced identically by the scratch minimal
+raylib window/rectangle baseline without image code. No suppressions or process-
+wide font-cache resets were added. Logs: =tmp/image_svg_text_asan.log=,
+=tmp/images_asan.log=, =tmp/image_gl_baseline.log= and
+=tmp/images_regression_*_gui.log=.
+
+*** Goal
+
+Display image files inside Tiled, in the spirit of Emacs image-mode, with an
+appropriate mode-line indication such as =Image[svg]=. The concrete use case
+is watching an externally regenerated =totals.svg= chart without leaving the
+editor. This is a Tiled buffer/view feature, not a change to Emacs itself or
+a new Til language mode.
+
+*** Scope
+
+- Detect supported image formats and provide explicit commands to choose an
+  image view or return to source/text where appropriate. SVG source remains
+  available as text; switching presentation must not rewrite the file or discard
+  unsaved source edits.
+- Start with a documented format subset, including SVG for the chart use case.
+  Audit the installed Til/raylib image facilities and decide the SVG renderer
+  dependency before committing to an implementation.
+- Provide per-view pan/scroll, zoom, actual-size and fit-to-view behavior, with
+  visible format/dimensions/scale and useful decode/unsupported-format errors.
+- Keep the file/resource owner distinct from graphics resources and viewport
+  state. Split views should not create independent document copies or compete
+  to own decoded pixels/textures. Release rendering resources on replacement
+  and buffer/view teardown.
+- Integrate with file-change/auto-revert facilities so an unmodified image can
+  refresh after an external writer replaces it, preserving sensible zoom/pan.
+  Decode a candidate before replacing the displayed image; transient missing or
+  incomplete files should not destroy the last usable view.
+- Keep image-view commands contextual and discoverable through M-x/keymaps.
+  Text editing, search and terminal-child image protocols retain their own
+  semantics.
+
+*** Acceptance
+
+- Open raster and SVG fixtures, show the selected image mode (including
+  =Image[svg]=), and verify rendered output, scaling, scrolling and split views.
+- Regenerate/atomically replace a chart externally and see the updated image
+  without manually reopening the buffer. Preserve the last usable rendering
+  on failed decoding or temporary disappearance, and retry on a later change.
+- Toggle an SVG between source and image views with explicit handling of
+  unsaved text; verify no implicit disk writes or loss of source changes.
+- Cover resource lifetime, corrupt/unsupported inputs and independent viewport
+  state using private file/GUI fixtures rather than personal chart files.
+
+Related: [[file:../open/1.org][#1 editor environment]], [[file:../open/3.org][#3 terminal image protocols
+(a separate feature)]], and [[file:../fixed/31.org][#31 text-buffer auto-revert]].

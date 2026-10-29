@@ -1,0 +1,122 @@
+* Image buffers
+
+[[file:../README.org][Tiled]] | [[file:keybindings.org][Commands]] | [[file:auto-revert.org][Auto-revert]]
+
+Open a =.svg=, =.png= or =.bmp= file normally. Its view displays the image with
+a mode line such as =Image[svg] 400x240 100%=. Large images initially shrink
+to fit the pane, preserving aspect ratio; small images start at actual size.
+JPEG, GIF and WebP filenames are recognized but display an unsupported-format
+message in this first subset. BMP support requires a Windows DIB header of
+at least 40 bytes. SVG is uncompressed SVG, including chart paths and text.
+
+** Commands and source editing
+
+| Key                   | Command                | Action                              |
+|-----------------------+------------------------+-------------------------------------|
+| =F7= or =C-c C-c=     | =image-toggle-display= | Switch this view between image/source |
+| ~+~ or ~=~           | =image-zoom-in=        | Enlarge by 25%                       |
+| =-=                  | =image-zoom-out=       | Reduce by 20%                        |
+| =0=                  | =image-actual-size=    | 100%, reset pan                      |
+| =f=                  | =image-fit-window=     | Fit the pane, including enlargement  |
+| Arrows               | =image-pan-*=          | Pan 40 pixels                        |
+
+Mouse-wheel scrolling pans vertically; dragging the image pans in both axes.
+Manual zoom is bounded to 5–1600%. =M-x image-mode= and =image-text-mode=
+explicitly choose image or source presentation. Commands are discoverable in
+=M-x= and =describe-key=; keymaps are =image= and =image-source=. Source inherits
+the text maps, except for its image-toggle keys. Use =M-w= or =C-S-c= to copy
+source: =C-c= is an image-toggle prefix in this context.
+
+Image presentation consumes ordinary typing and does not run text paste,
+deletion or search commands against hidden bytes. Switch to source to edit.
+The original bytes, point, selection and undo history remain in the same
+buffer. Switching back renders the current buffer bytes, including unsaved SVG
+changes; it never silently saves or discards those changes. Invalid source
+shows an error while retaining the last usable rendering. Explicit saving
+uses the ordinary byte-preserving save path, including for binary raster files.
+
+Each split has its own presentation, zoom and pan. Splitting inherits the
+current view state and subsequent changes are independent. View history
+preserves these settings while switching buffers. Image presentation/viewport
+settings are runtime-only; session restore uses the ordinary file bytes and
+starts with automatic image presentation and shrink-to-fit defaults.
+
+** Watching generated charts
+
+Image buffers enable local auto-revert by default. A regenerated =totals.svg=
+therefore updates without reopening it. Polling uses
+=config.auto_revert_interval_ms= (default 5000 ms, minimum 100 ms).
+=M-x auto-revert-mode= explicitly disables or re-enables watching that buffer,
+independently of global text-buffer auto-revert.
+
+Dirty source edits are protected. Missing/changing/unreadable files preserve
+the buffer bytes. If newly read bytes cannot be decoded, the displayed texture
+is kept and an error is shown; a later valid replacement recovers normally.
+The new file bytes remain available in source view. Candidate textures are
+uploaded successfully before replacing the old texture. Reloads preserve
+viewport state, clamping pan to the new image dimensions when drawn.
+
+** Implementation and dependencies
+
+The behavioral reference is the local Emacs checkout's
+=.inspirations/emacs/lisp/image-mode.el=: =image-toggle-display-text=,
+=image-toggle-display-image=, =image-mode-winprops= and transform controls.
+Emacs preserves underlying buffer data while changing display properties;
+Tiled uses a per-view presentation over its shared byte buffer. This is an
+independent Til implementation, not copied Elisp/C code.
+
+- =src/image_model.til=: view state, format recognition and raster header bounds.
+- =src/editor_images.til=: one owning texture per live buffer, rendering,
+  contextual commands and mouse input. Layout/history copies never own textures.
+- =src/image_svg.til= and =image_ffi.til=: SVG decoding through public native
+  librsvg/Cairo APIs using Til/libffi. The same imports run compiled or
+  interpreted; no new C bridge is needed. Native storage and libffi call-frame
+  lifetimes are explicit. PNG/BMP use the existing Til raylib bindings.
+
+The SVG backend currently targets Linux x64 and loads =librsvg-2.so.2=,
+=libcairo.so.2=, =libgobject-2.0.so.0= and =libglib-2.0.so.0= at runtime.
+On Debian/Ubuntu these are supplied by =librsvg2-2= and =libcairo2= and their
+dependencies. They are system libraries, not included in Tiled's bundle.
+No development headers, external conversion command or compiler PATH are
+needed at runtime. If unavailable, the image view reports the dependency error
+and source remains accessible. Other platforms retain PNG/BMP support through
+their raylib build; SVG reports its current platform requirement.
+
+Til's installed SDK currently exposes libffi declarations in its vendor
+bindings, so the module uses a =std/=-anchored import of that matching SDK
+binding and its target-specific archive, as TilVm does. It does not depend on
+a compiler checkout or machine-specific SDK path.
+
+Inputs are limited to 64 MiB. Raster headers and SVG intrinsic dimensions must
+be positive, at most 8192 pixels per side and at most 16 megapixels. GPU
+textures are released on replacement, buffer kill/ID reuse and editor teardown,
+before the graphics context closes. Native SVG handles, surfaces and contexts
+are released after decoding. GObject's registered type code stays resident
+for the process lifetime through TilVm's existing global-library loader.
+
+** Checks
+
+#+begin_src sh
+./make.til
+til run --usize=64 --asan -o tmp/image_svg -c tmp/image_svg.c test/image_svg.til
+til interpret --usize=64 test/image_svg.til
+til run --usize=64 -o tmp/image_svg_text -c tmp/image_svg_text.c test/image_svg_text.til
+til interpret --usize=64 test/image_svg_text.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/images -c tmp/images.c test/images.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/images_gui -c tmp/images_gui.c test/images_gui.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/install_gui -c tmp/install_gui.c test/install_gui.til /usr/local/lib/til
+#+end_src
+
+Use your installed SDK root as the final install-test argument. Tests use
+private files/configuration and Xvfb. They check decoded/rendered pixels,
+chart text/paths, alpha conversion, malformed/oversized/unsupported input,
+shared texture ownership, independent split views, fit/zoom/pan, unsaved
+preview/undo, dirty protection, retry after missing/incomplete writes, and a
+relocated installed SVG launch with build inputs removed and empty compiler PATH.
+
+The shape/alpha/lifetime CPU test passes ASAN/LSan. Text rendering is checked
+separately: its additional LSan run reports retained Fontconfig/Pango font
+allocations. The application does not reset shared process-wide font caches.
+An additional GPU ASAN run reached all assertions but reported 368 bytes in
+Mesa/LLVM, reproduced identically by a minimal raylib window and rectangle
+without the image modules. No sanitizer suppressions were added.

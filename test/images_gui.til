@@ -1,0 +1,57 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(100) }
+chord := proc(display: Dynamic, key: UPtr) { send(display, 65507, 1); tap(display, key); send(display, 65507, 0); sleep_ms(100) }
+mx := proc(display: Dynamic, name: Str) { send(display, 65513, 1); tap(display, 120); send(display, 65513, 0); type_text(display, name); sleep_ms(200) }
+svg_color := func(color: Str) returns Str {
+    return format("<svg xmlns='http://www.w3.org/2000/svg' width='400' height='240'><rect width='400' height='240' fill='", color, "'/></svg>")
+}
+pixel := proc(display: Dynamic, window: UPtr, x: I32, y: I32) returns UPtr {
+    ref image : Dynamic = XGetImage(display, window, x, y, 1, 1, 16777215, 2)
+    if is_null(image) { return 0 }
+    color := XGetPixel(image, 0, 0).band(16777215); XDestroyImage(image); return color
+}
+wait_color := proc(app: Cmd, pid: I64, display: Dynamic, window: UPtr, color: UPtr) {
+    mut found := false
+    for _ in 0..100 {
+        BeginDrawing(); EndDrawing() // Serve the child's X11 clipboard requests.
+        if app.poll() { break }
+        if pixel(display, window, 400, 270) == color { found = true; break }
+        sleep_ms(50)
+    }
+    require(app, pid, found, format("image pixel mismatch; expected ", color.to_str()))
+}
+main := proc() {
+    home := format(get_cwd_str(), "/tmp/images-gui-", process_id().to_str())
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    fixture_tiled_init(home, format("config.tile_left = false; config.font_path = ", fixture_quote(query.out()), "; config.auto_revert_interval_ms = 100"))
+    path := format(home, "/chart.svg"); original := svg_color("#ff0000"); File.writefile(path, original)
+    InitWindow(100, 80, "image clipboard fixture".c_str); SetWindowPosition(1400, 1000); SetExitKey(0)
+    app := Cmd.new("./bin/tiled", path); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "")
+    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
+    pid := app.start(); window := wait_window(app, pid, "Tiled - chart.svg")
+    display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
+    sleep_ms(200); XSetInputFocus(display, window, 2, 0); XFlush(display)
+    wait_color(app, pid, display, window, 16711680)
+    // Typing and paste must not modify the hidden source in image context.
+    type_keys(display, "oops"); chord(display, 118); chord(display, 120); chord(display, 115); sleep_ms(200)
+    require(app, pid, File.readfile(path) == original, "image-view typing changed file bytes")
+    File.writefile(path, svg_color("#00ff00")); wait_color(app, pid, display, window, 65280)
+    File.writefile(path, "<svg incomplete"); sleep_ms(400)
+    wait_color(app, pid, display, window, 65280)
+    File.remove(path); sleep_ms(250); wait_color(app, pid, display, window, 65280)
+    blue := svg_color("#0000ff"); File.writefile(path, blue); wait_color(app, pid, display, window, 255)
+    // F7 keeps source bytes and selection/point in the same live buffer.
+    tap(display, 65476) // F7.
+    chord(display, 97); SetClipboardText(svg_color("#ff0000").c_str); chord(display, 118)
+    for _ in 0..10 { BeginDrawing(); EndDrawing(); sleep_ms(20) }
+    tap(display, 65476); wait_color(app, pid, display, window, 16711680)
+    require(app, pid, File.readfile(path) == blue, "unsaved image preview wrote the source file")
+    mx(display, "image-text-mode"); chord(display, 122); tap(display, 65476)
+    wait_color(app, pid, display, window, 255)
+    close_app(app, pid, display, window); XCloseDisplay(display); CloseWindow()
+    assert(File.readfile(path) == blue)
+    println("PASS: real image rendering, read-only input, external refresh/failure recovery, source toggle, unsaved preview and undo with empty compiler PATH")
+}

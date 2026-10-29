@@ -15,7 +15,7 @@ namespace:
     }
     toggle_buffer := func(mut a: EditorAutoRevert, mut editor: EditorState) returns Str {
         ref mut b : EditorBuffer = editor.buffers[editor.nodes[editor.focused].view.buffer]
-        if b.filename.len() == 0 || b.terminal >= 0 { return "Auto-revert requires a file-backed text buffer" }
+        if b.filename.len() == 0 || b.terminal >= 0 { return "Auto-revert requires a file-backed buffer" }
         was_enabled := a.enabled(b)
         b.auto_revert_mode = 1
         if was_enabled { b.auto_revert_mode = -1 }

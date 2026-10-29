@@ -16,6 +16,7 @@ import("tab_bar")
 import("undo_prompt")
 import("guest_commands")
 import("editor_autorevert")
+import("editor_images")
 
 link_c("editor_save.c")
 editor_write_file := ext_proc(path: I8, text: I8, shallow length: UPtr) returns shallow I32 {}
@@ -109,6 +110,8 @@ editor_key_owner := func(editor: EditorState, prompting: Bool) returns Str {
     current := editor.nodes[editor.focused].view.buffer
     mut context := "text"
     if editor.buffers[current].terminal >= 0 { context = "terminal" }
+    else if editor.nodes[editor.focused].view.image.showing(editor.buffers[current].filename) { context = "image" }
+    else if image_format(editor.buffers[current].filename).len() > 0 { context = "image-source" }
     if prompting { context = "minibuffer" }
     return format(editor.focused.to_str(), ":", current.to_str(), ":", context)
 }
@@ -140,7 +143,7 @@ editor_mouse_text := proc(mut editor: EditorState, font: Font, size: I32, line_h
         ref mut node : EditorNode = editor.nodes[index]
         ref mut view : EditorView = node.view
         ref buffer : EditorBuffer = editor.buffers[view.buffer]
-        if buffer.terminal >= 0 { continue }
+        if buffer.terminal >= 0 || view.image.showing(buffer.filename) { continue }
         rect := editor_content_rect(node.rect, editor.tabs_visible, line_h + 8)
         inside := mouse.x >= rect.x.to_f32() && mouse.x < (rect.x + rect.width).to_f32() &&
             mouse.y >= rect.y.to_f32() && mouse.y < (rect.y + rect.height - line_h - 8).to_f32()
@@ -337,16 +340,22 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
     mut exit_prompt := EditorExitPrompt()
     exit_prompt.keep_allowed = session.enabled
     mut terminals := EditorTerminals()
+    mut images := EditorImages()
     if config.auto_revert_interval_ms < 100 { panic("auto-revert interval must be at least 100 ms") }
     mut auto_revert := EditorAutoRevert(global_enabled = config.auto_revert, interval_ms = config.auto_revert_interval_ms)
 
     SetConfigFlags(FLAG_WINDOW_RESIZABLE.cast(U32))
     InitWindow(config.width, config.height, "Tiled".c_str)
+    images.sync(editor, 0)
     window_init_input()
     // Escape cancels an active prompt; outside prompts it retains quit behavior.
     SetExitKey(0)
     mut text_font := TextFont.new(font_path, font_size)
-    for buffer : EditorBuffer in editor.buffers { if buffer.alive { text_font.include(buffer.text); text_font.include(buffer.filename); text_font.include(editor_buffer_name(buffer)) } }
+    for id : USize in editor.live_buffers() {
+        ref buffer : EditorBuffer = editor.buffers[id]
+        if image_format(buffer.filename).len() == 0 || image_source_visible(editor, id) { text_font.include(buffer.text) }
+        text_font.include(buffer.filename); text_font.include(editor_buffer_name(buffer))
+    }
     text_font.refresh()
     mut font := text_font.font.clone()
     line_h := MeasureTextEx(font, "Mg".c_str, font_size.to_f32(), 0).y.to_i64().to_i32() + 6
@@ -429,6 +438,9 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
             mouse := GetMousePosition()
             terminals.wheel(editor, (wheel * 3).to_i64(), mouse.x, mouse.y, line_h + 8)
         }
+        if !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && key_state.pending.len() == 0 {
+            images.mouse(editor, line_h, wheel)
+        }
         mut quit := false
         mut mods : I32 = 0
         mut action : I32 = 0
@@ -441,6 +453,7 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
             terminal := editor.buffers[current].terminal
             prompting := prompt.mini.active || exit_prompt.mini.active || undo_prompt.mini.active
             mut context := "text"
+            image_view := terminal < 0 && editor.nodes[editor.focused].view.image.showing(editor.buffers[current].filename)
             mut selected := editor.nodes[editor.focused].view.selected()
             mut primary := true
             if terminal >= 0 {
@@ -448,6 +461,8 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                 selected = editor.nodes[editor.focused].view.terminal_viewport.selection.active()
                 primary = !terminals.slots[terminal.to_usize()].terminal.screen.alternate_active
             }
+            if image_view { context = "image"; selected = false }
+            else if terminal < 0 && image_format(editor.buffers[current].filename).len() > 0 { context = "image-source" }
             if prompting { context = "minibuffer"; selected = false }
             if prompt.search.active { context = "isearch" }
             if prompt.browsing_sessions() { context = "sessions" }
@@ -490,7 +505,7 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                     if undo_prompt.mini.active { undo_prompt.mini.insert(typed) }
                     else if exit_prompt.mini.active { exit_prompt.mini.insert(typed) }
                     else if prompt.mini.active { prompt.mini.insert(typed); prompt.search_changed(editor) }
-                    else { editor.type_text(typed) }
+                    else if !image_view { editor.type_text(typed) }
                 }
             } else if dispatch.kind == 1 {
                 command := dispatch.command
@@ -600,9 +615,11 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                     if command == "forward-key" { terminals.forward(editor, terminal, key, mods, action) }
                     else if command == "send-prefix" { terminals.forward(editor, terminal, 88, 2, 1) }
                     else if !terminals.command(editor, terminal, command, line_h + 8) { status_msg = format("Unavailable in terminal: ", command) }
-                } else if editor_clipboard(editor, command) {
+                } else if images.command(editor, command, status_msg) {
                 } else if command == "auto-revert-mode" { status_msg = auto_revert.toggle_buffer(editor) }
-                else if command == "undo" {
+                else if image_view { status_msg = format("Unavailable in image view: ", command, "; F7 shows source") }
+                else if editor_clipboard(editor, command) {
+                } else if command == "undo" {
                     if !editor.undo_edit() { status_msg = "No earlier undo history" }
                 } else if command == "redo" {
                     if !editor.redo_edit() { status_msg = "No redo on this branch" }
@@ -663,7 +680,14 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
             break
         }
 
-        for buffer : EditorBuffer in editor.buffers { if buffer.alive { text_font.include(buffer.text); text_font.include(buffer.filename); text_font.include(editor_buffer_name(buffer)); text_font.include(buffer.recovery_note) } }
+        images.sync(editor, editor.edit_time_ms)
+        for id : USize in editor.live_buffers() {
+            ref buffer : EditorBuffer = editor.buffers[id]
+            if image_format(buffer.filename).len() == 0 || image_source_visible(editor, id) { text_font.include(buffer.text) }
+            text_font.include(buffer.filename); text_font.include(editor_buffer_name(buffer)); text_font.include(buffer.recovery_note)
+            if id < images.assets.len() { text_font.include(images.assets[id].note) }
+            text_font.include(buffer.auto_revert_note)
+        }
         text_font.prompt(prompt.mini); text_font.prompt(exit_prompt.mini); text_font.prompt(discovery.mini); text_font.prompt(undo_prompt.mini)
         text_font.include(status_msg); text_font.refresh(); font = text_font.font.clone()
         BeginDrawing()
@@ -673,7 +697,8 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
             if editor.buffers[id].terminal >= 0 {
                 editor_draw_terminal(terminals, editor, index, font, font_size, line_h,
                     !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active)
-            } else { editor_draw_view(editor, index, font, font_size, line_h) }
+            } else if editor.nodes[index].view.image.showing(editor.buffers[id].filename) { images.draw(editor, index, font, font_size, line_h) }
+            else { editor_draw_view(editor, index, font, font_size, line_h) }
             if editor.tabs_visible {
                 ref mut node : EditorNode = editor.nodes[index]
                 mut captions := Vec(TabCaption).new()
@@ -706,6 +731,7 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
         EndDrawing()
     }
     terminals.close()
+    images.close()
     live_editor_close()
     text_font.close()
     window_close_input()

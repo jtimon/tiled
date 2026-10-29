@@ -24,8 +24,8 @@ namespace:
     available := func(d: CommandDiscovery, name: Str) returns Bool {
         if name == "forward-key" { return false } // No originating key in M-x.
         for custom : Str in d.custom { if custom == name { return true } }
-        for command : Str in d.text_commands { if command == name { return d.context == "text" && d.selected } }
-        for command : Str in d.general_commands { if command == name { return d.context == "text" } }
+        for command : Str in d.text_commands { if command == name { return (d.context == "text" || d.context == "image-source") && d.selected } }
+        for command : Str in d.general_commands { if command == name { return d.context == "text" || d.context == "image-source" } }
         if name == "execute-command" || name == "describe-key" || name == "cancel" || name == "ignore" || name == "quit" { return true }
         if d.context == "isearch" { return name == "isearch-forward" || name == "isearch-backward" || name == "accept" || command_key(name) != 0 }
         if d.context == "sessions" { return name == "list-sessions" || name == "refresh-sessions" || name == "accept" || command_key(name) != 0 }
@@ -33,7 +33,8 @@ namespace:
         for tab : Str in array(Str, "new-tab", "close-tab", "next-tab", "previous-tab", "move-tab-left", "move-tab-right", "toggle-tabs", "show-tabs", "hide-tabs") {
             if name == tab { return true }
         }
-        if name == "session-save" || name == "copy" || name == "paste" { return true }
+        if name == "session-save" { return true }
+        if d.context != "image" && (name == "copy" || name == "paste") { return true }
         if d.editor_host {
             for common : Str in array(Str, "find-file", "switch-buffer", "list-buffers", "kill-buffer", "new-terminal", "hide-tab",
                 "global-auto-revert-mode",
@@ -45,6 +46,10 @@ namespace:
             if name == "send-prefix" { return d.editor_host }
             return d.primary && (name == "scroll-page-up" || name == "scroll-page-down")
         }
+        if d.context == "image" {
+            return name.starts_with("image-") || name == "save-buffer" || name == "auto-revert-mode"
+        }
+        if d.editor_host && (name == "image-mode" || name == "image-toggle-display") { return true }
         for text : Str in array(Str, "save-buffer", "set-mark", "cut", "left", "right", "up", "down", "home", "end", "newline", "backspace", "delete",
             "beginning-of-buffer", "end-of-buffer", "select-all", "goto-line",
             "isearch-forward", "isearch-backward",

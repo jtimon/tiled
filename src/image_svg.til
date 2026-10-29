@@ -1,0 +1,99 @@
+mode lib
+import("image_ffi")
+import("std/sys")
+
+SvgPixels := struct { width : I32 = 0; height : I32 = 0; rgba := Vec(U8).new(); error := "" }
+SvgPixelWord := struct { value : U32 = 0 }
+
+// Runtime dependencies, not a separate C implementation. Opening from bytes
+// without a base URI also avoids loading relative external resources.
+SvgBackend := struct {
+    checked := false
+    available := false
+namespace:
+    initialize := proc(mut b: SvgBackend) returns Bool {
+        if b.checked { return b.available }
+        b.checked = true
+        if host_os() != "linux" || host_arch() != "x64" { return false }
+        // GObject registers process-lifetime types with native code pointers.
+        // Use TilVm's resident-library loader rather than unmapping that code.
+        for library : Str in array(Str, "librsvg-2.so.2", "libcairo.so.2", "libgobject-2.0.so.0", "libglib-2.0.so.0") {
+            if !ffi_load_global_lib(library) { return false }
+        }
+        for name : Str in array(Str, "rsvg_handle_new_from_data", "rsvg_handle_get_dimensions", "rsvg_handle_render_cairo",
+            "cairo_image_surface_create", "cairo_surface_destroy", "cairo_create", "cairo_status", "cairo_destroy", "cairo_image_surface_get_data", "cairo_image_surface_get_stride", "cairo_surface_flush", "g_object_unref", "g_error_free") {
+            if is_null(ffi_global_symbol(name)) { return false }
+        }
+        b.available = true
+        return true
+    }
+    release := proc(_b: SvgBackend, name: Str, pointer: Dynamic) {
+        if !is_null(pointer) { mut args := ImageForeignArgs(); args.pointer(pointer); _ := args.call(name, 0) }
+    }
+    decode := proc(mut b: SvgBackend, bytes: Str) returns SvgPixels {
+        mut out := SvgPixels()
+        if !b.initialize() { out.error = "SVG requires Linux x64 with librsvg and Cairo runtime libraries"; return out }
+        if bytes.len() == 0 || bytes.len() > 67108864 { out.error = "SVG input is empty or exceeds 64 MiB"; return out }
+        mut detail : U8 = calloc(1, UPtr.size().to_uptr())
+        mut create := ImageForeignArgs(); create.pointer(bytes.c_str); create.size(bytes.len()); create.output(detail)
+        handle := create.call("rsvg_handle_new_from_data")
+        if handle.bits == 0 {
+            if !is_null(deref(detail)) { b.release("g_error_free", deref(detail)) }
+            out.error = "Malformed SVG; last usable image kept"; return out
+        }
+        // Native storage is explicit: interpreted Til records aren't C structs.
+        // RsvgDimensionData is two C ints followed by two doubles (24 bytes).
+        mut dimensions : U8 = calloc(1, 24)
+        mut measure := ImageForeignArgs(); measure.pointer(handle.pointer()); measure.output(dimensions)
+        _ := measure.call("rsvg_handle_get_dimensions", 0)
+        ref measured_width : I32 = ptr_add(dimensions, 0)
+        ref measured_height : I32 = ptr_add(dimensions, 4)
+        width := measured_width.clone(); height := measured_height.clone()
+        if width <= 0 || height <= 0 || width > 8192 || height > 8192 || width.cast(I64) * height.cast(I64) > 16777216 {
+            b.release("g_object_unref", handle.pointer())
+            out.error = "SVG dimensions exceed image limits or are invalid"; return out
+        }
+        mut surface_args := ImageForeignArgs(); surface_args.integer(0); surface_args.integer(width); surface_args.integer(height)
+        surface := surface_args.call("cairo_image_surface_create")
+        mut context_args := ImageForeignArgs(); context_args.pointer(surface.pointer())
+        context := context_args.call("cairo_create")
+        mut render := ImageForeignArgs(); render.pointer(handle.pointer()); render.pointer(context.pointer())
+        rendered := render.call("rsvg_handle_render_cairo", 10)
+        mut status_args := ImageForeignArgs(); status_args.pointer(context.pointer())
+        status := status_args.call("cairo_status", 10)
+        if rendered.integer() == 0 || status.integer() != 0 {
+            out.error = "SVG render failed; last usable image kept"
+        } else {
+            mut data_args := ImageForeignArgs(); data_args.pointer(surface.pointer())
+            _ := data_args.call("cairo_surface_flush", 0)
+            data := data_args.call("cairo_image_surface_get_data")
+            stride := data_args.call("cairo_image_surface_get_stride", 10)
+            if data.bits == 0 || stride.integer() < width * 4 { out.error = "SVG surface allocation failed" }
+            else {
+                out.width = width; out.height = height
+                ref pixel_data : Dynamic = data.pointer()
+                mut pixel := SvgPixelWord()
+                // Cairo ARGB32 is premultiplied; raylib consumes straight RGBA.
+                for y in 0..height.to_usize() {
+                    for x in 0..width.to_usize() {
+                        memcpy(pixel.value, ptr_add(pixel_data, (y * stride.integer().to_usize() + x * 4).to_uptr()), 4)
+                        argb := pixel.value.to_i64()
+                        alpha := argb.shr(24).band(255)
+                        for shift : I64 in array(I64, 16, 8, 0) {
+                            mut channel := argb.shr(shift).band(255)
+                            if alpha > 0 { channel = (channel * 255 + alpha / 2) / alpha }
+                            if channel > 255 { channel = 255 }
+                            out.rgba.push(own channel.to_u8())
+                        }
+                        out.rgba.push(own alpha.to_u8())
+                    }
+                }
+            }
+        }
+        if !is_null(deref(detail)) { b.release("g_error_free", deref(detail)) }
+        b.release("cairo_destroy", context.pointer())
+        b.release("cairo_surface_destroy", surface.pointer())
+        b.release("g_object_unref", handle.pointer())
+        return out
+    }
+}

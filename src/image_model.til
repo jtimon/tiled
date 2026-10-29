@@ -1,0 +1,67 @@
+mode lib
+
+// Presentation belongs to each view; bytes continue to belong to the buffer.
+image_format := func(path: Str) returns Str {
+    for suffix : Str in array(Str, "svg", "png", "bmp", "jpg", "jpeg", "gif", "webp") {
+        if path.ends_with(format(".", suffix)) { return suffix.clone() }
+    }
+    if path.ends_with(".SVG") { return "svg" }
+    if path.ends_with(".PNG") { return "png" }
+    if path.ends_with(".BMP") { return "bmp" }
+    return ""
+}
+
+image_u32 := func(bytes: Str, start: USize, little: Bool) returns I64 {
+    mut result : I64 = 0
+    for i in 0..I64.to_usize(4) {
+        mut offset := start + i
+        if little { offset = start + 3 - i }
+        result = result * 256 + bytes.get(offset).cast(U8).to_i64()
+    }
+    return result
+}
+// Bound native decoder allocations before handing it a raster header.
+image_raster_allowed := func(format: Str, bytes: Str) returns Bool {
+    if bytes.len() > 67108864 { return false }
+    mut width : I64 = 0; mut height : I64 = 0
+    if format == "png" {
+        if bytes.len() < 24 { return false }
+        if bytes.get(0).cast(U8).to_i64() != 137 || bytes.substr(1, 7) != "PNG\r\n\x1a\n" || bytes.substr(12, 4) != "IHDR" { return false }
+        width = image_u32(bytes, 16, false); height = image_u32(bytes, 20, false)
+    } else if format == "bmp" {
+        if bytes.len() < 54 || !bytes.starts_with("BM") { return false }
+        if image_u32(bytes, 14, true) < 40 { return false }
+        width = image_u32(bytes, 18, true); height = image_u32(bytes, 22, true)
+        if height >= 2147483648 { height = 4294967296 - height }
+    } else { return false }
+    return width > 0 && height > 0 && width <= 8192 && height <= 8192 && width * height <= 16777216
+}
+
+ImageViewport := struct {
+    presentation : I64 = 0 // Auto/image/source: 0/+1/-1.
+    fit := true
+    fit_upscale := false
+    scale : F32 = 1.0
+    x : F32 = 0.0
+    y : F32 = 0.0
+    dragging := false
+    mouse_x : F32 = 0.0
+    mouse_y : F32 = 0.0
+namespace:
+    showing := func(v: ImageViewport, path: Str) returns Bool { return v.presentation >= 0 && image_format(path).len() > 0 }
+    zoom := func(mut v: ImageViewport, factor: F32) {
+        v.fit = false
+        v.scale = v.scale * factor
+        if v.scale < 0.05 { v.scale = 0.05 }
+        if v.scale > 16.0 { v.scale = 16.0 }
+    }
+    fit_scale := func(v: ImageViewport, width: I32, height: I32, area_w: I32, area_h: I32) returns F32 {
+        if !v.fit || width <= 0 || height <= 0 { return v.scale }
+        mut scale := area_w.to_f32() / width.to_f32()
+        other := area_h.to_f32() / height.to_f32()
+        if other < scale { scale = other }
+        if scale > 1.0 && !v.fit_upscale { scale = 1.0 }
+        if scale < 0.001 { scale = 0.001 }
+        return scale
+    }
+}

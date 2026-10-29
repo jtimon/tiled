@@ -24,6 +24,12 @@ selected user configuration directory only when it is absent or empty, as
 described below. Existing nonempty config directories and saved sessions are
 preserved. Shell PATH and the system Til installation are not modified.
 
+[[file:images.org][SVG viewing]] additionally uses the Linux x64 system librsvg/Cairo runtime
+libraries (Debian/Ubuntu: =librsvg2-2=, =libcairo2= and their dependencies).
+They are loaded on demand, not bundled; missing SVG support leaves source
+view accessible. PNG/BMP use raylib's existing decoder. No image conversion
+command, development headers or compiler PATH are required at runtime.
+
 The installed layout is:
 
 #+begin_example

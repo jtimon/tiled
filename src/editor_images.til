@@ -1,0 +1,172 @@
+mode lib
+import("editor_model")
+import("text_view")
+import("image_svg")
+
+image_source_visible := func(editor: EditorState, id: USize) returns Bool {
+    for index : USize in editor.views() {
+        ref view : EditorView = editor.nodes[index].view
+        if view.buffer == id && !view.image.showing(editor.buffers[id].filename) { return true }
+    }
+    return false
+}
+
+ImageAsset := struct {
+    owner : I64 = 0
+    texture := Texture2D()
+    attempted := ""
+    attempted_at : I64 = -1
+    note := ""
+namespace:
+    close := proc(mut a: ImageAsset) {
+        if a.texture.id != 0 { UnloadTexture(a.texture); a.texture = Texture2D() }
+    }
+    decode := proc(mut a: ImageAsset, mut svg: SvgBackend, kind: Str, bytes: Str, now: I64) {
+        a.attempted = bytes.clone(); a.attempted_at = now
+        a.note = ""
+        if kind != "svg" && kind != "png" && kind != "bmp" {
+            a.note = "Unsupported image format; supported: PNG, BMP, SVG"; return
+        }
+        mut texture := Texture2D()
+        if kind == "svg" {
+            pixels := svg.decode(bytes)
+            if pixels.error.len() > 0 { a.note = pixels.error.clone(); return }
+            image := Image(data = to_ptr(pixels.rgba.data), width = pixels.width, height = pixels.height, mipmaps = 1, format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8)
+            texture = LoadTextureFromImage(image)
+        } else {
+            if !image_raster_allowed(kind, bytes) { a.note = "Invalid raster header or image dimensions exceed limits"; return }
+            suffix := format(".", kind)
+            ref data : U8 = to_ptr(bytes.c_str)
+            image := LoadImageFromMemory(suffix.c_str, data, bytes.len().to_i32())
+            if !IsImageValid(image) { a.note = "Image decode failed; last usable image kept"; return }
+            texture = LoadTextureFromImage(image)
+            UnloadImage(image)
+        }
+        if texture.id == 0 { a.note = "Image texture upload failed; last usable image kept"; return }
+        SetTextureFilter(texture, TEXTURE_FILTER_BILINEAR)
+        a.close()
+        a.texture = texture
+    }
+}
+
+// One GPU resource per live buffer, shared by all its independently positioned
+// views. This pool is never part of clonable editor/session/layout state.
+EditorImages := struct {
+    assets := Vec(ImageAsset).new()
+    svg := SvgBackend()
+namespace:
+    visible := func(_images: EditorImages, editor: EditorState, id: USize) returns Bool {
+        for index : USize in editor.views() {
+            ref view : EditorView = editor.nodes[index].view
+            if view.buffer == id && view.image.showing(editor.buffers[id].filename) { return true }
+        }
+        return false
+    }
+    sync := proc(mut images: EditorImages, mut editor: EditorState, now: I64) {
+        while images.assets.len() < editor.buffers.len() { images.assets.push(own ImageAsset()) }
+        for id in 0..images.assets.len() {
+            ref mut asset : ImageAsset = images.assets[id]
+            ref mut buffer : EditorBuffer = editor.buffers[id]
+            format := image_format(buffer.filename)
+            if !buffer.alive || buffer.terminal >= 0 || format.len() == 0 {
+                asset.close(); asset.owner = 0; asset.attempted = ""; asset.attempted_at = -1; asset.note = ""
+                continue
+            }
+            if asset.owner != buffer.session_id {
+                asset.close(); asset.owner = buffer.session_id; asset.attempted = ""; asset.attempted_at = -1; asset.note = ""
+                // Image files are watched by default; explicit local disable wins.
+                if buffer.auto_revert_mode == 0 { buffer.auto_revert_mode = 1 }
+            }
+            if !images.visible(editor, id) { continue }
+            if asset.attempted_at >= 0 && asset.attempted == buffer.text && (asset.note.len() == 0 || now - asset.attempted_at < 5000) { continue }
+            asset.decode(images.svg, format, buffer.text, now)
+        }
+    }
+    close := proc(mut images: EditorImages) {
+        for i in 0..images.assets.len() { ref mut asset : ImageAsset = images.assets[i]; asset.close() }
+    }
+    command := func(mut images: EditorImages, mut editor: EditorState, command: Str, mut message: Str) returns Bool {
+        if command != "image-mode" && command != "image-text-mode" && command != "image-toggle-display" &&
+            command != "image-zoom-in" && command != "image-zoom-out" && command != "image-actual-size" &&
+            command != "image-fit-window" && command != "image-pan-left" && command != "image-pan-right" &&
+            command != "image-pan-up" && command != "image-pan-down" { return false }
+        ref mut view : EditorView = editor.nodes[editor.focused].view
+        ref buffer : EditorBuffer = editor.buffers[view.buffer]
+        if buffer.terminal >= 0 || image_format(buffer.filename).len() == 0 { message = "Image mode requires a recognized image filename"; return true }
+        if command == "image-text-mode" { view.image.presentation = -1 }
+        else if command == "image-toggle-display" {
+            if view.image.showing(buffer.filename) { view.image.presentation = -1 } else { view.image.presentation = 1 }
+        } else { view.image.presentation = 1 }
+        if command == "image-zoom-in" { view.image.zoom(1.25) }
+        if command == "image-zoom-out" { view.image.zoom(0.8) }
+        if command == "image-actual-size" { view.image.fit = false; view.image.scale = 1.0; view.image.x = 0.0; view.image.y = 0.0 }
+        if command == "image-fit-window" { view.image.fit = true; view.image.fit_upscale = true; view.image.x = 0.0; view.image.y = 0.0 }
+        if command == "image-pan-left" { view.image.x = view.image.x - 40.0 }
+        if command == "image-pan-right" { view.image.x = view.image.x + 40.0 }
+        if command == "image-pan-up" { view.image.y = view.image.y - 40.0 }
+        if command == "image-pan-down" { view.image.y = view.image.y + 40.0 }
+        view.image.dragging = false
+        if view.image.showing(buffer.filename) {
+            if view.buffer < images.assets.len() && (command == "image-mode" || command == "image-toggle-display") {
+                ref mut asset : ImageAsset = images.assets[view.buffer]
+                asset.attempted_at = -1
+            }
+            message = "Image view (buffer bytes, including unsaved edits); F7 shows source"
+        } else { message = "Image source; F7 previews buffer bytes without saving" }
+        return true
+    }
+    mouse := proc(_images: EditorImages, mut editor: EditorState, line_h: I32, wheel: F32) {
+        mouse := GetMousePosition()
+        for index : USize in editor.views() {
+            ref mut view : EditorView = editor.nodes[index].view
+            if !view.image.showing(editor.buffers[view.buffer].filename) { continue }
+            rect := editor_content_rect(editor.nodes[index].rect, editor.tabs_visible, line_h + 8)
+            inside := mouse.x >= rect.x.to_f32() && mouse.x < (rect.x + rect.width).to_f32() && mouse.y >= rect.y.to_f32() && mouse.y < (rect.y + rect.height - line_h - 8).to_f32()
+            if inside && IsMouseButtonPressed(0) { view.image.dragging = true; view.image.mouse_x = mouse.x; view.image.mouse_y = mouse.y }
+            if view.image.dragging {
+                view.image.x = view.image.x + view.image.mouse_x - mouse.x
+                view.image.y = view.image.y + view.image.mouse_y - mouse.y
+                view.image.mouse_x = mouse.x; view.image.mouse_y = mouse.y
+                if !IsMouseButtonDown(0) { view.image.dragging = false }
+            }
+            if inside && wheel != 0 { view.image.y = view.image.y - wheel * 40.0 }
+        }
+    }
+    draw := proc(images: EditorImages, mut editor: EditorState, index: USize, font: Font, size: I32, line_h: I32) {
+        ref mut view : EditorView = editor.nodes[index].view
+        ref buffer : EditorBuffer = editor.buffers[view.buffer]
+        ref asset : ImageAsset = images.assets[view.buffer]
+        rect := editor_content_rect(editor.nodes[index].rect, editor.tabs_visible, line_h + 8)
+        body_h := rect.height - line_h - 8
+        if body_h <= 0 || rect.width <= 0 { return }
+        DrawRectangle(rect.x, rect.y, rect.width, rect.height, Color(r = 30, g = 30, b = 40, a = 255))
+        BeginScissorMode(rect.x, rect.y, rect.width, body_h)
+        mut dimensions := ""
+        if asset.texture.id != 0 {
+            scale := view.image.fit_scale(asset.texture.width, asset.texture.height, rect.width, body_h)
+            view.image.scale = scale
+            width := asset.texture.width.to_f32() * scale; height := asset.texture.height.to_f32() * scale
+            mut max_x := width - rect.width.to_f32(); mut max_y := height - body_h.to_f32()
+            if max_x < 0.0 { max_x = 0.0 }; if max_y < 0.0 { max_y = 0.0 }
+            if view.image.x < 0.0 { view.image.x = 0.0 }; if view.image.x > max_x { view.image.x = max_x }
+            if view.image.y < 0.0 { view.image.y = 0.0 }; if view.image.y > max_y { view.image.y = max_y }
+            mut x := rect.x.to_f32() - view.image.x; mut y := rect.y.to_f32() - view.image.y
+            if width < rect.width.to_f32() { x = rect.x.to_f32() + (rect.width.to_f32() - width) / 2.0 }
+            if height < body_h.to_f32() { y = rect.y.to_f32() + (body_h.to_f32() - height) / 2.0 }
+            DrawTexturePro(asset.texture, Rectangle(width = asset.texture.width.to_f32(), height = asset.texture.height.to_f32()),
+                Rectangle(x = x, y = y, width = width, height = height), Vector2(), 0.0, Color(r = 255, g = 255, b = 255, a = 255))
+            dimensions = format(" ", asset.texture.width.to_str(), "x", asset.texture.height.to_str(), " ", (scale * 100.0).to_i64().to_str(), "%")
+        }
+        if asset.note.len() > 0 { text_draw(font, asset.note, rect.x + 8, rect.y + 8, size, Color(r = 255, g = 180, b = 100, a = 255)) }
+        if buffer.auto_revert_note.len() > 0 { text_draw(font, buffer.auto_revert_note, rect.x + 8, rect.y + 12 + line_h, size, Color(r = 255, g = 180, b = 100, a = 255)) }
+        EndScissorMode()
+        BeginScissorMode(rect.x, rect.y + body_h, rect.width, line_h + 8)
+        DrawRectangle(rect.x, rect.y + body_h, rect.width, line_h + 8, Color(r = 60, g = 60, b = 85, a = 255))
+        mut label := format("Image[", image_format(buffer.filename), "]", dimensions, " ", editor.buffer_name(view.buffer))
+        if buffer.dirty { label = format(label, " *") }
+        if buffer.auto_revert_active { label = format(label, " [AR]") }
+        if index == editor.focused { DrawRectangle(rect.x, rect.y + body_h, rect.width, 2, Color(r = 255, g = 200, b = 0, a = 255)) }
+        text_draw(font, label, rect.x + 8, rect.y + body_h + 4, size, Color(r = 220, g = 220, b = 220, a = 255))
+        EndScissorMode()
+    }
+}

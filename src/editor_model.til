@@ -3,6 +3,7 @@ import("../gen/terminal_api")
 import("tabs")
 import("undo_tree")
 import("std/unicode")
+import("image_model")
 
 // Buffers own text or reference host-owned terminals. Leaves own views;
 // branches own layout decisions, never native terminal resources.
@@ -43,6 +44,7 @@ EditorView := struct {
     scroll_y : I32 = 0
     scroll_x : I32 = 0
     terminal_viewport := TerminalViewport.new()
+    image := ImageViewport()
 namespace:
     selected := func(v: EditorView) returns Bool { return v.mark_active && v.mark != v.cursor }
     selection_start := func(v: EditorView) returns USize {

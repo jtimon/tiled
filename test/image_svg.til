@@ -1,0 +1,18 @@
+mode cli
+import("../src/image_svg")
+
+main := proc() {
+    mut backend := SvgBackend()
+    svg := "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='4'><rect width='8' height='4' fill='#ff0000' fill-opacity='0.5'/></svg>"
+    image := backend.decode(svg)
+    assert(image.error.len() == 0 && image.width == 8 && image.height == 4 && image.rgba.len() == 128)
+    assert(image.rgba[0] == 255 && image.rgba[1] == 0 && image.rgba[2] == 0)
+    assert(image.rgba[3] >= 127 && image.rgba[3] <= 128)
+    invalid := backend.decode("<svg broken")
+    assert(invalid.error.len() > 0 && invalid.rgba.len() == 0)
+    huge := backend.decode("<svg xmlns='http://www.w3.org/2000/svg' width='100000' height='100000'/>")
+    assert(huge.error.len() > 0 && huge.rgba.len() == 0)
+    again := backend.decode(svg)
+    assert(again.rgba == image.rgba)
+    println("PASS: shared Til/libffi SVG decoding, dimensions, straight RGBA, malformed/oversized input and recovery")
+}

@@ -114,6 +114,24 @@ main := proc(support_root: Str) {
     request_close(display, window); sleep_ms(200); type_text(display, "terminate")
     for _ in 0..100 { if app.poll() { break }; sleep_ms(50) }
     require(app, pid, app.poll(), "installed Tiled did not close"); assert(app.wait() == 0)
+    chart := format(home, "/chart.svg")
+    File.writefile(chart, "<svg xmlns='http://www.w3.org/2000/svg' width='400' height='240'><rect width='400' height='240' fill='#123456'/></svg>")
+    image_app := Cmd.new(binary, chart)
+    image_app.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").env("LD_LIBRARY_PATH", "")
+    image_app.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout()
+    image_pid := image_app.start(); image_window := wait_window(image_app, image_pid, "Tiled - chart.svg")
+    mut rendered := false
+    for _ in 0..100 {
+        if image_app.poll() { break }
+        ref capture : Dynamic = XGetImage(display, image_window, 450, 300, 1, 1, 16777215, 2)
+        if !is_null(capture) {
+            rendered = XGetPixel(capture, 0, 0).band(16777215) == 1193046
+            XDestroyImage(capture)
+        }
+        if rendered { break }; sleep_ms(50)
+    }
+    require(image_app, image_pid, rendered, "relocated SVG did not render with removed build inputs and empty PATH")
+    close_app(image_app, image_pid, display, image_window)
     XCloseDisplay(display)
-    println("PASS: relocated compiler-only SDK, removed build inputs, guest Unicode core/std, shared edits, undo and bundled terminfo")
+    println("PASS: relocated compiler-only SDK, removed build inputs, guest Unicode core/std, shared edits, undo, bundled terminfo and Til/libffi SVG rendering")
 }

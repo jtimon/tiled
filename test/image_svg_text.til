@@ -1,0 +1,16 @@
+mode cli
+import("../src/image_svg")
+
+main := proc() {
+    mut backend := SvgBackend()
+    chart := backend.decode("<svg xmlns='http://www.w3.org/2000/svg' width='64' height='32' viewBox='0 0 64 32'><g transform='translate(2,2)'><path d='M0 28 L20 4 L60 12' stroke='blue' fill='none'/><text x='0' y='18' font-size='14'>Total</text></g></svg>")
+    assert(chart.error.len() == 0 && chart.width == 64 && chart.height == 32)
+    mut text_ink : I64 = 0; mut path_ink : I64 = 0
+    for i in 0..chart.rgba.len() {
+        if i.mod(4) != 3 || chart.rgba[i] < 128 { continue }
+        if chart.rgba[i - 3] == 0 && chart.rgba[i - 2] == 0 && chart.rgba[i - 1] == 0 { text_ink++ }
+        if chart.rgba[i - 1] == 255 { path_ink++ }
+    }
+    assert(text_ink > 20 && path_ink > 20)
+    println("PASS: SVG chart text, paths, viewBox and group transforms through the shared Til backend")
+}

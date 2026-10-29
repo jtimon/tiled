@@ -4,6 +4,13 @@
 
 ** Implemented and exercised
 
+- [[file:images.org][Image buffers]] display SVG, PNG and BMP with =Image[svg]=-style
+  mode lines, per-view source/image switching, zoom, fit and pan. Shared buffers
+  own one host-managed texture; previews use current bytes without saving.
+  Generated charts auto-refresh while protecting dirty source and retaining
+  the last usable image across missing/incomplete writes. SVG calls librsvg/Cairo
+  from shared compiled/interpreted Til modules via libffi; no new C bridge.
+
 - =M-x list-sessions= provides a read-only saved-checkpoint picker and inspector,
   with current/in-use indications, primary/previous fallback, resource/layout
   summaries and refresh/back controls. It preserves the current workspace and

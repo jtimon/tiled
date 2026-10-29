@@ -1,0 +1,68 @@
+mode lib
+// Use the installed SDK's audited ABI declarations, also used by TilVm.
+// Til currently exposes these under vendor/bindings rather than std/ffi.
+import("std/../../vendor/bindings/libffi")
+link("vendor/libffi/build-linux-x64/.libs/libffi.a", "linux-x64")
+
+// The runtime loader is shared with TilVm and keeps global libraries resident.
+ffi_load_global_lib := ext_proc(soname: Str) returns shallow Bool {}
+ffi_global_symbol := ext_func(name: Str) returns ref U8 {}
+
+ImageForeignResult := struct {
+    bits : U64 = 0
+namespace:
+    pointer := func(r: ImageForeignResult) returns ref Dynamic { return deref(r.bits) }
+    integer := func(r: ImageForeignResult) returns I32 { return r.bits.band(4294967295).to_u32().cast(I32) }
+}
+
+// libffi retains the descriptor/pointer arrays between prep and call. Keep
+// them under one explicit owner instead of relying on opaque native borrows.
+ImageForeignFrame := struct {
+    result_type : ffi_type
+    types := Vec(ffi_type).new()
+    own type_pointers : U8
+    own value_pointers : U8
+}
+
+// All arguments used here are pointer-sized cells or nonnegative C ints.
+// libffi receives pointers to the cells, never Til callable representations.
+ImageForeignArgs := struct {
+    values := Vec(U64).new()
+    kinds := Vec(U16).new()
+namespace:
+    pointer := func(mut a: ImageForeignArgs, value: Dynamic) {
+        mut cell := ImageForeignResult()
+        write_ptr(cell.bits, value)
+        a.values.push(own cell.bits.clone()); a.kinds.push(own I64.to_u16(14))
+    }
+    output := func(mut a: ImageForeignArgs, mut value: Dynamic) { a.pointer(value) }
+    integer := func(mut a: ImageForeignArgs, value: I32) {
+        a.values.push(own value.cast(U32).to_u64()); a.kinds.push(own I64.to_u16(10))
+    }
+    size := func(mut a: ImageForeignArgs, value: USize) {
+        a.values.push(own value.to_u64()); a.kinds.push(own I64.to_u16(11))
+    }
+    call := proc(mut a: ImageForeignArgs, name: Str, result_kind: U16 = 14) returns ImageForeignResult {
+        ref address : U8 = ffi_global_symbol(name)
+        assert(!is_null(address)) // Backend initialization checks its required ABI.
+        mut frame := ImageForeignFrame(result_type = ffi_type(size = 8, alignment = 8, type = result_kind),
+            type_pointers = calloc(a.values.len().to_uptr() + 1, UPtr.size().to_uptr()),
+            value_pointers = calloc(a.values.len().to_uptr() + 1, UPtr.size().to_uptr()))
+        if result_kind == 0 { frame.result_type.size = 1; frame.result_type.alignment = 1 }
+        if result_kind == 10 { frame.result_type.size = 4; frame.result_type.alignment = 4 }
+        for kind : U16 in a.kinds {
+            mut size : U64 = 8; mut alignment : U16 = 8
+            if kind == 10 { size = 4; alignment = 4 }
+            frame.types.push(own ffi_type(size = size, alignment = alignment, type = kind.clone()))
+        }
+        for i in 0..a.values.len() {
+            write_ptr(ptr_add(frame.type_pointers, i.to_uptr() * UPtr.size().to_uptr()), frame.types[i])
+            write_ptr(ptr_add(frame.value_pointers, i.to_uptr() * UPtr.size().to_uptr()), a.values[i])
+        }
+        mut cif := ffi_cif(rtype = frame.result_type)
+        assert(ffi_prep_cif(cif, FFI_DEFAULT_ABI, a.values.len().to_u32(), frame.result_type, frame.type_pointers) == FFI_OK)
+        mut result := ImageForeignResult()
+        ffi_call(cif, address, result.bits, frame.value_pointers)
+        return result
+    }
+}
