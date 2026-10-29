@@ -1,0 +1,73 @@
+# priority: medium
+# category: features
+** OPEN #36 Add Emacs-style general text zoom with Ctrl-wheel and keyboard bindings
+
+*** Goal
+
+Provide ordinary editor text zoom, including file, draft and image-source text
+buffers. The user uses Ctrl+mouse-wheel in Emacs and wants the regular Emacs
+keyboard bindings too. Register these in the default Emacs binding files;
+this feature must be usable outside image presentation.
+
+*** Emacs reference
+
+Studied the local Emacs checkout:
+
+- =.inspirations/emacs/lisp/face-remap.el=: =text-scale-increase=,
+  =text-scale-decrease= and =text-scale-adjust=.
+- =.inspirations/emacs/lisp/mwheel.el=: Control-wheel maps to =text-scale=;
+  =mouse-wheel-text-scale= adjusts the buffer in the wheel's target window
+  while preserving the previously selected window.
+
+Standard keyboard bindings:
+
+| Binding                 | Action                              |
+|-------------------------+-------------------------------------|
+| ~C-x C-+~ or ~C-x C-=~ | Increase text size                  |
+| =C-x C--=              | Decrease text size                  |
+| =C-x C-0=              | Reset to the configured default size |
+
+Emacs uses buffer-local scaling, with multiplicative steps (default factor
+1.2). Its adjust command also accepts subsequent ~+~, ~=~, ~-~ and ~0~ events,
+with or without Control, through a transient repeat map. Match this familiar
+keyboard behavior and document any deliberate scope/behavior differences.
+
+*** Scope
+
+- Add named, discoverable text-scale commands and route keyboard and Ctrl-wheel
+  through the same scaling policy. Reset returns to the configured font size,
+  not a hard-coded pixel size.
+- Put the keyboard defaults in both =src/emacs_defaults.til= (native default
+  map) and =defaults/emacs_defaults.til= (editable starter preset). Mouse-wheel
+  bindings should be configurable through the same Emacs-default mechanism;
+  extend the input/keymap API as needed rather than hard-coding a private GUI
+  shortcut. Existing user overrides retain their precedence.
+- Handle mapped Control/Shift modifiers and the shifted-plus/unshifted-equals
+  aliases correctly. Transient adjustment/repetition must neither insert zoom
+  keys into the document nor consume the next unrelated editing command.
+- Respect the wheel target pane without unexpectedly changing keyboard focus.
+  Define buffer/view scope following the Emacs reference, including shared
+  buffers, split views and buffer switching.
+- Recompute text metrics, cursor/selection placement, gutters, scrolling and
+  mouse hit-testing after scaling. Keep point visible, provide sensible bounds,
+  and manage font/glyph/GPU resources coherently.
+- Preserve document bytes, dirty state, undo history and ordinary wheel scrolling.
+  Image-source text uses the general text-scale commands; image presentation's
+  existing raster/SVG magnification keeps its separate meaning.
+- Audit embedded/standalone terminal wheel routing and prompts so the new host
+  gesture does not accidentally swallow child input or edit text behind a prompt.
+  Document supported contexts and any terminal font/PTY-geometry implications.
+
+*** Acceptance
+
+- Ctrl+wheel and all four Emacs keyboard sequences increase/decrease/reset text
+  in ordinary file and draft buffers, with equivalent scaling results.
+- The shipped Emacs preset exposes the same keyboard defaults as the native
+  Emacs map, and custom bindings/overrides work through the configuration API.
+- Verify transient repeat/exit behavior, equals/plus aliases, scale limits and
+  reset against a non-default configured font size.
+- Private GUI fixtures cover visible glyph-size changes, split/hover targeting,
+  focus preservation, point/selection/hit-testing and buffer switching, including
+  image-source text. Text contents, dirty flags and undo history remain unchanged.
+- Verify ordinary scrolling, prompt isolation and terminal-child routing, and
+  check font-resource replacement/teardown. Document controls and scaling scope.
