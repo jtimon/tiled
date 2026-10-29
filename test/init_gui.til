@@ -73,7 +73,7 @@ main := proc() {
         sleep_ms(200); close_app(custom, custom_pid, display, custom_window)
     }
     File.remove(format(xdg, "/tiled/init.til"))
-    missing := Cmd.new(binary); missing.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", xdg).stdout_to(log).stderr_to_stdout()
+    missing := Cmd.new(binary, "--no-session"); missing.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", xdg).stdout_to(log).stderr_to_stdout()
     missing_pid := missing.start(); missing_window := wait_window(missing, missing_pid, "Tiled - *draft*")
     sleep_ms(200); close_app(missing, missing_pid, display, missing_window)
     XCloseDisplay(display)

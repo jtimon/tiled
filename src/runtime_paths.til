@@ -21,6 +21,13 @@ tiled_api_path := proc() returns Str {
     if TILED_PACKAGED { return tiled_runtime_directory() }
     return TILED_API_BASE.clone()
 }
+tiled_defaults_path := proc() returns Str {
+    if TILED_PACKAGED {
+        ref raw : I8 = tiled_executable_directory()
+        return format(Str.from_c_str(raw), "/../share/tiled")
+    }
+    return format(TILED_API_BASE, "/../defaults")
+}
 tiled_terminfo_path := proc() returns Str {
     if TILED_PACKAGED {
         path := format(tiled_runtime_directory(), "/terminfo")

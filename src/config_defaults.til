@@ -1,0 +1,30 @@
+mode lib
+import("std/sys")
+import("std/file")
+
+// Shared first-run/installer policy: publish the complete editable starter set
+// into an absent or empty directory, preserving every existing nonempty one.
+install_user_configuration := proc(templates: Str, init_path: Str) returns Bool {
+    if init_path.len() == 0 { return false }
+    directory := init_path.strip_suffix("/init.til")
+    if File.exists(directory) {
+        if !File.is_dir(directory) { return false }
+        if Dir.list(directory).len() > 0 { return false }
+    }
+    parent := directory.substr(0, directory.rfind("/").to_usize())
+    if mkdir_p(parent) != 0 { panic("could not create config parent: ", parent) }
+    stage := format(directory, ".install-", process_id().to_str())
+    if File.exists(stage) { panic("config staging directory already exists: ", stage) }
+    if mkdir_p(stage) != 0 { panic("could not stage config directory: ", stage) }
+    for name : Str in array(Str, "init.til", "emacs_defaults.til", "vim_defaults.til") {
+        if copy_file(format(templates, "/", name), format(stage, "/", name)) != 0 { panic("could not install starter config: ", name) }
+    }
+    if crename_path(stage, directory) != 0 {
+        File.remove_tree(stage)
+        // A concurrent first launch may have published the same complete set.
+        if File.is_dir(directory) { if Dir.list(directory).len() > 0 { return false } }
+        panic("could not publish starter configuration: ", directory)
+    }
+    println("Installed starter configuration: ", directory)
+    return true
+}

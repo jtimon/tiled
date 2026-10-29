@@ -43,8 +43,8 @@
   or build target.
 - =./make.til= caches its compiled driver and unchanged host builds. Content
   fingerprints include source/defaults, options, compiler/SDK and generated
-  outputs. Installation ships editable init/Emacs/Vim starter files and only
-  populates absent or empty XDG config directories; existing nonempty directories
+  outputs. Installation and first launch populate editable init/Emacs/Vim starter
+  files in absent or empty XDG config directories; existing nonempty directories
   are preserved. See [[file:build.org][build caching]] and [[file:install.org][first-install configuration]].
 - Application, build-script, example and test imports use =std/sys= following
   Til #413. Reserved =std/= and =core/= imports resolve against the selected
@@ -54,8 +54,9 @@
   Both hosts honor an absolute =$XDG_CONFIG_HOME=; tilminal uses =tilminal/init.til=.
   Legacy config paths are ignored. #8 records a separate planned =tiled-wm/init.til=
   with independent desktop keymaps, state and session identity.
-  A missing file prints the defaults notice; Tiled starts fresh unless session
-  saving/restoration is explicitly enabled. A working config lives at
+  First launch installs init and both helpers into an absent/empty config
+  directory, then loads it. Tiled saves/restores its workspace automatically.
+  A working config lives at
   [[file:../defaults/init.til][defaults/init.til]], used with its preset helpers and without binding-path imports.
   Tiled now interprets =init()= in-process against a shared startup settings
   library. Isolated GUI fixtures verify file/tab restoration,

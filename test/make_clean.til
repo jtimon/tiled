@@ -10,6 +10,7 @@ main := proc() {
     File.writefile(format(dir, "/make.til"), File.readfile("make.til"))
     assert(copy_tree("examples", format(dir, "/examples")) == 0)
     assert(copy_file("src/config_paths.til", format(dir, "/src/config_paths.til")) == 0)
+    assert(copy_file("src/config_defaults.til", format(dir, "/src/config_defaults.til")) == 0)
     File.writefile(format(dir, "/src/tiled.til"), "fixture")
     Cmd.new("sh", "examples/run_make.sh", "make.til", "clean").cwd(dir).run_checked()
     for path : Str in array(Str, "bin", "gen", "tmp") { assert(!File.exists(format(dir, "/", path))) }

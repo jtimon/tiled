@@ -19,7 +19,7 @@ trap 'rm -f "$raw" "$sorted"' EXIT HUP INT TERM
     printf '%s\n' "PATH=$PATH" "CC=${CC-}" "CFLAGS=${CFLAGS-}" \
         "LIBRARY_PATH=${LIBRARY_PATH-}" "LD_LIBRARY_PATH=${LD_LIBRARY_PATH-}"
     cksum "$compiler"
-    find -L "$source" examples src/config_paths.til "$sdk/src" "$sdk/vendor" "$sdk/boot" \
+    find -L "$source" examples src/config_paths.til src/config_defaults.til "$sdk/src" "$sdk/vendor" "$sdk/boot" \
         -type f -exec cksum {} +
 } > "$raw"
 LC_ALL=C sort "$raw" > "$sorted"

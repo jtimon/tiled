@@ -29,7 +29,7 @@ main := proc() {
     assert(error.phase == "call" && error.to_str().contains("init failure"))
     assert(error.diagnostics[0].path.ends_with("init.til") && error.diagnostics[0].line == 2)
     defaults := tiled_startup_config()
-    assert(defaults.width == 800 && defaults.draft_text == "" && !defaults.session.enabled)
+    assert(defaults.width == 800 && defaults.draft_text == "" && defaults.session.enabled && defaults.session.restore)
     assert(!defaults.auto_revert && defaults.auto_revert_interval_ms == 5000)
     keys.cancel()
     assert(keys.event(defaults.commands.keys, "text", false, true, 297, 0, 1).kind == 0)

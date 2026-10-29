@@ -1,0 +1,51 @@
+# priority: high
+# category: bugs
+** FIXED #35 Create first-run configuration and conserve sessions automatically
+
+Normal compiled startup was missing the starter-file creation implemented in
+the installer. With no init, native defaults also disabled saving/restoration.
+The user clarified that a direct =./bin/tiled= launch must create its default
+configuration and conserve buffers across exits without additional setup.
+
+Startup now creates =init.til=, =emacs_defaults.til= and =vim_defaults.til= in an
+absent/empty current config directory before loading init. The init imports
+Emacs defaults, has a commented Vim alternative and applies the selected helper.
+The installer and startup share =src/config_defaults.til=; existing nonempty
+directories remain intact. Atomic publication tolerates another first launch
+publishing the starter set concurrently.
+
+Development startup resolves templates from the build tree independently of
+launch cwd; installed startup uses executable-relative =share/tiled/=. The build
+driver cache includes the extracted shared module. =--version= returns before
+configuration creation. Saving/restoration now default to true in native
+startup settings and =TiledConfig=; explicit config/CLI overrides still work.
+
+All application configuration and session storage uses only
+=~/.config/tiled/= (or the absolute XDG equivalent). No old-path loading,
+fallback, migration or personal-data changes were added.
+
+*** Verification
+
+Installed Til =0.0.1-4859f9e8d=:
+
+- =./make.til=: both hosts build.
+- ASAN =install_config=: starter contents, both helpers, empty/nonempty/hidden/
+  partial preservation, write failure, XDG roots and concurrent publication.
+- ASAN =init_model= and =session_store=: settings/reset/snapshot behavior and
+  checkpoint integrity, failed writes, fallback and writer isolation.
+- =session_startup_gui= (renamed from the older startup test): first launch
+  from an unrelated cwd creates and loads all three files, applies Emacs C-a,
+  and saves/restores automatically. Covers no-init restoration, explicit
+  disable, profile/file arguments, save-only mode and version bypass.
+- New =images_session_gui=: SVG, binary PNG, unsaved text and split layout
+  survive repeated close/reopen with default persistence and a new file operand.
+- Xvfb =session_gui=, =init_gui=, =tabs_gui=, =images_gui=,
+  =editor_terminal_gui= and =session_browser_gui= PASS.
+- Xvfb =exit_input=: cancellation/save/discard, failed writes and draft saves PASS.
+- =install_gui /usr/local/lib/til=: relocated first-run configuration for a
+  different private HOME, with only fontconfig on PATH, and existing
+  compiler-free configuration/guest/terminal/SVG checks PASS.
+- =build_cache /usr/local/lib/til= and =make_clean= PASS.
+
+Non-session fixtures explicitly disable persistence instead of depending on
+old defaults. GUI fixtures and logs are private under =tmp/=.

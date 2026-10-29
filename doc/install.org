@@ -59,13 +59,17 @@ This installs Tiled. Standalone tilminal remains a development executable until
 its compiled-configuration path is migrated; it is still built and regression
 checked by the normal build.
 
-** First-install user configuration
+** First-run user configuration
 
-After installing the application, the installer resolves the config root with
-the same rules as startup: an absolute =$XDG_CONFIG_HOME=, otherwise
-=$HOME/.config=. It uses the installing process's environment; it does not infer
-another account from sudo or alter personal environment variables. If neither
-root is available, templates remain under =PREFIX/share/tiled/= for manual use.
+Both normal application startup and the installer resolve the config root with
+the same rules: an absolute =$XDG_CONFIG_HOME=, otherwise
+=$HOME/.config=. Each uses its process's environment; it does not infer
+another account from sudo or alter personal environment variables. Startup
+creates the starter set before loading init, even when running =./bin/tiled=
+directly without installation. Development templates come from =defaults/=
+beside the build tree, independently of cwd; packaged templates come from
+the executable-relative =PREFIX/share/tiled/=. If neither user root is
+available, the program uses defaults without creating user configuration.
 
 An absent or completely empty =tiled/= directory receives:
 
@@ -91,6 +95,7 @@ only hidden files or a sessions subdirectory. Missing helpers are not merged int
 files are overwritten. The complete set is staged in a sibling directory and
 published by rename; write failures are reported rather than ignored.
 Templates are always available under the installed prefix for manual copying.
+=--version= returns before any user directory or starter files are created.
 
 ** Runtime dependencies
 

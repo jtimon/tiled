@@ -2,6 +2,7 @@ mode cli
 
 // Run under xvfb-run. Draft-save cancellation uses the native save dialog.
 import("std/sys")
+import("config_helpers")
 link("X11")
 link(":libXtst.so.6")
 link_c("exit_input.c")
@@ -104,9 +105,11 @@ check_exit := proc(display: Dynamic, how: Str, decision: Str) {
     draft := decision == "draft" || decision == "draft-save"
     if decision == "draft-save" { File.remove(path) }
     // Each case starts from its fixture, not the previous case's saved point.
+    home := format(get_cwd_str(), "/tmp/exit-home-", process_id().to_str())
+    fixture_tiled_init(home, "config.draft_text = \"\"")
     app := Cmd.new("./bin/tiled", "--fresh")
     if !draft { app.arg(path) }
-    app.env("HOME", format(get_cwd_str(), "/tmp/exit-home-", process_id().to_str())).env("XDG_CONFIG_HOME", "")
+    app.env("HOME", home).env("XDG_CONFIG_HOME", "")
     app.stdout_to("tmp/exit-input-app.log").stderr_to_stdout()
     pid := app.start()
     mut title := format("Tiled - exit-", process_id().to_str(), ".txt")

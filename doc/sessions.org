@@ -2,8 +2,10 @@
 
 [[file:../README.org][Tiled]] | [[file:configuration.org][Configuration]] | [[file:terminal.org][Terminals]]
 
-Tiled starts fresh by default. To remember opened files, tabs and layout, opt
-in through =~/.config/tiled/init.til=:
+Tiled automatically remembers opened files, tabs and layout across exits and
+restarts. First launch creates init and both preset helpers in an absent/empty
+config directory, then loads init. Settings can be customized in
+=~/.config/tiled/init.til=:
 
 #+begin_src til
 mode lib
@@ -15,9 +17,9 @@ init := proc() {
 }
 #+end_src
 
-With persistence enabled, checkpoints are taken every two seconds when state
-changes and at normal exit. Removing the opt-in leaves existing checkpoints
-untouched: a default fresh launch neither reads nor overwrites them.
+Checkpoints are taken every two seconds when state changes and at normal exit.
+Use =--no-session= for a launch that neither reads nor overwrites checkpoints,
+or set =config.session.enabled = false= in init to disable persistence.
 Interactive tilminal still saves/restores its =default= session automatically.
 
 ** What is restored
@@ -80,7 +82,7 @@ session is used instead of overwriting them.
 #+end_src
 
 =--session NAME= selects a profile; it does not enable persistence if disabled
-in the config. Enable the settings above before using Tiled's saved profiles.
+explicitly in the config. Normal launches use the =default= profile.
 Names contain 1..128 letters, digits,
 hyphens or underscores. =--fresh= skips restoration and starts replacing the
 selected profile with the new workspace as checkpoints are saved.
@@ -113,10 +115,9 @@ config.session.interval_ms = 2000 // Minimum 100 ms.
 Tiled can bind a checkpoint key with =tiled_bind("global", "F12", "session-save")=;
 tilminal uses =config.commands.bind= with the same arguments.
 
-The example enables saving/restoration: Tiled defaults both flags to =false=,
-while tilminal defaults both to =true=. Name and interval are defaults in both
-hosts. Setting only =enabled=true= in Tiled saves a fresh workspace without
-restoring the old one, replacing the selected profile as checkpoints are saved.
+Both hosts default both flags to =true=. Name and interval in the example are
+also the defaults. Setting =restore=false= saves a fresh workspace without
+restoring, replacing the selected profile as checkpoints are saved.
 CLI flags override the corresponding settings.
 =session-save= requests a checkpoint at the next update. Configuration remains
 in =~/.config/tiled/init.til= or =~/.config/tilminal/init.til= (under
@@ -179,19 +180,21 @@ In-use checkpoints may still be inspected. Linux lock observations use
 not a reservation. Other platforms or unavailable lock information show
 =lock status unknown=. A leftover lock filename alone does not mean in use.
 
-To reopen later, enable session saving/restoration in init and start Tiled with
-=--session NAME=. Live workspace switching is a separate follow-up.
+To reopen later, start Tiled with =--session NAME=. Live workspace switching is
+a separate follow-up.
 
 ** Verification and references
 
-=test/session_optin_gui.til= uses its own temporary HOME, fixture files and
+=test/session_startup_gui.til= uses its own temporary HOME, fixture files and
 imported settings module under =tmp/=. It checks directory-only init loading,
-default/explicit disable without overwriting saved state, file/tab restoration,
+first-run starter creation/loading, default persistence, explicit disable without
+overwriting saved state, file/tab restoration,
 cursor retention, save-only mode and command-line overrides. It never accesses
 personal configuration or sessions. Run after =./make.til=:
 
 #+begin_src sh
-xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/session_optin_gui -c tmp/session_optin_gui.c test/session_optin_gui.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/session_startup_gui -c tmp/session_startup_gui.c test/session_startup_gui.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/images_session_gui -c tmp/images_session_gui.c test/images_session_gui.til
 #+end_src
 
 #+begin_src sh

@@ -5,6 +5,7 @@ import("editor")
 import("tiled_init")
 import("runtime_paths")
 import("config_paths")
+import("config_defaults")
 
 BASE_VERSION := "0.0.1-"
 
@@ -26,6 +27,7 @@ main := proc(args: ..Str) {
         }
     }
     path := user_init_path("tiled")
+    install_user_configuration(tiled_defaults_path(), path)
     if path.len() > 0 {
         if File.exists(path) {
             println("Loading ", path)

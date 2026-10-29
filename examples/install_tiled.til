@@ -2,6 +2,7 @@ mode lib
 import("std/sys")
 import("std/file")
 import("../src/config_paths")
+import("../src/config_defaults")
 
 get_cwd_str := ext_proc() returns Str {}
 realpath_str := ext_proc(path: Str) returns Str {}
@@ -11,28 +12,6 @@ install_copy := proc(source: Str, target: Str) {
 }
 install_tree := proc(source: Str, target: Str) {
     if copy_tree(source, target) != 0 { panic("could not install runtime tree: ", source) }
-}
-// Install the complete editable starter set, never individual missing files in
-// an existing nonempty directory. A sibling staging directory plus rename also
-// prevents a concurrent nonempty destination from being replaced on Linux.
-install_user_configuration := proc(templates: Str, init_path: Str) returns Bool {
-    if init_path.len() == 0 { println("No user config root; templates remain in ", templates); return false }
-    directory := init_path.strip_suffix("/init.til")
-    if File.exists(directory) {
-        if !File.is_dir(directory) { println("Keeping existing config path: ", directory); return false }
-        if Dir.list(directory).len() > 0 { println("Keeping existing config directory: ", directory); return false }
-    }
-    parent := directory.substr(0, directory.rfind("/").to_usize())
-    if mkdir_p(parent) != 0 { panic("could not create config parent: ", parent) }
-    stage := format(directory, ".install-", process_id().to_str())
-    if File.exists(stage) { panic("config staging directory already exists: ", stage) }
-    if mkdir_p(stage) != 0 { panic("could not stage config directory: ", stage) }
-    for name : Str in array(Str, "init.til", "emacs_defaults.til", "vim_defaults.til") {
-        install_copy(format(templates, "/", name), format(stage, "/", name))
-    }
-    File.rename(stage, directory)
-    println("Installed starter configuration: ", directory)
-    return true
 }
 // Copy the built library closure, not old revisions or arbitrary scratch libs.
 install_library := proc(source_dir: Str, target_dir: Str, name: Str, mut copied: Set(Str)) {

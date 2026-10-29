@@ -27,8 +27,10 @@ common helper modules; hosts do not automatically load each other's init.
 WM-global shortcuts need explicit forwarding/inhibition rules to coexist with
 editor-local bindings. See [[file:../issues/open/8.org][#8]] for this design; the WM is not implemented yet.
 
-Tiled starts fresh by default, without reading or writing saved sessions. With
-no requested file, it opens an empty =*draft*= buffer in the left half of the current monitor,
+Tiled automatically saves/restores its workspace. On first launch an absent or
+empty config directory receives init and its Emacs/Vim helpers before init loads.
+With no saved workspace or requested file, it opens a =*draft*= buffer (with
+welcome text from the shipped init) in the left half of the current monitor,
 using its full height. A draft has no filename; =C-x C-s= opens Save draft as,
 with =draft.txt= suggested in the Name field. Choose a directory and edit that
 filename to create a new file; the file does not have to exist already.
@@ -281,7 +283,7 @@ as status messages and leave the existing editor buffer usable.
 
 ** Init file
 
-Tiled's [[file:sessions.org][workspace persistence]] is opt-in. Enable it in =~/.config/tiled/init.til=:
+Tiled's [[file:sessions.org][workspace persistence]] is automatic. Configure it in =~/.config/tiled/init.til=:
 
 #+begin_src til
 mode lib
@@ -293,16 +295,20 @@ init := proc() {
 }
 #+end_src
 
-Both settings default to =false= in Tiled. Standalone tilminal retains its
-automatic saving/restoration defaults. Both config types expose
+Both settings default to =true= in Tiled and standalone tilminal.
+Set =session.enabled=false= to disable reading/writing, or =session.restore=false=
+to save a fresh workspace without restoring. Both config types expose
 =session.enabled=, =session.restore=, =session.name= and =session.interval_ms=.
 =--session NAME= selects a profile without enabling disabled persistence;
 =--fresh= bypasses restoration and =--no-session= disables persistence for that launch.
 Dirty-buffer exit prompts offer =keep= when a session checkpoint is available.
 
 [[file:../defaults/init.til][defaults/init.til]] and its two preset helpers form the starter configuration;
-Tiled supplies the application API as a host prelude. Installation populates
-only absent/empty user config directories. The build also keeps an identical
+Tiled supplies the application API as a host prelude. First launch and installation
+populate absent/empty user config directories with the complete starter set.
+Development startup uses this checkout's templates independently of launch cwd;
+installed startup uses the executable-relative =share/tiled/= templates.
+The build also keeps an identical
 =gen/tiled_init.til= convenience copy with both helpers beside it.
 From the repository root:
 

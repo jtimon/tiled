@@ -1,0 +1,76 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+import("../src/editor_session")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(70) }
+mx := proc(display: Dynamic, name: Str) { send(display, 65513, 1); tap(display, 120); send(display, 65513, 0); type_text(display, name); sleep_ms(200) }
+launch := proc(home: Str, file: Str = "") returns Cmd {
+    app := Cmd.new("./bin/tiled")
+    if file.len() > 0 { app.arg(file) }
+    app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "")
+    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
+    return app
+}
+checkpoint := proc(app: Cmd, pid: I64, path: Str, count: USize) returns EditorCheckpoint {
+    mut detail := "checkpoint absent"
+    for _ in 0..200 {
+        mut error : I32 = 0; bytes := workspace_read(path, error)
+        if error == 0 {
+            saved := EditorCheckpoint.decode(bytes)
+            if saved.error == "" && saved.editor.buffers.len() == count {
+                if saved.editor.buffers[1].text == "UNSAVED" { return saved }
+            }
+            detail = format(saved.error, "; buffers=", saved.editor.buffers.len().to_str())
+        }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, format("image workspace checkpoint failed: ", detail))
+    return EditorCheckpoint()
+}
+keep_and_close := proc(app: Cmd, pid: I64, display: Dynamic, window: UPtr) {
+    request_close(display, window); sleep_ms(200); type_text(display, "keep")
+    for _ in 0..100 { if app.poll() { break }; sleep_ms(50) }
+    require(app, pid, app.poll(), "image workspace did not exit after Keep")
+    assert(app.wait() == 0)
+}
+main := proc() {
+    home := format(get_cwd_str(), "/tmp/images-session-", process_id().to_str())
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+    // Do not set persistence flags: defaults must conserve the workspace.
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\ninit := proc() { mut config := tiled_options(); config.tile_left = false; config.font_path = ", fixture_quote(query.out()),
+        "; config.session.name = \"images\"; config.session.interval_ms = 100; tiled_configure(config) }\n"))
+    svg := format(home, "/chart.svg"); svg_bytes := "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='16'><rect width='32' height='16' fill='red'/></svg>"
+    File.writefile(svg, svg_bytes)
+    png := format(home, "/picture.png")
+    raster := GenImageColor(32, 16, Color(r = 42, g = 100, b = 200, a = 255)); assert(ExportImage(raster, png.c_str)); UnloadImage(raster)
+    png_bytes := File.readfile(png)
+    path := format(home, "/.config/tiled/sessions/images.session")
+    display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
+    app := launch(home, svg); pid := app.start(); window := wait_window(app, pid, "Tiled - chart.svg")
+    sleep_ms(250); XSetInputFocus(display, window, 2, 0); XFlush(display)
+    mx(display, "split-right"); mx(display, "new-tab")
+    type_keys(display, "UNSAVED")
+    first := checkpoint(app, pid, path, 2)
+    require(app, pid, first.editor.buffers[1].text == "UNSAVED" && first.editor.views().len() == 2, "initial image/text workspace incomplete")
+    keep_and_close(app, pid, display, window)
+
+    // A new filename must be added to the restored workspace, not replace it.
+    again := launch(home, png); again_pid := again.start(); again_window := wait_window(again, again_pid, "Tiled - picture.png")
+    sleep_ms(250); XSetInputFocus(display, again_window, 2, 0); XFlush(display)
+    second := checkpoint(again, again_pid, path, 3)
+    require(again, again_pid, second.editor.buffers[0].text == svg_bytes && second.editor.buffers[1].text == "UNSAVED" && second.editor.buffers[2].text == png_bytes,
+        "restart with an image operand lost existing buffers or binary bytes")
+    keep_and_close(again, again_pid, display, again_window)
+
+    restored := launch(home); restored_pid := restored.start(); restored_window := wait_window(restored, restored_pid, "Tiled - picture.png")
+    sleep_ms(250); XSetInputFocus(display, restored_window, 2, 0); XFlush(display)
+    third := checkpoint(restored, restored_pid, path, 3)
+    require(restored, restored_pid, third.editor.buffers[0].text == svg_bytes && third.editor.buffers[1].text == "UNSAVED" && third.editor.buffers[2].text == png_bytes && third.editor.views().len() == 2,
+        "restart without operands lost mixed image/text buffers or layout")
+    keep_and_close(restored, restored_pid, display, restored_window)
+    assert(File.readfile(svg) == svg_bytes && File.readfile(png) == png_bytes)
+    XCloseDisplay(display)
+    println("PASS: mixed SVG/binary PNG/unsaved text buffers and split layout survive repeated close/reopen and a new file operand")
+}

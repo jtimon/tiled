@@ -53,6 +53,14 @@ main := proc(args: ..Str) {
     assert(!install_user_configuration("defaults", format(blocked, "/init.til")))
     assert(File.readfile(blocked) == "user")
     assert(!install_user_configuration("defaults", ""))
+    race := format(root, "/race/tiled/init.til")
+    one := Cmd.new("tmp/install_config", "race", race); one.capture(); one.start()
+    two := Cmd.new("tmp/install_config", "race", race); two.capture(); two.start()
+    assert(one.wait() == 0 && two.wait() == 0)
+    for name : Str in array(Str, "init.til", "emacs_defaults.til", "vim_defaults.til") {
+        assert(File.readfile(format(root, "/race/tiled/", name)) == File.readfile(format("defaults/", name)))
+    }
+    assert(Dir.list(format(root, "/race")).len() == 1)
     for xdg : Str in array(Str, format(root, "/custom XDG"), "relative-invalid-root") {
         home := format(root, "/private-home")
         environment := Cmd.new("tmp/install_config", "environment", "unused")

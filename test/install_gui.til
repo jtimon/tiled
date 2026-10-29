@@ -73,6 +73,22 @@ main := proc(support_root: Str) {
     font := font_query.out()
     display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
     if is_null(display) { panic("run under xvfb-run") }
+    // A different user can launch the relocated binary directly and get the
+    // starter files, even though the installer never configured that HOME.
+    // Supply only fontconfig on PATH, not Til or a C compiler.
+    tools := format(work, "/tools"); assert(mkdir_p(tools) == 0)
+    locate_fontconfig := Cmd.new("sh", "-c", "command -v fc-match"); locate_fontconfig.capture_out(); locate_fontconfig.run_checked()
+    fontconfig_output := locate_fontconfig.out()
+    assert(copy_file(realpath_str(fontconfig_output.trim()), format(tools, "/fc-match")) == 0)
+    new_home := format(base, "/first-run-home")
+    first_run := Cmd.new(binary, "--no-session")
+    first_run.cwd(work).env("HOME", new_home).env("XDG_CONFIG_HOME", "").env("PATH", tools).env("LD_LIBRARY_PATH", "")
+    first_run.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout()
+    first_pid := first_run.start(); first_window := wait_window(first_run, first_pid, "Tiled - *draft*")
+    for name : Str in array(Str, "init.til", "emacs_defaults.til", "vim_defaults.til") {
+        require(first_run, first_pid, File.readfile(format(new_home, "/.config/tiled/", name)) == File.readfile(format("defaults/", name)), "installed first-run starter differs from shipped template")
+    }
+    close_app(first_run, first_pid, display, first_window)
     // Exercise the installed starter and both relative preset imports before
     // replacing init with the live-command fixture below. Pin only the font so
     // these launches also work without any compiler or fontconfig on PATH.
@@ -82,7 +98,7 @@ main := proc(support_root: Str) {
         mut source := starter.clone()
         if !emacs { source = source.replace("import(\"emacs_defaults\")", "import(\"vim_defaults\")") }
         File.writefile(init_path, source)
-        configured := Cmd.new(binary)
+        configured := Cmd.new(binary, "--no-session")
         configured.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").env("LD_LIBRARY_PATH", "")
         configured.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout()
         configured_pid := configured.start(); configured_window := wait_window(configured, configured_pid, "Tiled - *draft*")
@@ -93,7 +109,7 @@ main := proc(support_root: Str) {
     file := format(home, "/notes.txt"); File.writefile(file, "base")
     File.writefile(format(home, "/.config/tiled/options.til"), format("mode lib\nconfigure := proc() { mut config := tiled_options(); config.tile_left = false; config.width = 900; config.height = 640; config.font_path = ", fixture_quote(font), "; tiled_configure(config) }\n"))
     File.writefile(format(home, "/.config/tiled/init.til"), "mode lib\nimport(\"options\")\nimport(\"std/unicode\")\nappend := proc() { h := tiled_current_buffer()!; text := tiled_buffer_text(h)!; mark := Str.from_codepoint(0x301); assert(mark.read_utf8(0).value == 0x301); joined := format(text, mark); assert(joined.is_valid_utf8() && grapheme_count(joined, 0, joined.len()) == 4); tiled_buffer_replace(h, text.len(), 0, mark)! }\ninit := proc() { configure(); tiled_command(\"append\", \"append\"); tiled_bind(\"text\", \"F8\", \"append\"); tiled_bind(\"text\", \"F9\", \"save-buffer\") }\n")
-    app := Cmd.new(binary, file)
+    app := Cmd.new(binary, "--no-session", file)
     app.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").env("LD_LIBRARY_PATH", "").env("SHELL", "/bin/sh").env("ENV", "")
     app.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout()
     pid := app.start(); window := wait_window(app, pid, "Tiled - notes.txt")
@@ -116,7 +132,7 @@ main := proc(support_root: Str) {
     require(app, pid, app.poll(), "installed Tiled did not close"); assert(app.wait() == 0)
     chart := format(home, "/chart.svg")
     File.writefile(chart, "<svg xmlns='http://www.w3.org/2000/svg' width='400' height='240'><rect width='400' height='240' fill='#123456'/></svg>")
-    image_app := Cmd.new(binary, chart)
+    image_app := Cmd.new(binary, "--no-session", chart)
     image_app.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").env("LD_LIBRARY_PATH", "")
     image_app.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout()
     image_pid := image_app.start(); image_window := wait_window(image_app, image_pid, "Tiled - chart.svg")
@@ -133,5 +149,5 @@ main := proc(support_root: Str) {
     require(image_app, image_pid, rendered, "relocated SVG did not render with removed build inputs and empty PATH")
     close_app(image_app, image_pid, display, image_window)
     XCloseDisplay(display)
-    println("PASS: relocated compiler-only SDK, removed build inputs, guest Unicode core/std, shared edits, undo, bundled terminfo and Til/libffi SVG rendering")
+    println("PASS: relocated compiler-only SDK, first-run configuration, removed build inputs, guest Unicode core/std, shared edits, undo, bundled terminfo and Til/libffi SVG rendering")
 }

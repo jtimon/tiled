@@ -4,8 +4,8 @@ import("live_buffers")
 // One native owner of startup options, shared by the compiled host and TilVm.
 // These are value snapshots; the GUI adopts the final snapshot before startup.
 TiledSessionSettings := struct {
-    enabled := false
-    restore := false
+    enabled := true
+    restore := true
     name := "default"
     interval_ms : I64 = 2000
 }

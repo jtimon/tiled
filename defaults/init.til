@@ -37,9 +37,9 @@ init := proc() {
     // Opt in to reloading unmodified files changed by another program.
     // config.auto_revert = true
     // config.auto_revert_interval_ms = 5000
-    // Opt in to saving/restoring opened files and tabs; see doc/sessions.org.
-    // config.session.enabled = true
-    // config.session.restore = true
+    // Opened files, tabs and layout are saved/restored automatically.
+    // config.session.enabled = false // Disable session reading and writing.
+    // config.session.restore = false // Save a new workspace without restoring.
     // config.session.name = "work"
     // config.session.interval_ms = 2000
     // Commands/keymaps are ordinary Til configuration; see doc/keybindings.org.

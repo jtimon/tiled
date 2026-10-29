@@ -8,8 +8,8 @@ chord := proc(display: Dynamic, key: UPtr) {
 }
 focus := proc(display: Dynamic, window: UPtr) { sleep_ms(250); XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(100) }
 launch := proc(home: Str, args: ..Str) returns Cmd {
-    app := Cmd.new("./bin/tiled", ..args)
-    app.env("HOME", home).env("XDG_CONFIG_HOME", "")
+    app := Cmd.new(format(get_cwd_str(), "/bin/tiled"), ..args)
+    app.cwd(home).env("HOME", home).env("XDG_CONFIG_HOME", "")
     app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
     return app
 }
@@ -27,24 +27,31 @@ write_settings := proc(home: Str, enabled: Bool, restore: Bool) {
 main := proc() {
     // All configuration, documents and checkpoints belong to this test's HOME.
     // No external files or terminal shells are needed for a file-only workspace.
-    home := format(get_cwd_str(), "/tmp/session-optin-", process_id().to_str())
+    home := format(get_cwd_str(), "/tmp/session-startup-", process_id().to_str())
     assert(mkdir_p(home) == 0)
-    // Legacy configs must not be loaded, even without the XDG init.
-    // Leave them present through all subsequent cases.
-    File.writefile(format(home, "/.tiled.til"), "this unsupported configuration must never be parsed\n")
-    assert(mkdir_p(format(home, "/.tiled")) == 0)
-    File.writefile(format(home, "/.tiled/init.til"), "this legacy directory init must never be parsed\n")
     first := format(home, "/first.txt"); second := format(home, "/second file.txt"); third := format(home, "/third.txt")
     File.writefile(first, "FIRST"); File.writefile(second, "SECOND"); File.writefile(third, "THIRD")
     display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
     if is_null(display) { panic("run under xvfb-run") }
     path := format(home, "/.config/tiled/sessions/default.session")
 
+    version := Cmd.new("./bin/tiled", "--version"); version.env("HOME", home).env("XDG_CONFIG_HOME", "").capture()
+    assert(version.run() == 0 && !File.exists(format(home, "/.config/tiled")))
+
     plain := launch(home, first); plain_pid := plain.start()
     plain_window := wait_window(plain, plain_pid, "Tiled - first.txt"); focus(display, plain_window)
+    tap(display, 65363); chord(display, 97) // The newly created Emacs helper maps C-a to Home.
     close_app(plain, plain_pid, display, plain_window)
-    assert(!File.exists(format(home, "/.config/tiled/sessions")))
-    println("PASS: directory init only; no supported init starts fresh without creating session storage")
+    for name : Str in array(Str, "init.til", "emacs_defaults.til", "vim_defaults.til") {
+        assert(File.readfile(format(home, "/.config/tiled/", name)) == File.readfile(format("defaults/", name)))
+    }
+    saved_plain := EditorCheckpoint.decode(File.readfile(path))
+    assert(saved_plain.error == "" && saved_plain.editor.buffers[0].filename == first)
+    assert(saved_plain.editor.nodes[saved_plain.editor.focused].view.cursor == 0)
+    plain_again := launch(home); plain_again_pid := plain_again.start()
+    plain_again_window := wait_window(plain_again, plain_again_pid, "Tiled - first.txt"); focus(display, plain_again_window)
+    close_app(plain_again, plain_again_pid, display, plain_again_window)
+    println("PASS: compiled Tiled creates and loads all starter files, applies Emacs bindings and saves/restores files automatically")
 
     assert(mkdir_p(format(home, "/.config/tiled")) == 0)
     write_init(home, first); write_settings(home, true, true)
@@ -69,22 +76,25 @@ main := proc() {
     chord(display, 65365); wait_window(again, again_pid, "Tiled - first.txt")
     chord(display, 65366); wait_window(again, again_pid, "Tiled - second file.txt")
     close_app(again, again_pid, display, again_window)
-    baseline := File.readfile(path); previous := File.readfile(format(path, ".previous"))
+    mut baseline := File.readfile(path); mut previous := File.readfile(format(path, ".previous"))
     restored := EditorCheckpoint.decode(baseline)
     assert(restored.editor.nodes[restored.editor.focused].view.cursor == 3)
-    println("PASS: imported init settings opt in; files, tabs, focus and cursor survive restart")
+    println("PASS: imported init settings preserve automatic persistence; files, tabs, focus and cursor survive restart")
 
     File.remove(format(home, "/.config/tiled/init.til"))
     defaults := launch(home); defaults_pid := defaults.start()
-    defaults_window := wait_window(defaults, defaults_pid, "Tiled - *draft*"); focus(display, defaults_window)
+    defaults_window := wait_window(defaults, defaults_pid, "Tiled - second file.txt"); focus(display, defaults_window)
     close_app(defaults, defaults_pid, display, defaults_window)
-    assert(File.readfile(path) == baseline && File.readfile(format(path, ".previous")) == previous)
+    defaults_saved := EditorCheckpoint.decode(File.readfile(path))
+    assert(defaults_saved.error == "" && defaults_saved.editor.live_buffers().len() == 2)
+    assert(defaults_saved.editor.nodes[defaults_saved.editor.focused].view.cursor == 3)
+    baseline = File.readfile(path); previous = File.readfile(format(path, ".previous"))
     write_init(home, first); write_settings(home, false, true)
     disabled := launch(home, "--session", "default"); disabled_pid := disabled.start()
     disabled_window := wait_window(disabled, disabled_pid, "Tiled - first.txt"); focus(display, disabled_window)
     close_app(disabled, disabled_pid, display, disabled_window)
     assert(File.readfile(path) == baseline && File.readfile(format(path, ".previous")) == previous)
-    println("PASS: default/explicit disable preserves prior checkpoints; a profile name does not opt in")
+    println("PASS: removing init keeps automatic restoration; explicit disable preserves prior checkpoints")
 
     write_settings(home, true, true)
     bypass := launch(home, "--no-session"); bypass_pid := bypass.start()
@@ -111,5 +121,5 @@ main := proc() {
     assert(fresh.editor.buffers[0].filename == first)
     assert(File.readfile(first) == "FIRST" && File.readfile(second) == "SECOND" && File.readfile(third) == "THIRD")
     XCloseDisplay(display)
-    println("PASS: saving and restoring are separate opt-ins; fixture documents remain unchanged")
+    println("PASS: save-only override and fixture document preservation")
 }

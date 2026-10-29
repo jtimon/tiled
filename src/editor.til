@@ -36,7 +36,7 @@ TiledConfig := struct {
     font_path := ""
     font_size : I32 = 28
     commands := EditorCommands.new()
-    session := SessionConfig(enabled = false, restore = false)
+    session := SessionConfig()
     tabs_visible := true
     auto_revert := false
     auto_revert_interval_ms : I64 = 5000
