@@ -1,0 +1,133 @@
+mode lib
+import("editor_session")
+import("editor_autorevert")
+import("minibuffer")
+
+session_display := func(text: Str) returns Str {
+    return text.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t").replace(Str.from_byte(0), "\\0")
+}
+// Reuse the regular-file snapshot bridge. Do not call recover_files: inspection
+// must neither open the documents named inside a checkpoint nor adopt its state.
+session_read_snapshot := proc(path: Str) returns EditorCheckpoint {
+    mut error : I32 = 0
+    stamp := editor_revert_stamp(path, error)
+    mut bytes := ""
+    if error == 0 { bytes = editor_revert_read(path, stamp, error) }
+    if error == -1 { return EditorCheckpoint(error = "missing") }
+    if error == -2 { return EditorCheckpoint(error = "changing; refresh to retry") }
+    if error != 0 { return EditorCheckpoint(error = format("unreadable/non-regular checkpoint (error ", error.to_str(), ")")) }
+    return EditorCheckpoint.decode(bytes)
+}
+
+SavedSessionEntry := struct {
+    name := ""
+    path := ""
+    primary := false
+    previous := false
+    current := false
+    lock : I32 = 0
+namespace:
+    status := func(e: SavedSessionEntry) returns Str {
+        mut text := "saved"
+        if e.current { text = "current" }
+        if e.lock > 0 { text = format(text, "; in use") }
+        if e.lock < 0 { text = format(text, "; lock status unknown") }
+        return text
+    }
+}
+
+SessionBrowser := struct {
+    directory := ""
+    current_path := ""
+    entries := Vec(SavedSessionEntry).new()
+    selected : USize = 0
+    notice := ""
+namespace:
+    scan := proc(mut s: SessionBrowser) {
+        s.entries = Vec(SavedSessionEntry).new(); s.notice = ""
+        if s.directory.len() == 0 { s.notice = "No user configuration directory for sessions"; return }
+        mut error : I32 = 0
+        packed := workspace_directory(s.directory, error)
+        if error == -1 { s.notice = "No session directory (nothing created)"; return }
+        if error != 0 { s.notice = format("Cannot list sessions: error ", error.to_str()); return }
+        mut files := Set(Str).new(); mut names := Set(Str).new()
+        for file : Str in packed.split(Str.from_byte(0)) {
+            if file.len() == 0 { continue }
+            mut name := ""
+            if file.ends_with(".session.previous") { name = file.strip_suffix(".session.previous").clone() }
+            else if file.ends_with(".session") { name = file.strip_suffix(".session").clone() }
+            if !session_name_valid(name) { continue }
+            names.add(own name.clone()); files.add(own file.clone())
+        }
+        if names.len() > 10000 { s.notice = "Too many saved sessions (limit 10000)"; return }
+        for name : Str in names {
+            path := format(s.directory, "/", name, ".session")
+            s.entries.push(own SavedSessionEntry(name = name.clone(), path = path.clone(), current = path == s.current_path,
+                primary = files.has(format(name, ".session")), previous = files.has(format(name, ".session.previous")),
+                lock = workspace_lock_status(format(path, ".lock"))))
+        }
+        if s.entries.len() == 0 { s.notice = "No saved sessions" }
+    }
+    list := proc(mut s: SessionBrowser, mut mini: Minibuffer) {
+        s.scan()
+        mut choices := Vec(MinibufferChoice).new()
+        for i in 0..s.entries.len() {
+            ref e : SavedSessionEntry = s.entries[i]
+            mut generations := "primary"
+            if !e.primary { generations = "previous only" }
+            else if e.previous { generations = "primary + previous" }
+            choices.push(own MinibufferChoice(id = i, name = e.name.clone(), marker = format("[", e.status(), "] "), detail = generations))
+        }
+        mini.begin("Saved sessions: ", choices)
+        mini.help = "Read-only: Enter inspect  F5 refresh  C-g close"
+        if s.notice.len() > 0 { mini.help = format(s.notice, "; F5 refresh  C-g close") }
+    }
+    describe := proc(mut s: SessionBrowser, index: USize, mut mini: Minibuffer) {
+        assert(index < s.entries.len())
+        s.selected = index
+        ref mut e : SavedSessionEntry = s.entries[index]
+        e.lock = workspace_lock_status(format(e.path, ".lock"))
+        mut saved := session_read_snapshot(e.path)
+        primary_error := saved.error.clone()
+        mut generation := "primary"
+        if saved.error.len() > 0 { saved = session_read_snapshot(format(e.path, ".previous")); generation = "previous" }
+        mut rows := Vec(MinibufferChoice).new()
+        rows.push(own MinibufferChoice(name = "Status", detail = e.status()))
+        rows.push(own MinibufferChoice(name = "Checkpoint", detail = session_display(e.path)))
+        if saved.error.len() > 0 {
+            rows.push(own MinibufferChoice(name = "Invalid/unavailable", detail = format("primary: ", session_display(primary_error), "; previous: ", session_display(saved.error))))
+        } else {
+            rows.push(own MinibufferChoice(name = "Generation", detail = format(generation, "; format v", saved.version.to_str())))
+            if generation == "previous" { rows.push(own MinibufferChoice(name = "Fallback", detail = format("Primary ", session_display(primary_error), "; inspecting previous generation"))) }
+            mut dirty : USize = 0; mut terminals : USize = 0
+            for b : EditorBuffer in saved.editor.buffers { if b.dirty { dirty++ }; if b.restored_terminal { terminals++ } }
+            rows.push(own MinibufferChoice(name = "Summary", detail = format(saved.editor.buffers.len().to_str(), " buffers; ", dirty.to_str(), " modified; ", terminals.to_str(), " saved terminal outputs; ", saved.editor.views().len().to_str(), " views")))
+            rows.push(own MinibufferChoice(name = "Frame", detail = format(saved.frame.width.to_str(), "x", saved.frame.height.to_str(), " at ", saved.frame.x.to_str(), ",", saved.frame.y.to_str(), " (saved geometry)")))
+            for b : EditorBuffer in saved.editor.buffers {
+                mut flags := "text"
+                if b.filename.len() == 0 { flags = "draft" }
+                if b.restored_terminal { flags = "terminal output; NOT attached" }
+                if b.dirty { flags = format(flags, "; modified") }
+                mut location := b.filename.clone()
+                if b.restored_terminal { location = b.saved_directory.clone() }
+                rows.push(own MinibufferChoice(name = session_display(editor_buffer_name(b)), marker = format("[", flags, "] "),
+                    detail = format("id ", b.session_id.to_str(), "; ", b.text.len().to_str(), " saved bytes; ", session_display(location))))
+            }
+            for i in 0..saved.editor.nodes.len() {
+                ref node : EditorNode = saved.editor.nodes[i]
+                if node.first >= 0 {
+                    mut kind := "rows"; if node.side_by_side { kind = "columns" }
+                    rows.push(own MinibufferChoice(name = format("Split ", node.session_id.to_str()),
+                        detail = format(kind, "; children ", saved.editor.nodes[node.first.to_usize()].session_id.to_str(), ",", saved.editor.nodes[node.second.to_usize()].session_id.to_str())))
+                } else {
+                    mut marker := ""; if i == saved.editor.focused { marker = "[focused] " }
+                    rows.push(own MinibufferChoice(name = format("View ", node.session_id.to_str()), marker = marker,
+                        detail = format(session_display(saved.editor.buffer_name(node.view.buffer)), "; point byte ", node.view.cursor.to_str(), "; scroll ", node.view.scroll_x.to_str(), ",", node.view.scroll_y.to_str(), "; ", node.tabs.items.len().to_str(), " tabs")))
+                }
+            }
+        }
+        rows.push(own MinibufferChoice(name = "Reopen later", detail = format("--session ", e.name, " with saving/restoration enabled in init; this picker does not switch workspaces")))
+        mini.begin(format("Session ", e.name, ": "), rows)
+        mini.help = "Checkpoint snapshot only: F5 refresh  F6 list  C-g close"
+    }
+}

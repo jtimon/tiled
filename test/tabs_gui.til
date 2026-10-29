@@ -46,7 +46,7 @@ main := proc() {
     display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
     if is_null(display) { panic("run under xvfb-run") }
     app := launch(home, "tiled"); pid := app.start()
-    path := format(home, "/.tiled/sessions/tabs.session")
+    path := format(home, "/.config/tiled/sessions/tabs.session")
     window := wait_window(app, pid, "Tiled - *draft*"); focus(display, window)
     XMoveResizeWindow(display, window, 0, 0, 960, 640); XFlush(display); sleep_ms(150)
     type_keys(display, "FIRST"); chord(display, 116, true)
@@ -115,7 +115,7 @@ main := proc() {
     XTestFakeMotionEvent(display, 0, 500, 20, 0); XTestFakeButtonEvent(display, 1, 1, 0); XFlush(display); sleep_ms(70)
     XTestFakeMotionEvent(display, 0, 150, 20, 0); XFlush(display); sleep_ms(150)
     XTestFakeButtonEvent(display, 1, 0, 0); XFlush(display); sleep_ms(150)
-    terminal_path := format(home, "/.tilminal/sessions/tabs.session")
+    terminal_path := format(home, "/.config/tilminal/sessions/tabs.session")
     reordered := TerminalWorkspace.decode(File.readfile(terminal_path))
     require(terminal, terminal_pid, reordered.loaded && reordered.records[0].id == 2, "mouse drag did not reorder tabs")
     click(display, 940); wait_window(terminal, terminal_pid, "tilminal [Terminal 3]")

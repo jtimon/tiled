@@ -40,10 +40,11 @@ main := proc(args: ..Str) {
     custom := File.readfile(first)
     assert(!install_user_configuration("defaults", first) && File.readfile(first) == custom)
 
-    for name : Str in array(Str, "empty", "hidden", "partial") {
+    for name : Str in array(Str, "empty", "hidden", "partial", "data-only") {
         directory := format(root, "/", name); assert(mkdir_p(directory) == 0)
         if name == "hidden" { File.writefile(format(directory, "/.keep"), "user") }
         if name == "partial" { File.writefile(format(directory, "/emacs_defaults.til"), "user") }
+        if name == "data-only" { assert(mkdir_p(format(directory, "/sessions")) == 0) }
         installed := install_user_configuration("defaults", format(directory, "/init.til"))
         if name == "empty" { assert(installed && Dir.list(directory).len() == 3) }
         else { assert(!installed && Dir.list(directory).len() == 1 && !File.exists(format(directory, "/init.til"))) }

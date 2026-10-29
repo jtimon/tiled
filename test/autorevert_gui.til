@@ -26,7 +26,7 @@ main := proc() {
     fixture_tiled_init(home, format("config.tile_left = false; config.font_path = ", fixture_quote(query.out()),
         "; config.auto_revert = true; config.auto_revert_interval_ms = 100; config.session.enabled = true; config.session.restore = false; config.session.name = \"auto-revert\"; config.session.interval_ms = 100"))
     file := format(home, "/watch.txt"); File.writefile(file, "initial\n")
-    saved_path := format(home, "/.tiled/sessions/auto-revert.session")
+    saved_path := format(home, "/.config/tiled/sessions/auto-revert.session")
     app := Cmd.new("./bin/tiled", file); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "")
     app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
     pid := app.start(); window := wait_window(app, pid, "Tiled - watch.txt")

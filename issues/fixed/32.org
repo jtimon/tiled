@@ -1,0 +1,56 @@
+# priority: medium
+# category: features
+** FIXED #32 Add a read-only saved-session picker and inspector
+
+Added M-x list-sessions in Tiled, including terminal-pane access. The existing
+minibuffer provides name filtering and selection; Enter opens checkpoint details,
+F5 refreshes and F6 returns to the list. Escape/C-g closes without clearing the
+underlying text/terminal selection. The sessions keymap falls back only to
+minibuffer controls, so ordinary text/save commands cannot leak into inspection.
+
+The sorted catalog shows current/in-use status and generation availability,
+without eager checkpoint decoding. Selection reads a bounded, verified regular
+file snapshot and uses the existing codec. Primary failure falls back to a valid
+previous generation; invalid/missing/changing/unsupported data are reported.
+Details include modified resources, saved terminal output (not attached), byte
+counts, paths, geometry, splits, views/focus, points/scroll and tab counts. The
+browser never calls document recovery or workspace adoption and never starts
+shells, writes checkpoints/documents or creates directories/lock files.
+
+Native directory enumeration returns recoverable errors instead of exiting the
+GUI. Linux in-use observations read /proc/locks rather than taking probe locks
+which could interfere with another frontend's profile acquisition. Unavailable
+or non-Linux lock information is explicitly unknown. The directory/catalog and
+existing checkpoint readers retain bounded sizes/counts.
+
+Session storage now follows #33's shared XDG root, including when persistence
+is disabled and listing is an explicit read. Live switching remains separate.
+Behavior and controls are documented in doc/sessions.org and keybindings/config.
+
+Verification with private installed Til 0.0.1-85cce10bd on Linux:
+- ./make.til built both hosts.
+- ASAN session_browser passed sorted discovery, ignored artifacts, current/held
+  and stale/unknown locks, primary/previous-only/fallback/corrupt/unsupported and
+  v1 checkpoints, resource/layout summaries, escaped paths, refresh/deletion,
+  directory errors, and unchanged live text/point/selection and checkpoint bytes.
+- Xvfb session_browser_gui passed independent rendered-footer comparisons for
+  list/detail pages, missing storage, fallback/corrupt data, refresh/back, invalid
+  directory paths, save/Enter isolation, and an unchanged dirty buffer/selection.
+  All fixtures use private HOME/config/data; browsing did not create storage.
+- ASAN session_store, session_model, buffers, navigation, search, keymap and
+  command_discovery passed. Xvfb session_optin_gui, session_gui,
+  tilminal_session_gui, tabs_gui, init_gui, autorevert_gui and
+  command_discovery_gui passed with #33's new paths.
+
+*** Request
+
+Add M-x list-sessions with filterable profile names, current/in-use indications,
+primary/previous availability and an inspection page. Decode only the selected
+checkpoint, validate it with the existing codec and report previous-generation
+fallback, invalid data and transient errors. Show saved resources, dirty states,
+layout/geometry and saved terminal-output semantics without restoring files or
+processes. Support refresh and returning to the list.
+
+The browser is read-only: do not create directories/locks/recovery profiles,
+change persistence policy, adopt a workspace or write checkpoints/documents.
+Live session switching and process detach/reattach remain separate work.

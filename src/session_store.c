@@ -11,6 +11,11 @@
 #include <fcntl.h>
 #include <sys/file.h>
 #include <unistd.h>
+#include <dirent.h>
+#include <sys/stat.h>
+#if defined(__linux__)
+#include <sys/sysmacros.h>
+#endif
 #endif
 
 typedef struct WorkspaceLock {
@@ -30,6 +35,111 @@ static Str *workspace_string(const char *bytes, size_t length) {
     if (length) memcpy(s->c_str, bytes, length);
     s->count = s->cap = (USize)length;
     return s;
+}
+
+static char *workspace_path(const Str *path, int32_t *error) {
+    if (path->count && memchr(path->c_str, '\0', path->count)) { *error = EINVAL; return NULL; }
+    char *name = calloc((size_t)path->count + 1, 1);
+    if (!name) abort();
+    if (path->count) memcpy(name, path->c_str, path->count);
+    return name;
+}
+static int workspace_add_name(char **bytes, size_t *length, size_t *capacity, const char *name) {
+    size_t n = strlen(name) + 1;
+    if (n > 16 * 1024 * 1024 - *length) return EFBIG;
+    if (*length + n > *capacity) {
+        size_t cap = *capacity ? *capacity : 4096;
+        while (cap < *length + n) cap *= 2;
+        char *next = realloc(*bytes, cap);
+        if (!next) abort();
+        *bytes = next; *capacity = cap;
+    }
+    memcpy(*bytes + *length, name, n); *length += n;
+    return 0;
+}
+// NUL-delimited entry names; no creation or fatal directory-open errors.
+Str *workspace_directory(const Str *path, int32_t *error) {
+    *error = 0;
+    char *name = workspace_path(path, error);
+    if (!name) return workspace_string("", 0);
+    char *bytes = NULL;
+    size_t length = 0, capacity = 0, entries = 0;
+#if defined(_WIN32)
+    size_t n = strlen(name);
+    char *pattern = malloc(n + 3);
+    if (!pattern) abort();
+    memcpy(pattern, name, n); memcpy(pattern + n, "/*", 3);
+    WIN32_FIND_DATAA entry;
+    HANDLE search = FindFirstFileA(pattern, &entry);
+    free(pattern);
+    if (search == INVALID_HANDLE_VALUE) {
+        DWORD code = GetLastError();
+        *error = code == ERROR_PATH_NOT_FOUND ? -1 : (code == ERROR_FILE_NOT_FOUND ? 0 : EIO);
+    } else {
+        do {
+            if (strcmp(entry.cFileName, ".") == 0 || strcmp(entry.cFileName, "..") == 0) continue;
+            if (++entries > 50000) { *error = EFBIG; break; }
+            *error = workspace_add_name(&bytes, &length, &capacity, entry.cFileName);
+            if (*error) break;
+        } while (FindNextFileA(search, &entry));
+        if (!*error && GetLastError() != ERROR_NO_MORE_FILES) *error = EIO;
+        FindClose(search);
+    }
+#else
+    DIR *directory = opendir(name);
+    if (!directory) *error = errno == ENOENT ? -1 : errno;
+    else {
+        while (1) {
+            errno = 0;
+            struct dirent *entry = readdir(directory);
+            if (!entry) { if (errno) *error = errno; break; }
+            if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
+            if (++entries > 50000) { *error = EFBIG; break; }
+            *error = workspace_add_name(&bytes, &length, &capacity, entry->d_name);
+            if (*error) break;
+        }
+        if (closedir(directory) != 0 && !*error) *error = errno;
+    }
+#endif
+    free(name);
+    Str *out = workspace_string(*error ? "" : bytes, *error ? 0 : length);
+    free(bytes);
+    return out;
+}
+// Observe Linux flock ownership through /proc rather than acquiring a probe
+// lock that could make another frontend unnecessarily choose a fallback name.
+// 1 = observed in use, 0 = not observed in use, negative = status unavailable.
+int32_t workspace_lock_status(const Str *path) {
+#if defined(__linux__)
+    int32_t error = 0;
+    char *name = workspace_path(path, &error);
+    if (!name) return -error;
+    struct stat s;
+    int rc = stat(name, &s);
+    int code = errno;
+    free(name);
+    if (rc != 0) return code == ENOENT ? 0 : -code;
+    if (!S_ISREG(s.st_mode)) return -EINVAL;
+    FILE *locks = fopen("/proc/locks", "r");
+    if (!locks) return -errno;
+    char line[1024];
+    int32_t result = 0;
+    while (fgets(line, sizeof(line), locks)) {
+        unsigned long long id, dev_major, dev_minor, inode;
+        long pid;
+        char kind[16], policy[16], access[16], device[96];
+        if (sscanf(line, "%llu: %15s %15s %15s %ld %95s", &id, kind, policy, access, &pid, device) != 6) continue;
+        if (strcmp(kind, "FLOCK") || strcmp(policy, "ADVISORY")) continue;
+        if (sscanf(device, "%llx:%llx:%llu", &dev_major, &dev_minor, &inode) != 3) continue;
+        if (dev_major == (unsigned long long)major(s.st_dev) && dev_minor == (unsigned long long)minor(s.st_dev) && inode == (unsigned long long)s.st_ino) { result = 1; break; }
+    }
+    if (ferror(locks)) result = -EIO;
+    fclose(locks);
+    return result;
+#else
+    (void)path;
+    return -ENOSYS;
+#endif
 }
 
 void *workspace_lock_new(void) {

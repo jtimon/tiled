@@ -4,6 +4,13 @@
 
 ** Implemented and exercised
 
+- =M-x list-sessions= provides a read-only saved-checkpoint picker and inspector,
+  with current/in-use indications, primary/previous fallback, resource/layout
+  summaries and refresh/back controls. It preserves the current workspace and
+  selection. Both hosts now store sessions beside config/presets under their
+  XDG host directory (=~/.config/tiled/sessions/= or =~/.config/tilminal/sessions/=),
+  using only fresh-install paths without migration or legacy fallback.
+
 - [[file:auto-revert.org][Auto-revert mode]] can refresh clean file buffers after external changes,
   with per-buffer/global controls, startup settings, polling and persistent
   error/conflict notices. Reloads preserve shared/hidden view positions and EOF

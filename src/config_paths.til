@@ -2,12 +2,17 @@ mode lib
 import("std/sys")
 import("std/file")
 
-// One entry point per host. Relative XDG roots are invalid; do not resolve
-// configuration against the launch directory or search legacy locations.
-user_init_path := proc(host: Str) returns Str {
+// Shared root for init, editable presets and host data such as sessions.
+// Relative XDG roots are invalid; do not search legacy locations.
+user_config_directory := proc(host: Str) returns Str {
     root := get_env("XDG_CONFIG_HOME")
-    if File.is_absolute(root) { return format(root, "/", host, "/init.til") }
+    if File.is_absolute(root) { return format(root, "/", host) }
     home := get_env("HOME")
-    if home.len() > 0 { return format(home, "/.config/", host, "/init.til") }
+    if home.len() > 0 { return format(home, "/.config/", host) }
     return ""
+}
+user_init_path := proc(host: Str) returns Str {
+    directory := user_config_directory(host)
+    if directory.len() == 0 { return "" }
+    return format(directory, "/init.til")
 }

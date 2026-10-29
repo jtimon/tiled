@@ -28,6 +28,7 @@ namespace:
         for command : Str in d.general_commands { if command == name { return d.context == "text" } }
         if name == "execute-command" || name == "describe-key" || name == "cancel" || name == "ignore" || name == "quit" { return true }
         if d.context == "isearch" { return name == "isearch-forward" || name == "isearch-backward" || name == "accept" || command_key(name) != 0 }
+        if d.context == "sessions" { return name == "list-sessions" || name == "refresh-sessions" || name == "accept" || command_key(name) != 0 }
         if d.context == "minibuffer" { return name == "accept" || command_key(name) != 0 }
         for tab : Str in array(Str, "new-tab", "close-tab", "next-tab", "previous-tab", "move-tab-left", "move-tab-right", "toggle-tabs", "show-tabs", "hide-tabs") {
             if name == tab { return true }
@@ -36,6 +37,7 @@ namespace:
         if d.editor_host {
             for common : Str in array(Str, "find-file", "switch-buffer", "list-buffers", "kill-buffer", "new-terminal", "hide-tab",
                 "global-auto-revert-mode",
+                "list-sessions",
                 "split-below", "split-right", "other-view", "close-view", "only-view") { if common == name { return true } }
         }
         if d.context == "terminal" {

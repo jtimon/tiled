@@ -1,0 +1,44 @@
+# priority: medium
+# category: cleanups
+** FIXED #33 Store all host user data under the XDG configuration directories
+
+Added shared user_config_directory discovery; init and session paths now derive
+from it. SessionStore and the picker use XDG_CONFIG_HOME/<host>/sessions or
+HOME/.config/<host>/sessions, including absolute XDG roots without HOME. Relative
+XDG values use HOME fallback consistently; without either root, saving is disabled
+and browsing reports the missing root. Disabled persistence still creates nothing.
+
+The runtime path audit found sessions as the only remaining app-owned data in
+the legacy roots. There is no migration, fallback or cleanup: the user explicitly
+requested fresh-install behavior and will handle existing data. No existing
+personal configuration/checkpoint contents were read or moved for this task.
+Checkpoint formats and init entry-point rules remain unchanged.
+
+Updated all session-path GUI fixtures and current storage documentation. The
+installer's preservation test now includes a config directory containing only
+sessions/, which is nonempty and must not be populated with starter configs.
+
+Verification:
+- Installed Til 0.0.1-547d3f94c ran ASAN test/user_paths.til: both hosts, main/
+  previous/lock artifacts under new roots, absent/relative XDG fallback, absolute
+  XDG with HOME unset, no usable root, and no legacy-directory writes.
+- Private Unicode SDK 0.0.1-85cce10bd built both full hosts. ASAN install_config
+  passed data-only-directory preservation and existing config cases.
+- Xvfb session_browser_gui, session_optin_gui, session_gui, tilminal_session_gui,
+  tabs_gui, init_gui, autorevert_gui and command_discovery_gui passed, including
+  restart/crash/concurrency and named checkpoints under the new directories.
+- Source/lib audit found no remaining legacy-root storage paths. Historical
+  issue notes and negative tests for unsupported legacy init files are retained.
+
+*** Request
+
+Use XDG_CONFIG_HOME/tiled/ and XDG_CONFIG_HOME/tilminal/, falling back to
+HOME/.config/<host>/, for session data as well as init/preset files. Shared path
+discovery must work with absolute XDG roots even without HOME, and ignore
+relative XDG values consistently. The remaining runtime legacy paths were the
+session directories; audit other host code for old-root usage.
+
+The user explicitly requested fresh-install behavior only: no migration,
+legacy-path fallback, personal-data cleanup or inspection of existing configs.
+Update session/picker fixtures and current documentation. Keep config-file
+formats and checkpoint generations unchanged.

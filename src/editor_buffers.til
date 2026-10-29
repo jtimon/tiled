@@ -3,8 +3,9 @@ mode lib
 import("editor_model")
 import("minibuffer")
 import("editor_search")
+import("session_browser")
 
-BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine, Search }
+BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine, Search, Sessions, SessionDetails }
 
 editor_buffer_choices := func(editor: EditorState, preferred: USize) returns Vec(MinibufferChoice) {
     mut ids := Vec(USize).new()
@@ -37,8 +38,23 @@ EditorBufferPrompt := struct {
     kind := BufferPromptKind.None
     target : USize = 0
     search := EditorSearch()
+    sessions := SessionBrowser()
 
 namespace:
+    browsing_sessions := func(self: EditorBufferPrompt) returns Bool { return self.kind.is(BufferPromptKind.Sessions) || self.kind.is(BufferPromptKind.SessionDetails) }
+    begin_sessions := proc(mut self: EditorBufferPrompt, directory: Str, current_path: Str) {
+        self.kind = BufferPromptKind.Sessions
+        self.sessions.directory = directory.clone(); self.sessions.current_path = current_path.clone()
+        self.sessions.list(self.mini)
+    }
+    refresh_sessions := proc(mut self: EditorBufferPrompt) {
+        if self.kind.is(BufferPromptKind.SessionDetails) { self.sessions.describe(self.sessions.selected, self.mini) }
+        else {
+            query := self.mini.input.clone(); cursor := self.mini.cursor
+            self.sessions.list(self.mini)
+            self.mini.input = query.clone(); self.mini.cursor = cursor; self.mini.refresh()
+        }
+    }
     begin_search := func(mut self: EditorBufferPrompt, editor: EditorState, backward: Bool) {
         self.kind = BufferPromptKind.Search
         self.search.begin(editor, backward)
@@ -89,7 +105,16 @@ namespace:
         self.kind = BufferPromptKind.None
     }
 
-    accept := func(mut self: EditorBufferPrompt, mut editor: EditorState) returns Str {
+    accept := proc(mut self: EditorBufferPrompt, mut editor: EditorState) returns Str {
+        if self.kind.is(BufferPromptKind.Sessions) {
+            chosen := self.mini.choice()
+            if chosen < 0 { self.mini.hint = "No matching saved session; F5 refreshes, C-g closes"; return "" }
+            index := self.mini.choices[chosen.to_usize()].id
+            self.sessions.describe(index, self.mini)
+            self.kind = BufferPromptKind.SessionDetails
+            return ""
+        }
+        if self.kind.is(BufferPromptKind.SessionDetails) { self.mini.hint = "Inspection only: F6 returns to the list; no workspace is switched"; return "" }
         if self.kind.is(BufferPromptKind.Search) {
             // The selection is a temporary preview, not an editable region.
             // In particular C-x C-s after acceptance must not hit CUA cut.

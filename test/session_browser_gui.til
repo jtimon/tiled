@@ -1,0 +1,103 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+import("../src/editor_session")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(70) }
+chord := proc(display: Dynamic, key: UPtr) { send(display, 65507, 1); tap(display, key); send(display, 65507, 0); sleep_ms(100) }
+mx := proc(display: Dynamic, command: Str) {
+    send(display, 65513, 1); tap(display, 120); send(display, 65513, 0); type_text(display, command); sleep_ms(150)
+}
+footer := proc(app: Cmd, pid: I64, display: Dynamic, window: UPtr, reference: UPtr, font: Font, text: Str) {
+    size : I32 = 28
+    height := MeasureTextEx(font, "Mg".c_str, size.to_f32(), 0).y.to_i64().to_i32() + 14
+    BeginDrawing(); ClearBackground(Color(r = 24, g = 28, b = 42, a = 255))
+    DrawTextEx(font, text.c_str, Vector2(x = 0, y = 0), size.to_f32(), 0, Color(r = 240, g = 230, b = 190, a = 255)); EndDrawing()
+    width := MeasureTextEx(font, text.c_str, size.to_f32(), 0).x.to_i64().to_i32().cast(U32)
+    mut matched := false
+    for _ in 0..100 {
+        mut root : UPtr = 0; mut x : I32 = 0; mut y : I32 = 0; mut w : U32 = 0; mut h : U32 = 0; mut border : U32 = 0; mut depth : U32 = 0
+        XGetGeometry(display, window, root, x, y, w, h, border, depth)
+        ref expected : Dynamic = XGetImage(display, reference, 0, 0, width, size.cast(U32), 0xFFFFFF, 2)
+        ref actual : Dynamic = XGetImage(display, window, 8, h.cast(I32) - height + 4, width, size.cast(U32), 0xFFFFFF, 2)
+        matched = true
+        for row in 0..size.cast(I64) {
+            for column in 0..width.cast(U64).cast(I64) {
+                if XGetPixel(expected, column.to_i32(), row.to_i32()) != XGetPixel(actual, column.to_i32(), row.to_i32()) { matched = false; break }
+            }
+            if !matched { break }
+        }
+        XDestroyImage(expected); XDestroyImage(actual)
+        if matched || app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, matched, format("missing rendered session prompt: ", text))
+}
+snapshot := proc(app: Cmd, pid: I64, display: Dynamic, path: Str) {
+    File.remove(path)
+    tap(display, 65477)
+    for _ in 0..100 {
+        if File.exists(path) { if File.readfile(path) == "LOCAL_CURRENT|5|1" { return } }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, "session browsing changed the current text, point or selection")
+}
+main := proc() {
+    root := get_cwd_str(); home := format(root, "/tmp/session-browser-gui-", process_id().to_str())
+    assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+    report := format(home, "/report"); file := format(home, "/notes.txt"); File.writefile(file, "CURRENT")
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked(); path := query.out()
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\nimport(\"std/file\")\n",
+        "report := proc() { h := tiled_current_buffer()!; s := tiled_buffer_selection(h)!; File.writefile(", fixture_quote(report), ", format(tiled_buffer_text(h)!, \"|\", s.start.to_str(), \"|\", s.count.to_str())) }\n",
+        "init := proc() { mut c := tiled_options(); c.tile_left = false; c.session.enabled = false; c.font_path = ", fixture_quote(path), "; tiled_configure(c); tiled_command(\"report-state\", \"report\"); tiled_bind(\"text\", \"F8\", \"report-state\") }\n"))
+    InitWindow(960, 80, "session browser reference".c_str); SetWindowPosition(0, 1100); SetExitKey(0)
+    font := LoadFontEx(path.c_str, 28, Option(ref I32).None, 0); SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR)
+    reference := find_window("session browser reference")
+    display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
+    if is_null(display) { panic("run under xvfb-run") }
+    app := Cmd.new("./bin/tiled", file); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "")
+    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
+    pid := app.start(); window := wait_window(app, pid, "Tiled - notes.txt")
+    sleep_ms(250); XSetInputFocus(display, window, 2, 0); XFlush(display)
+    type_keys(display, "LOCAL_"); sleep_ms(150)
+    send(display, 65505, 1); tap(display, 65361); send(display, 65505, 0); sleep_ms(150)
+    directory := format(home, "/.config/tiled/sessions")
+    mx(display, "list-sessions"); footer(app, pid, display, window, reference, font, "Saved sessions: ")
+    assert(!File.exists(directory))
+    type_keys(display, "alpha"); tap(display, 65474) // F5 refresh with no storage.
+    footer(app, pid, display, window, reference, font, "Saved sessions: alpha")
+    chord(display, 103); snapshot(app, pid, display, report)
+    assert(mkdir_p(directory) == 0)
+    saved := EditorState.new("/missing/saved-only.txt", "SAVED_ONLY")
+    bytes := EditorCheckpoint.encode(saved, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())
+    File.writefile(format(directory, "/alpha.session"), bytes)
+    File.writefile(format(directory, "/broken.session"), "bad")
+    File.writefile(format(directory, "/recover.session"), "bad primary")
+    File.writefile(format(directory, "/recover.session.previous"), bytes)
+    mx(display, "list-sessions"); type_text(display, "alpha")
+    footer(app, pid, display, window, reference, font, "Session alpha: ")
+    tap(display, 65293); chord(display, 120); chord(display, 115)
+    footer(app, pid, display, window, reference, font, "Session alpha: ")
+    assert(File.readfile(file) == "CURRENT") // Enter and the save prefix are inert in inspection.
+    tap(display, 65475); type_text(display, "recover") // F6 returns to the list.
+    footer(app, pid, display, window, reference, font, "Session recover: ")
+    File.writefile(format(directory, "/recover.session"), bytes); tap(display, 65474)
+    footer(app, pid, display, window, reference, font, "Session recover: ")
+    tap(display, 65475); type_text(display, "broken")
+    footer(app, pid, display, window, reference, font, "Session broken: ")
+    tap(display, 65475); type_keys(display, "late")
+    File.writefile(format(directory, "/late.session"), bytes); tap(display, 65474); tap(display, 65293)
+    footer(app, pid, display, window, reference, font, "Session late: ")
+    tap(display, 65475)
+    File.rename(directory, format(directory, "-kept")); File.writefile(directory, "blocked directory path")
+    tap(display, 65474); footer(app, pid, display, window, reference, font, "Saved sessions: ")
+    chord(display, 103); snapshot(app, pid, display, report)
+    File.remove(directory); File.rename(format(directory, "-kept"), directory)
+    assert(Dir.list(directory).len() == 5 && !File.exists(format(directory, "/alpha.session.lock")))
+    assert(File.readfile(format(directory, "/alpha.session")) == bytes && File.readfile(format(directory, "/broken.session")) == "bad")
+    request_close(display, window); sleep_ms(200); type_text(display, "discard")
+    for _ in 0..100 { if app.poll() { break }; sleep_ms(50) }
+    require(app, pid, app.poll(), "session browser editor did not close"); assert(app.wait() == 0)
+    assert(File.readfile(file) == "CURRENT")
+    XCloseDisplay(display); UnloadFont(font); CloseWindow()
+    println("PASS: rendered session list/inspection, missing storage, fallback/corrupt entries, refresh/back, read-only input and current-workspace preservation")
+}

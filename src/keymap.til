@@ -104,7 +104,7 @@ namespace:
     }
     bind := func(mut k: Keymaps, map: Str, keys: Str, command: Str, repeat: Bool = false) {
         if map != "global" && map != "text" && map != "text-selection" && map != "terminal" &&
-            map != "terminal-selection" && map != "terminal-primary" && map != "minibuffer" && map != "isearch" && map != "prefix" {
+            map != "terminal-selection" && map != "terminal-primary" && map != "minibuffer" && map != "isearch" && map != "sessions" && map != "prefix" {
             panic("unknown keymap: ", map)
         }
         if !k.known(command) { panic("unknown command: ", command) }
@@ -153,6 +153,11 @@ namespace:
         if found != -1 { return found }
         if context == "isearch" {
             found = k.lookup("isearch", sequence)
+            if found != -1 { return found }
+            return k.lookup("minibuffer", sequence)
+        }
+        if context == "sessions" {
+            found = k.lookup("sessions", sequence)
             if found != -1 { return found }
             return k.lookup("minibuffer", sequence)
         }

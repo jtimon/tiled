@@ -38,12 +38,12 @@ main := proc() {
     File.writefile(first, "FIRST"); File.writefile(second, "SECOND"); File.writefile(third, "THIRD")
     display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
     if is_null(display) { panic("run under xvfb-run") }
-    path := format(home, "/.tiled/sessions/default.session")
+    path := format(home, "/.config/tiled/sessions/default.session")
 
     plain := launch(home, first); plain_pid := plain.start()
     plain_window := wait_window(plain, plain_pid, "Tiled - first.txt"); focus(display, plain_window)
     close_app(plain, plain_pid, display, plain_window)
-    assert(!File.exists(format(home, "/.tiled/sessions")))
+    assert(!File.exists(format(home, "/.config/tiled/sessions")))
     println("PASS: directory init only; no supported init starts fresh without creating session storage")
 
     assert(mkdir_p(format(home, "/.config/tiled")) == 0)
@@ -101,7 +101,7 @@ main := proc() {
     println("PASS: --no-session overrides init; an explicit filename opens within the restored workspace")
 
     write_settings(home, true, false)
-    other_path := format(home, "/.tiled/sessions/save-only.session")
+    other_path := format(home, "/.config/tiled/sessions/save-only.session")
     File.writefile(other_path, baseline)
     save_only := launch(home, "--session", "save-only"); save_only_pid := save_only.start()
     save_only_window := wait_window(save_only, save_only_pid, "Tiled - first.txt"); focus(display, save_only_window)

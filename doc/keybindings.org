@@ -68,7 +68,10 @@ the terminal. There is no recursive key-to-key expansion.
   alternate screen), =terminal=, then =global=.
 - Prompts: =minibuffer= only, so ordinary application commands do not leak
   into a prompt. =prefix= contains single-stroke controls checked first while
-   a sequence is pending, such as =C-g= cancellation.
+  a sequence is pending, such as =C-g= cancellation.
+- Saved-session browser: =sessions= then =minibuffer=, without text/global
+  fallback. F5 invokes =refresh-sessions= and F6 invokes =list-sessions= to
+  return to the list. See [[file:sessions.org][read-only checkpoint browsing]].
 - Incremental search: =isearch= then =minibuffer=, without text/global fallback.
   The search map binds =C-s=/=C-r= to repeat/change direction. It can be
   customized with =tiled_bind("isearch", ...)= independently of entry bindings.
@@ -153,6 +156,11 @@ Tiled also exposes =auto-revert-mode= for the current file buffer and
 =global-auto-revert-mode= for the file-buffer default. These have no built-in
 keybinding; invoke them through M-x or bind them in init. The global command
 is available from either editor or terminal panes in Tiled. See [[file:auto-revert.org][auto-revert]].
+
+=list-sessions= opens the saved-session picker from either pane type in Tiled.
+=refresh-sessions= is available only inside its list/detail context. Neither
+command enables persistence or restores a workspace. They can be rebound with
+the same startup APIs, including the =sessions= map for browser-local controls.
 
 Commands still have appropriate contexts: buffer editing requires a text
 buffer; prompt acceptance/completion requires a prompt; terminal scrolling

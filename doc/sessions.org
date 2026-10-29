@@ -123,7 +123,14 @@ in =~/.config/tiled/init.til= or =~/.config/tilminal/init.til= (under
 =$XDG_CONFIG_HOME= when set to an absolute path); saved state is data, never executed
 as configuration code.
 
-Files live under =~/.tiled/sessions/= and =~/.tilminal/sessions/= respectively:
+Files live under =~/.config/tiled/sessions/= and
+=~/.config/tilminal/sessions/= respectively. An absolute =$XDG_CONFIG_HOME=
+replaces =~/.config=, using the same host directory as init/preset files.
+Unset, empty or relative XDG values fall back to =$HOME/.config=. An absolute
+XDG root works without HOME; without either usable root, persistence is disabled.
+Only these new roots are used, with no legacy-directory fallback or migration.
+
+The files are
 =NAME.session=, =NAME.session.previous= and =NAME.session.lock=. The shared
 version-2 codec uses length-framed fields with a =tiled-session-2= envelope and
 an FNV-1a-derived integrity checksum. It stores editor/terminal resource data,
@@ -133,6 +140,47 @@ Checkpoints are bounded to 64 MiB, 10,000 editor resources/layout nodes and
 10,000 history entries per pane; text baselines count toward the byte limit.
 Oversized writes are refused with a diagnostic. Native Windows/macOS runtime
 validation remains pending.
+
+** Browsing saved sessions
+
+=M-x list-sessions= opens a filterable picker in Tiled, including from terminal
+panes. It works even when session saving/restoration is disabled for the current
+launch; invoking it is an explicit read, not an opt-in to persistence.
+
+| Key | Action |
+|-----+--------|
+| Type / arrows | Filter names and choose a profile |
+| Enter in list | Inspect the selected saved checkpoint |
+| F5 | Refresh the list (keeping its filter), or reread the inspected checkpoint |
+| F6 | Return from inspection to the profile list |
+| C-g / Escape | Close, preserving the underlying point and selection |
+
+Rows identify the current profile, observed in-use status and primary/previous
+generation availability. Directory names are sorted and temporary files,
+lock-only artifacts and invalid profile names are ignored. Checkpoints are
+decoded only when selected, not eagerly while listing.
+
+Inspection reports saved buffer names/paths and byte counts, modified states,
+terminal-output resources, split/view identities, focus, tabs, points/scroll
+and saved frame geometry. These are checkpoint values, not a live connection
+to another editor. Terminal entries are saved output, not attached processes.
+The inspector does not open the documents named inside the checkpoint.
+
+The existing codec validates the selected snapshot, including version 1. If the
+primary is missing/invalid/changing, a valid previous generation is displayed
+with the reason for fallback. If neither is usable, both errors are shown.
+Refresh can observe a repaired/replaced checkpoint without closing the picker.
+
+This is read-only inspection. Enter on a detail row has no workspace action;
+the picker never restores/adopts a workspace, starts shells, repairs/quarantines
+files, creates session directories or lock files, or changes persistence flags.
+In-use checkpoints may still be inspected. Linux lock observations use
+=/proc/locks= without acquiring probe locks; they are momentary information,
+not a reservation. Other platforms or unavailable lock information show
+=lock status unknown=. A leftover lock filename alone does not mean in use.
+
+To reopen later, enable session saving/restoration in init and start Tiled with
+=--session NAME=. Live workspace switching is a separate follow-up.
 
 ** Verification and references
 
@@ -162,6 +210,14 @@ missing files, corrupt/truncated data, write failure, concurrent writers,
 fresh/disabled sessions, terminal output and cwd restoration. The store/native
 checkpoint bridge passes ASAN with leak detection. Existing exit tests use
 =--fresh= where each case requires an independent fixture state.
+
+=test/session_browser.til= checks read-only catalog/inspection, lock/current
+indications, previous-only/fallback/corrupt/legacy data, refresh and live-state
+preservation. =test/session_browser_gui.til= checks rendered picker/detail pages,
+refresh/back/cancel, directory errors, input isolation and preservation of an
+unsaved buffer and selection. =test/user_paths.til= checks shared XDG roots for
+both hosts, including an absolute XDG root without HOME and relative-root fallback.
+All use private fixtures under tmp/, not personal sessions.
 
 References include Emacs desktop/save-place/savehist, tmux/Screen process
 ownership, Ghostty restoration, and [[https://github.com/retroj/conkeror][Conkeror]]'s =modules/session.js= for named

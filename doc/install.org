@@ -81,7 +81,7 @@ It does not yet provide normal/visual modes, operators or counts; those remain
 in [[file:../issues/open/11.org][#11]]. Ordinary letter keys continue to insert text.
 
 Any nonempty config directory is kept intact, even if it lacks init.til or has
-only hidden files. Missing helpers are not merged into it, and no existing user
+only hidden files or a sessions subdirectory. Missing helpers are not merged into it, and no existing user
 files are overwritten. The complete set is staged in a sibling directory and
 published by rename; write failures are reported rather than ignored.
 Templates are always available under the installed prefix for manual copying.

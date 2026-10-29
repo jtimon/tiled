@@ -450,6 +450,7 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
             }
             if prompting { context = "minibuffer"; selected = false }
             if prompt.search.active { context = "isearch" }
+            if prompt.browsing_sessions() { context = "sessions" }
             owner := editor_key_owner(editor, prompting)
             discovery.refresh(config.commands.keys, owner, context, selected, primary)
             mut dispatch := KeyDispatch()
@@ -506,8 +507,10 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                 } else if command == "execute-command" || command == "describe-key" {
                     discovery.begin(config.commands.keys, owner, context, selected, primary, true, config.commands.user_names(), command == "describe-key", guests.context_names(false), guests.context_names(true))
                 } else if command == "cancel" {
-                    editor.nodes[editor.focused].view.clear_mark()
-                    editor.nodes[editor.focused].view.terminal_viewport.selection.clear()
+                    if !prompt.browsing_sessions() {
+                        editor.nodes[editor.focused].view.clear_mark()
+                        editor.nodes[editor.focused].view.terminal_viewport.selection.clear()
+                    }
                     key_state.cancel()
                     prompt.cancel_with_editor(editor)
                     exit_prompt.cancel()
@@ -515,7 +518,10 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                 } else if command == "ignore" {
                 } else if command == "quit" { quit = true }
                 else if prompting {
-                    if prompt.search.active && (command == "isearch-forward" || command == "isearch-backward") {
+                    if prompt.browsing_sessions() && command == "refresh-sessions" { prompt.refresh_sessions() }
+                    else if prompt.browsing_sessions() && command == "list-sessions" {
+                        prompt.begin_sessions(prompt.sessions.directory, prompt.sessions.current_path)
+                    } else if prompt.search.active && (command == "isearch-forward" || command == "isearch-backward") {
                         prompt.repeat_search(editor, command == "isearch-backward")
                     } else if command == "accept" && exit_prompt.mini.active {
                         selected := exit_prompt.mini.choice()
@@ -567,6 +573,12 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                 }
                 else if command == "session-save" { checkpoint_now = true }
                 else if command == "find-file" { open = true }
+                else if command == "list-sessions" {
+                    mut directory := session.directory.clone()
+                    if directory.len() == 0 { directory = session_storage_directory("tiled") }
+                    mut current_path := ""; if session.enabled { current_path = session.path.clone() }
+                    prompt.begin_sessions(directory, current_path)
+                }
                 else if command == "switch-buffer" || command == "list-buffers" || command == "kill-buffer" {
                     mut kind := BufferPromptKind.Switch
                     if command == "list-buffers" { kind = BufferPromptKind.List }

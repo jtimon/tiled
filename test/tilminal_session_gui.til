@@ -40,7 +40,7 @@ main := proc() {
     directory := format(home, "/working"); assert(mkdir_p(directory) == 0)
     name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(name.c_str)
     if is_null(display) { panic("run under xvfb-run") }
-    path := format(home, "/.tilminal/sessions/work.session")
+    path := format(home, "/.config/tilminal/sessions/work.session")
     app := start_app(home); pid := app.start()
     window := wait_window(app, pid, "tilminal"); sleep_ms(250)
     XResizeWindow(display, window, 740, 520); XFlush(display); sleep_ms(200)
@@ -73,7 +73,7 @@ main := proc() {
     empty_pid := empty.start()
     empty_window := wait_window(empty, empty_pid, "tilminal [exit 0]")
     close_app(empty, empty_pid, display, empty_window)
-    assert(!File.exists(format(home, "/.tilminal/sessions/default.session")))
+    assert(!File.exists(format(home, "/.config/tilminal/sessions/default.session")))
     XCloseDisplay(display)
     println("PASS: tilminal output restoration, fresh-shell cwd and missing-directory recovery")
 }

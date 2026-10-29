@@ -1,0 +1,43 @@
+mode cli
+import("std/sys")
+import("std/file")
+import("../src/session_store")
+
+verify := proc(expected: Str) {
+    for host : Str in array(Str, "tiled", "tilminal") {
+        if expected.len() == 0 {
+            assert(user_config_directory(host) == "" && user_init_path(host) == "" && session_storage_directory(host) == "")
+            disabled := SessionStore.new(host, SessionConfig(name = "paths"), SessionArgs())
+            assert(!disabled.enabled && disabled.path == "")
+        } else {
+            directory := format(expected, "/", host)
+            assert(user_config_directory(host) == directory)
+            assert(user_init_path(host) == format(directory, "/init.til"))
+            assert(session_storage_directory(host) == format(directory, "/sessions"))
+            assert(!File.exists(directory)) // Path lookup itself creates nothing.
+            off := SessionStore.new(host, SessionConfig(enabled = false), SessionArgs())
+            assert(!off.enabled && !File.exists(directory))
+            mut store := SessionStore.new(host, SessionConfig(name = "paths"), SessionArgs())
+            assert(store.enabled && store.path == format(directory, "/sessions/paths.session"))
+            assert(store.save("first") && store.save("second"))
+            assert(File.readfile(store.path) == "second")
+            assert(File.readfile(format(store.path, ".previous")) == "first")
+            assert(File.is_file(format(store.path, ".lock")))
+            assert(!File.exists(format(directory, "/init.til")))
+        }
+    }
+}
+main := proc(args: ..Str) {
+    if args.len() == 1 { verify(args[0]); return }
+    root := format(get_cwd_str(), "/tmp/user-paths-", process_id().to_str()); assert(mkdir_p(root) == 0)
+    for name : Str in array(Str, "fallback", "relative", "xdg-no-home", "no-roots") {
+        mut home := format(root, "/", name, "/home")
+        mut xdg := ""; mut expected := format(home, "/.config")
+        if name == "relative" { xdg = "invalid-relative-config" }
+        if name == "xdg-no-home" { xdg = format(root, "/XDG with spaces"); expected = xdg.clone(); home = "" }
+        if name == "no-roots" { home = ""; expected = "" }
+        Cmd.new("tmp/user_paths", expected).env("HOME", home).env("XDG_CONFIG_HOME", xdg).run_checked()
+        if home.len() > 0 { assert(!File.exists(format(home, "/.tiled")) && !File.exists(format(home, "/.tilminal"))) }
+    }
+    println("PASS: init and sessions share XDG host roots, HOME fallback/absence, relative-root handling and no legacy-directory writes")
+}

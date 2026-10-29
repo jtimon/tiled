@@ -1,0 +1,111 @@
+mode cli
+import("std/sys")
+import("std/file")
+import("../src/editor_buffers")
+import("../src/editor_commands")
+import("../src/command_discovery")
+
+entry_index := func(browser: SessionBrowser, name: Str) returns USize {
+    for i in 0..browser.entries.len() { if browser.entries[i].name == name { return i } }
+    panic("missing session: ", name)
+}
+row_has := func(mini: Minibuffer, name: Str, detail: Str) returns Bool {
+    for row : MinibufferChoice in mini.choices { if row.name == name && row.detail.contains(detail) { return true } }
+    return false
+}
+legacy := func() returns Str {
+    mut w := SessionWriter(); w.put("editor"); SessionFrame().write(w)
+    w.number(3); w.number(2); w.number(1)
+    w.number(1); w.put("text"); w.put(""); w.put("legacy"); w.put("legacy"); w.number(0); w.put(""); w.put("")
+    w.number(2); w.put("view"); w.number(1); w.number(0); w.number(0); w.number(0); w.number(0); w.number(0)
+    w.put("end"); return w.finish(1)
+}
+main := proc() {
+    root := format(get_cwd_str(), "/tmp/session-browser-", process_id().to_str())
+    directory := format(root, "/saved profiles")
+    mut prompt := EditorBufferPrompt()
+    mut current := EditorState.new("", "current unsaved text"); current.insert("LIVE_")
+    current.select_move(263, true)
+    selection := current.selected_text()
+    before := EditorCheckpoint.encode(current, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())
+    prompt.begin_sessions(directory, "")
+    assert(prompt.mini.active && prompt.sessions.entries.len() == 0 && prompt.sessions.notice.contains("No session directory"))
+    assert(!File.exists(root)) // Inspection did not create even the parent directory.
+    assert(mkdir_p(directory) == 0)
+    mut state := EditorState.new(format(root, "/not-a-real-document/é\nnotes.txt"), "clean snapshot")
+    state.show_buffer(format(root, "/also-missing.txt"), "dirty snapshot"); state.insert("EDIT_")
+    assert(state.add_buffer("", "saved terminal output") == 2)
+    ref mut output : EditorBuffer = state.buffers[2]
+    output.restored_terminal = true; output.label = "*terminal* [saved output]"; output.saved_directory = "/missing/saved/cwd"
+    state.arrange(0, EditorRect(width = 1000, height = 800)); assert(state.split(true, 200, 80))
+    valid := EditorCheckpoint.encode(state, SessionFrame(width = 640, height = 480), Vec(SessionTerminalOutput).new(), Vec(USize).new())
+    work := format(directory, "/work.session")
+    File.writefile(work, valid)
+    File.writefile(format(directory, "/fallback.session"), "truncated checkpoint")
+    File.writefile(format(directory, "/fallback.session.previous"), valid)
+    File.writefile(format(directory, "/orphan.session.previous"), valid)
+    File.writefile(format(directory, "/invalid.session"), "not a checkpoint")
+    File.writefile(format(directory, "/future.session"), valid.replace("tiled-session-2", "tiled-session-9"))
+    File.writefile(format(directory, "/legacy.session"), legacy())
+    File.writefile(format(directory, "/idle.session"), valid)
+    File.writefile(format(directory, "/idle.session.lock"), "leftover lock filename")
+    File.writefile(format(directory, "/unknown-lock.session"), valid)
+    assert(mkdir_p(format(directory, "/unknown-lock.session.lock")) == 0)
+    File.writefile(format(directory, "/ignored.session.tmp-123"), valid)
+    File.writefile(format(directory, "/bad name.session"), valid)
+    File.writefile(format(directory, "/lock-only.session.lock"), "no checkpoint")
+    ref held : Dynamic = workspace_lock_new()
+    assert(workspace_lock_open(held, format(work, ".lock")) == 1)
+    count := Dir.list(directory).len()
+    lock_time := file_mtime(format(work, ".lock"))
+    prompt.begin_sessions(directory, work)
+    assert(prompt.sessions.entries.len() == 8)
+    assert(prompt.sessions.entries[0].name == "fallback")
+    index := entry_index(prompt.sessions, "work")
+    assert(prompt.sessions.entries[index].current)
+    if host_os() == "linux" {
+        assert(prompt.sessions.entries[index].lock == 1)
+        assert(prompt.sessions.entries[entry_index(prompt.sessions, "idle")].lock == 0)
+        assert(prompt.sessions.entries[entry_index(prompt.sessions, "unknown-lock")].lock < 0)
+    }
+    prompt.mini.insert("work"); prompt.accept(current)
+    assert(prompt.kind.is(BufferPromptKind.SessionDetails))
+    assert(row_has(prompt.mini, "Generation", "primary"))
+    assert(row_has(prompt.mini, "Summary", "3 buffers; 1 modified; 1 saved terminal outputs; 2 views"))
+    assert(row_has(prompt.mini, "Frame", "640x480"))
+    mut escaped := false; mut saved_terminal := false; mut split := false
+    for row : MinibufferChoice in prompt.mini.choices {
+        if row.name.contains("é\\nnotes.txt") { escaped = true }
+        if row.marker.contains("NOT attached") { saved_terminal = true }
+        if row.name.starts_with("Split ") { split = true }
+    }
+    assert(escaped && saved_terminal && split && !File.exists(format(root, "/not-a-real-document")))
+    prompt.accept(current); assert(prompt.mini.active) // Inspection cannot adopt a workspace.
+    prompt.cancel_with_editor(current)
+    assert(EditorCheckpoint.encode(current, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new()) == before)
+    assert(current.selected_text() == selection)
+    for name : Str in array(Str, "fallback", "orphan", "invalid", "future", "legacy") {
+        prompt.begin_sessions(directory, "")
+        prompt.mini.insert(name); prompt.accept(current)
+        if name == "fallback" || name == "orphan" { assert(row_has(prompt.mini, "Generation", "previous") && row_has(prompt.mini, "Fallback", "Primary")) }
+        if name == "invalid" { assert(row_has(prompt.mini, "Invalid/unavailable", "primary:")) }
+        if name == "future" { assert(row_has(prompt.mini, "Invalid/unavailable", "unsupported session version")) }
+        if name == "legacy" { assert(row_has(prompt.mini, "Generation", "v1")) }
+    }
+    File.remove(format(directory, "/legacy.session"))
+    prompt.refresh_sessions(); assert(row_has(prompt.mini, "Invalid/unavailable", "missing"))
+    prompt.begin_sessions(directory, ""); prompt.mini.insert("fall"); prompt.refresh_sessions()
+    assert(prompt.mini.input == "fall" && prompt.sessions.entries.len() == 7)
+    assert(Dir.list(directory).len() == count - 1 && file_mtime(format(work, ".lock")) == lock_time)
+    assert(File.readfile(work) == valid && File.readfile(format(directory, "/fallback.session")) == "truncated checkpoint")
+    workspace_lock_free(held)
+    if host_os() == "linux" { assert(workspace_lock_status(format(work, ".lock")) == 0) }
+    File.writefile(format(root, "/blocked"), "not a directory")
+    prompt.begin_sessions(format(root, "/blocked"), "")
+    assert(prompt.sessions.entries.len() == 0 && prompt.sessions.notice.contains("Cannot list"))
+    commands := EditorCommands.new(); mut discovery := CommandDiscovery()
+    discovery.begin(commands.keys, "view", "terminal", false, true, true, Vec(Str).new(), false)
+    assert(discovery.available("list-sessions") && !discovery.available("refresh-sessions"))
+    discovery.context = "sessions"; assert(discovery.available("refresh-sessions"))
+    println("PASS: read-only session catalog, current/lock status, fallback/corrupt/legacy snapshots, resource/layout inspection, refresh and workspace preservation")
+}

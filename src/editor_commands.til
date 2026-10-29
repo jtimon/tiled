@@ -26,6 +26,9 @@ namespace:
         c.bind("text", "C-a", "select-all")
         c.keys.declare("isearch-forward"); c.keys.declare("isearch-backward")
         c.keys.declare("auto-revert-mode"); c.keys.declare("global-auto-revert-mode")
+        c.keys.declare("list-sessions"); c.keys.declare("refresh-sessions")
+        c.bind("sessions", "F5", "refresh-sessions")
+        c.bind("sessions", "F6", "list-sessions")
         for name : Str in array(Str, "quit", "save-buffer", "session-save", "find-file", "switch-buffer", "list-buffers", "kill-buffer", "new-terminal",
             "split-below", "split-right", "other-view", "close-view", "only-view", "send-prefix", "set-mark", "cut",
             "left", "right", "up", "down", "home", "end", "newline", "backspace", "delete", "accept", "complete", "previous-choice", "next-choice") { c.keys.declare(name) }

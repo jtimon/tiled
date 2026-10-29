@@ -50,7 +50,7 @@ main := proc() {
     file := format(home, "/notes.txt"); File.writefile(file, "ORIGINAL")
     name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(name.c_str)
     if is_null(display) { panic("run under xvfb-run") }
-    saved := format(home, "/.tiled/sessions/work.session")
+    saved := format(home, "/.config/tiled/sessions/work.session")
     app := app_for(home, "work", file); pid := app.start()
     window := wait_window(app, pid, "Tiled - notes.txt"); focus(display, window)
     // Simulate geometry from a display that is no longer available on restart.
@@ -89,7 +89,7 @@ main := proc() {
     println("PASS: normal exit Keep, layout/history points, terminal output and file-safe restore")
 
     crash_file := format(home, "/crash.txt"); File.writefile(crash_file, "BASE")
-    crash_path := format(home, "/.tiled/sessions/crash.session")
+    crash_path := format(home, "/.config/tiled/sessions/crash.session")
     crashed := app_for(home, "crash", crash_file); crashed_pid := crashed.start()
     crash_window := wait_window(crashed, crashed_pid, "Tiled - crash.txt"); focus(display, crash_window)
     type_keys(display, "CRASH_"); checkpoint(crashed, crashed_pid, crash_path, "CRASH_BASE")
@@ -111,7 +111,7 @@ main := proc() {
     disabled := app_for(home, "disabled"); disabled.arg("--no-session"); disabled_pid := disabled.start()
     disabled_window := wait_window(disabled, disabled_pid, "Tiled - *draft*"); focus(display, disabled_window)
     request_close(display, disabled_window); finished(disabled, disabled_pid)
-    assert(!File.exists(format(home, "/.tiled/sessions/disabled.session")))
+    assert(!File.exists(format(home, "/.config/tiled/sessions/disabled.session")))
     println("PASS: fresh start and disabled persistence")
 
     one_file := format(home, "/one.txt"); two_file := format(home, "/two.txt")
@@ -120,8 +120,8 @@ main := proc() {
     one_window := wait_window(one, one_pid, "Tiled - one.txt")
     two := app_for(home, "shared", two_file); two_pid := two.start()
     two_window := wait_window(two, two_pid, "Tiled - two.txt")
-    checkpoint(one, one_pid, format(home, "/.tiled/sessions/shared.session"), "ONE")
-    checkpoint(two, two_pid, format(home, "/.tiled/sessions/shared-", two_pid.to_str(), "-1.session"), "TWO")
+    checkpoint(one, one_pid, format(home, "/.config/tiled/sessions/shared.session"), "ONE")
+    checkpoint(two, two_pid, format(home, "/.config/tiled/sessions/shared-", two_pid.to_str(), "-1.session"), "TWO")
     request_close(display, two_window); finished(two, two_pid)
     request_close(display, one_window); finished(one, one_pid)
     XCloseDisplay(display)

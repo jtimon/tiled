@@ -37,7 +37,7 @@ main := proc() {
     name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(name.c_str)
     if is_null(display) { panic("run under xvfb-run") }
     sleep_ms(250); XSetInputFocus(display, window, 2, 0); XFlush(display)
-    path := format(home, "/.tiled/sessions/init-check.session")
+    path := format(home, "/.config/tiled/sessions/init-check.session")
     expected := format("INTERPRETED:", pid.to_str())
     saved := checkpoint(app, pid, path, expected)
     require(app, pid, !saved.editor.tabs_visible && saved.frame.width == 900 && saved.frame.height == 640,

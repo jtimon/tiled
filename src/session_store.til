@@ -1,13 +1,30 @@
 mode lib
 import("std/sys")
+import("config_paths")
 link_c("session_store.c")
 workspace_lock_new := ext_proc() returns ref Dynamic {}
 workspace_lock_open := ext_proc(handle: Dynamic, path: Str) returns shallow I32 {}
 workspace_lock_free := ext_func(handle: Dynamic) {}
 workspace_read := ext_proc(path: Str, mut error: I32) returns Str {}
+workspace_directory := ext_proc(path: Str, mut error: I32) returns Str {}
+workspace_lock_status := ext_proc(path: Str) returns shallow I32 {}
 workspace_hash := ext_func(text: Str) returns shallow I64 {}
 workspace_write := ext_proc(handle: Dynamic, path: Str, bytes: Str, shallow rotate: Bool) returns shallow I32 {}
 get_cwd_str := ext_proc() returns Str {}
+
+session_name_valid := func(name: Str) returns Bool {
+    if name.len() == 0 || name.len() > 128 { return false }
+    for i in 0..name.len() {
+        c := name.get(i).cast(I64)
+        if !((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 45 || c == 95) { return false }
+    }
+    return true
+}
+session_storage_directory := proc(host: Str) returns Str {
+    directory := user_config_directory(host)
+    if directory.len() == 0 { return "" }
+    return format(directory, "/sessions")
+}
 
 SessionConfig := struct {
     enabled := true
@@ -67,15 +84,9 @@ namespace:
         if !s.enabled { return s }
         if config.interval_ms < 100 { panic("session interval must be at least 100 ms") }
         if s.name.len() == 0 || s.name.len() > 128 { panic("session name must have 1..128 characters") }
-        for i in 0..s.name.len() {
-            c := s.name.get(i).cast(I64)
-            if !((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 45 || c == 95) {
-                panic("session name must contain letters, digits, '-' or '_'")
-            }
-        }
-        home := get_env("HOME")
-        if home.len() == 0 { s.enabled = false; s.notice = "Session saving disabled: HOME is unset"; return s }
-        s.directory = format(home, "/.", host, "/sessions")
+        if !session_name_valid(s.name) { panic("session name must contain letters, digits, '-' or '_'") }
+        s.directory = session_storage_directory(host)
+        if s.directory.len() == 0 { s.enabled = false; s.notice = "Session saving disabled: no user configuration directory"; return s }
         if mkdir_p(s.directory) != 0 { s.enabled = false; s.notice = format("Cannot create ", s.directory, "; session saving disabled"); return s }
         s.acquire(s.name)
         return s
