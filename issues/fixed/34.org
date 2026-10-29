@@ -1,0 +1,45 @@
+# priority: medium
+# category: cleanups
+** FIXED #34 Verify the installed Unicode-enabled Til SDK
+
+Verified installed =/usr/local/bin/til= =0.0.1-4859f9e8d= and its matching
+=/usr/local/lib/til= SDK, including =std/unicode= and central license notices.
+Both hosts build with =./make.til=, which regenerated the compiler provenance.
+
+Construct text fonts and embedded/standalone terminals directly in their
+owning records, avoiding intermediate resource transfers rejected by the
+current ownership analysis. Failed embedded-shell startup closes the new GPU
+view; =try_start= already closes the failed native session. No terminal or
+GPU resource handles are cloned. Current Unicode documentation identifies the
+merged upstream extraction as Til #458 (=681711b09=).
+
+*** Verification
+
+All checks below passed using the installed compiler. GUI tests used Xvfb
+and private configuration/session fixtures.
+
+- =./make.til=: Tiled and tilminal.
+- ASAN model/config tests: =unicode_editing=, =navigation=, =search=,
+  =autorevert=, =buffers=, =keymap=, =command_discovery=, =undo_tree=,
+  =session_model=, =session_store=, =session_browser=, =user_paths=,
+  =init_model=, =guest_commands_model=, =live_buffers_model=, =install_config=.
+  Intentional guest panic/exit cases reached their PASS assertions.
+- =guest_transform= and =guest_shared= drivers with =/usr/local/lib/til=:
+  ASAN hosts, retained callbacks, capture lifetimes, error recovery, shared
+  library ownership and VM teardown with empty compiler PATH.
+- GUI tests: =unicode_gui=, =terminal_font_gui=, =editor_terminal_gui=,
+  =terminal_gui=, =terminal_fullscreen_gui=, =tilminal_session_gui=,
+  =tabs_gui=, =init_gui=, =search_gui=, =navigation_gui=, =autorevert_gui=,
+  =session_browser_gui=, =session_optin_gui=, =session_gui=,
+  =guest_commands_gui=, =live_buffers_gui=, =keymap_gui=,
+  =command_discovery_gui=, =undo_gui=. Embedded terminal coverage includes
+  failed-shell startup preserving text editing and clean exit.
+- =build_cache /usr/local/lib/til=: driver/host reuse, source/SDK
+  invalidation, failure recovery and missing-output rebuild.
+- =make_clean=: fixture build/scratch cleanup preserves reference clones.
+- =install_gui /usr/local/lib/til=: relocated compiler-only SDK bundle,
+  removed build inputs, bundled Unicode/license support, guest shared edits,
+  undo, presets and terminfo with empty compiler PATH.
+
+GUI regression logs are in =tmp/upgrade_*_gui.log=; Unicode/font GUI checks
+and model/embedding/packaging results were also inspected in foreground output.

@@ -32,19 +32,21 @@ namespace:
         windows := host_os() == "windows"
         if windows { shell = get_env("COMSPEC"); if shell.len() == 0 { shell = "cmd.exe" } }
         else if shell.len() == 0 { shell = "/bin/sh" }
-        mut terminal := Terminal.new(shell)
+        mut slot := EditorTerminal(terminal = Terminal.new(shell), view = TerminalView.new(font_path, font_size))
         ref previous : EditorBuffer = editor.buffers[editor.nodes[editor.focused].view.buffer]
         mut directory := get_cwd_str()
         if previous.restored_terminal && previous.saved_directory.len() > 0 {
             if File.is_dir(previous.saved_directory) { directory = previous.saved_directory.clone() }
         }
-        terminal.session.set_directory(directory)
+        slot.terminal.session.set_directory(directory)
         database := tiled_terminfo_path()
-        if database.len() > 0 { terminal.session.set_profile("tilminal", database) }
-        if !windows { terminal.session.arg("-i") }
-        error := terminal.try_start()
+        if database.len() > 0 { slot.terminal.session.set_profile("tilminal", database) }
+        if !windows { slot.terminal.session.arg("-i") }
+        error := slot.terminal.try_start()
         if error.len() > 0 {
             message = format("Cannot start terminal: ", error)
+            // try_start already closed the failed native session.
+            slot.view.close()
             return false
         }
         mut index : USize = 0
@@ -67,7 +69,7 @@ namespace:
         buffer.terminal = index.to_i64()
         buffer.terminal_name = name
         buffer.terminal_running = true
-        slot := EditorTerminal(owner = id, terminal = terminal, view = TerminalView.new(font_path, font_size))
+        slot.owner = id
         if index == self.slots.len() { self.slots.push(own slot) }
         else { self.slots.set(index, own slot)! }
         editor.switch_buffer(id)

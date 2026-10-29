@@ -26,33 +26,32 @@ namespace:
     open := proc(mut tabs: TilminalTabs, shell: Str, record: TerminalTabRecord, restored: Bool,
         columns: I64, rows: I64, one_shot: Bool = false, command: Str = "") returns Bool {
         tabs.notice = ""
-        mut terminal := Terminal.new(shell)
+        mut entry := TerminalTab(id = record.id, label = record.label.clone(), terminal = Terminal.new(shell))
         mut directory := record.directory.clone()
         if directory.len() == 0 { directory = get_cwd_str() }
         else if !File.is_dir(directory) { directory = get_cwd_str(); tabs.notice = "saved cwd unavailable, using launch directory" }
-        terminal.session.set_directory(directory)
-        if TERMINAL_TERMINFO.len() > 0 { terminal.session.set_profile("tilminal", TERMINAL_TERMINFO) }
+        entry.terminal.session.set_directory(directory)
+        if TERMINAL_TERMINFO.len() > 0 { entry.terminal.session.set_profile("tilminal", TERMINAL_TERMINFO) }
         if one_shot {
-            if host_os() == "windows" { terminal.session.arg("/C") } else { terminal.session.arg("-c") }
-            terminal.session.arg(command)
-        } else if host_os() != "windows" { terminal.session.arg("-i") }
-        terminal.resize(columns, rows)
+            if host_os() == "windows" { entry.terminal.session.arg("/C") } else { entry.terminal.session.arg("-c") }
+            entry.terminal.session.arg(command)
+        } else if host_os() != "windows" { entry.terminal.session.arg("-i") }
+        entry.terminal.resize(columns, rows)
         if restored {
-            terminal_restore_text(terminal.screen, record.output)
+            terminal_restore_text(entry.terminal.screen, record.output)
             mut message := "Restored output; starting a NEW shell, not reattaching"
             if tabs.notice.len() > 0 { message = format(message, "; ", tabs.notice) }
-            terminal_restore_text(terminal.screen, format("\n[", message, "]\n"))
+            terminal_restore_text(entry.terminal.screen, format("\n[", message, "]\n"))
         }
-        error := terminal.try_start()
+        error := entry.terminal.try_start()
         if error.len() > 0 {
             tabs.notice = format("Cannot start terminal: ", error)
             if !restored { return false }
-            terminal.ended = true
-            terminal_restore_text(terminal.screen, format("\n[", tabs.notice, "]\n"))
+            entry.terminal.ended = true
+            terminal_restore_text(entry.terminal.screen, format("\n[", tabs.notice, "]\n"))
         }
-        mut viewport := TerminalViewport.new()
-        viewport.scroll(terminal.screen, record.offset)
-        entry := TerminalTab(id = record.id, label = record.label.clone(), terminal = terminal, viewport = viewport, error = error)
+        entry.viewport.scroll(entry.terminal.screen, record.offset)
+        entry.error = error
         mut index : USize = 0
         while index < tabs.slots.len() { if !tabs.slots[index].active { break }; index++ }
         if index == tabs.slots.len() { tabs.slots.push(own entry) } else { tabs.slots.set(index, own entry)! }

@@ -17,11 +17,14 @@
   following, are undoable against the new disk baseline, and pause during
   prompts/search. Dirty buffers and missing/unreadable files keep their text.
 
-- [[file:unicode.org][Unicode primitives]] now come from Til core/std (#448): one Str
+- [[file:unicode.org][Unicode primitives]] now come from Til core/std (merged upstream as #458): one Str
   representation, shared UTF-8 decoding/encoding, and Unicode 17.0 grapheme
   operations. Tiled retains editor/terminal integration tests; Til owns the
   generator, property data/license and official conformance corpus. Both hosts,
-  interpreted init/commands and relocated packaging passed with a private SDK.
+  interpreted init/commands and relocated packaging passed with installed Til
+  =0.0.1-4859f9e8d=. Font and terminal resources are constructed directly in
+  their owning records for compatibility with its ownership analysis; failed
+  terminal startup releases the newly allocated view. See [[file:../issues/fixed/34.org][verification]].
 
 - The Linux install target packages Tiled with its matching interpreter assets,
   bindings, native libraries and terminfo. A relocation test removes its private

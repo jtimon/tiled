@@ -12,10 +12,9 @@ TextFont := struct {
     dirty := false
 namespace:
     new := proc(path: Str, size: I32) returns TextFont {
-        font := LoadFontEx(path.c_str, size, Option(ref I32).None, 0)
-        if !IsFontValid(font) || font.texture.id == GetFontDefault().texture.id { panic("cannot load text font: ", path) }
-        SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR)
-        mut result := TextFont(font = font, path = path.clone(), size = size)
+        mut result := TextFont(font = LoadFontEx(path.c_str, size, Option(ref I32).None, 0), path = path.clone(), size = size)
+        if !IsFontValid(result.font) || result.font.texture.id == GetFontDefault().texture.id { panic("cannot load text font: ", path) }
+        SetTextureFilter(result.font.texture, TEXTURE_FILTER_BILINEAR)
         for c in 32..127 { result.codes.add(own c.to_i32()) }
         return result
     }

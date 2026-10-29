@@ -46,7 +46,8 @@ work; committed scalar input delivered by GLFW is handled now.
 
 ** Til core and std implementation
 
-Unicode primitives now come from the installed Til SDK (Til #448). Core
+Unicode primitives now come from the installed Til SDK (merged as Til #458,
+commit =681711b09=). Core
 =Str.from_codepoint=, =read_utf8= and =is_valid_utf8= provide encoding,
 streaming decoding and validation. =Utf8Read= holds the decoded value, next
 byte offset and valid/incomplete flags; it is a result, not a second string
@@ -67,7 +68,9 @@ font resources/rendering. The terminal's =terminal_utf8= and =terminal_decode=
 adapt the same core Str methods, retaining their existing call contracts.
 Scalar cell-width tables and ambiguous-width policy remain in libterminal.
 The [[file:../issues/fixed/15.org][extraction]] preserves byte-offset document/undo/checkpoint contracts.
-Use an installed Til containing #448; older SDKs lack these methods/modules.
+Use an installed Til containing #458; older SDKs lack these methods/modules.
+Installed =0.0.1-4859f9e8d= has been verified with both hosts, ASAN model and
+embedding checks, real Unicode GUI input, and the relocated install test.
 
 ** Regeneration and verification
 
