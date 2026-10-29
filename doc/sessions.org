@@ -97,6 +97,18 @@ the first instance. Reopen that exact name to resume its workspace later.
 The lock is released on process exit/crash; a leftover =.lock= filename does
 not mean a session is still locked.
 
+If a restart seems to miss recently opened buffers, check for another running
+Tiled window and inspect =M-x list-sessions=. A secondary window that found
+=default= in use saves to its allocated =default-PID-N= profile. Closing it with
+the window close button or =C-x C-c= saves that profile; it does not replace the
+original window's profile. Reopen the allocated name explicitly, for example:
+
+#+begin_src sh
+./bin/tiled --session default-12345-1
+#+end_src
+
+A plain launch targets =default=, not the most recently modified profile.
+
 One-shot =tilminal 'command'= invocations do not touch the interactive default
 session. An explicit =--session NAME= opts a one-shot invocation into persistence.
 

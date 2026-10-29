@@ -1,0 +1,27 @@
+# priority: medium
+# category: bugs
+** FIXED #38 Investigate apparent session loss after closing secondary windows
+
+Read-only investigation confirmed that persistence was enabled and an older
+running Tiled instance still held the default session lock. Newer windows had
+saved valid secondary profiles. Their buffers were conserved, but a plain
+launch targets default rather than the last-used secondary profile. The user
+was given the exact profile name needed to reopen the recent workspace.
+
+All inspected primary checkpoints decoded successfully. Inspection reported
+only sizes, counts and lock status, without displaying saved document contents
+or modifying personal session/configuration data or running processes.
+
+Documented the profile-selection behavior and explicit reopen command in
+=doc/sessions.org=. Session-selection policy and application code are unchanged.
+
+*** Verification
+
+Extended =test/session_gui.til= with a private-fixture regression that closes a
+secondary window through WM_DELETE_WINDOW, reopens its allocated session while
+the original window is still running, checks the recovered buffers, and verifies
+the original profile remains intact.
+
+The complete Xvfb session GUI suite passes: normal WM-close/Keep restoration,
+terminal output and file-safe restore, crash recovery/discard sealing,
+fresh/disabled sessions, concurrent isolation and secondary WM-close/reopen.
