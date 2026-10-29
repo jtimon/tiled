@@ -1,0 +1,79 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+import("../src/editor_session")
+import("../src/file_dialogs")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(70) }
+chord := proc(display: Dynamic, key: UPtr) { send(display, 65507, 1); tap(display, key); send(display, 65507, 0); sleep_ms(70) }
+prefix := proc(display: Dynamic, key: UPtr, control: Bool = false) { chord(display, 120); if control { chord(display, key) } else { tap(display, key) } }
+focus := proc(display: Dynamic, window: UPtr) { sleep_ms(150); XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(100) }
+mx := proc(display: Dynamic, name: Str) { send(display, 65513, 1); tap(display, 120); send(display, 65513, 0); type_text(display, name); sleep_ms(150) }
+checkpoint := proc(app: Cmd, pid: I64, path: Str, expected: Str) returns EditorCheckpoint {
+    for _ in 0..200 {
+        mut error : I32 = 0; bytes := workspace_read(path, error)
+        if error == 0 {
+            saved := EditorCheckpoint.decode(bytes)
+            if saved.error == "" {
+                id := saved.editor.nodes[saved.editor.focused].view.buffer
+                if saved.editor.buffers[id].filename == expected { return saved }
+            }
+        }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, format("file picker did not open the expected path: ", expected))
+    return EditorCheckpoint()
+}
+open_file := proc(app: Cmd, pid: I64, display: Dynamic, window: UPtr, selected: Str, path: Str, expected: Str) returns EditorCheckpoint {
+    focus(display, window); prefix(display, 102, true) // C-x C-f.
+    dialog := wait_window(app, pid, "Open file"); focus(display, dialog)
+    chord(display, 108); type_text(display, selected) // Relative names exercise the chooser's initial directory.
+    for _ in 0..100 { if find_window("Open file") == 0 || app.poll() { break }; sleep_ms(50) }
+    require(app, pid, find_window("Open file") == 0, format("picker did not accept: ", selected))
+    focus(display, window)
+    return checkpoint(app, pid, path, expected)
+}
+main := proc() {
+    root := get_cwd_str(); home := format(root, "/tmp/file-open-", process_id().to_str())
+    work := format(home, "/launch directory"); a := format(home, "/alpha é"); b := format(home, "/beta space")
+    for directory : Str in array(Str, work, a, b) { assert(mkdir_p(directory) == 0) }
+    first := format(a, "/one.txt"); next_a := format(a, "/next.txt"); second := format(b, "/two.txt"); next_b := format(b, "/next.txt")
+    File.writefile(first, "FIRST"); File.writefile(next_a, "ALPHA"); File.writefile(second, "SECOND"); File.writefile(next_b, "BETA")
+    File.writefile(format(work, "/next.txt"), "WRONG LAUNCH DIRECTORY")
+    fallback := format(work, "/launch-only.txt"); File.writefile(fallback, "LAUNCH")
+    image := format(b, "/view.svg")
+    File.writefile(image, "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='8'><rect width='16' height='8' fill='red'/></svg>")
+    assert(editor_dialog_directory("/not-a-real-file") == "/")
+    assert(editor_dialog_directory(format(home, "/missing/file.txt")) == format(root, "/"))
+    assert(editor_dialog_directory(format(a, "/back\\slash.txt")) == format(a, "/"))
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    fixture_tiled_init(home, format("config.tile_left = false; config.width = 1000; config.font_path = ", fixture_quote(query.out()),
+        "; config.session.enabled = true; config.session.restore = false; config.session.name = \"picker\"; config.session.interval_ms = 100"))
+    path := format(home, "/.config/tiled/sessions/picker.session")
+    app := Cmd.new(format(root, "/bin/tiled"), first); app.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", "")
+    app.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout()
+    pid := app.start(); window := wait_window(app, pid, "Tiled - one.txt")
+    display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
+    alpha := open_file(app, pid, display, window, "next.txt", path, next_a)
+    assert(alpha.editor.buffers[alpha.editor.nodes[alpha.editor.focused].view.buffer].text == "ALPHA")
+    open_file(app, pid, display, window, second, path, second)
+    beta := open_file(app, pid, display, window, "next.txt", path, next_b)
+    assert(beta.editor.buffers[beta.editor.nodes[beta.editor.focused].view.buffer].text == "BETA")
+    mx(display, "split-right")
+    prefix(display, 98); type_text(display, "one.txt"); checkpoint(app, pid, path, first)
+    split := open_file(app, pid, display, window, "next.txt", path, next_a)
+    assert(split.editor.views().len() == 2)
+    open_file(app, pid, display, window, image, path, image)
+    open_file(app, pid, display, window, "two.txt", path, second)
+    // Cancellation preserves the current buffer.
+    prefix(display, 102, true); dialog := wait_window(app, pid, "Open file"); focus(display, dialog); tap(display, 65307)
+    for _ in 0..100 { if find_window("Open file") == 0 { break }; sleep_ms(50) }
+    require(app, pid, find_window("Open file") == 0, "cancelled picker remained open")
+    focus(display, window); checkpoint(app, pid, path, second)
+    // An unnamed buffer uses launch cwd, not the previous chooser directory.
+    mx(display, "new-tab")
+    open_file(app, pid, display, window, "launch-only.txt", path, fallback)
+    close_app(app, pid, display, window); XCloseDisplay(display)
+    assert(File.readfile(first) == "FIRST" && File.readfile(next_a) == "ALPHA" && File.readfile(next_b) == "BETA")
+    println("PASS: file picker follows the focused file/image directory, handles spaces/Unicode, preserves cancellation and uses launch cwd for unnamed buffers")
+}

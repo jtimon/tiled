@@ -1,4 +1,25 @@
 mode lib
+import("std/file")
+import("std/sys")
+
+get_cwd_str := ext_proc() returns Str {}
+
+editor_dialog_directory := proc(filename: Str) returns Str {
+    mut directory := get_cwd_str()
+    mut separator := filename.rfind("/")
+    windows := host_os() == "windows"
+    if windows {
+        backslash := filename.rfind("\\")
+        if backslash > separator { separator = backslash }
+    }
+    if separator >= 0 {
+        candidate := filename.substr(0, (separator + 1).to_usize())
+        if File.is_dir(candidate) { directory = candidate.clone() }
+    }
+    // A trailing separator means a directory, not a suggested filename.
+    if !directory.ends_with("/") && !(windows && directory.ends_with("\\")) { directory = format(directory, "/") }
+    return directory
+}
 
 // Bind the native result once. A switch directly over the effectful call in
 // the installed mode-gui helpers can reopen the chooser while matching cases.

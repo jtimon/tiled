@@ -43,6 +43,8 @@ main := proc() {
         } else if variant == "preferred" {
             fixture_tiled_init(home, "config.scratch_text = \"LEGACY\"; config.draft_text = \"DRAFT\"")
             suffix = "DRAFT"
+        } else {
+            fixture_tiled_init(home, "config.draft_text = \"\"")
         }
         app := Cmd.new(format(root, "/bin/tiled"), "--no-session")
         app.cwd(dir).env("HOME", home).env("XDG_CONFIG_HOME", "").env("LC_ALL", "C")

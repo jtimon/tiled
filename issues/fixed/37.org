@@ -1,0 +1,27 @@
+# priority: medium
+# category: bugs
+** FIXED #37 Start the file picker in the active file's directory
+
+The open command passed an empty directory hint to the native picker. It now
+passes the containing directory of the file in the focused buffer, including
+image buffers. A trailing separator makes the hint a directory rather than a
+preselected filename. Unnamed buffers and unavailable containing directories
+fall back to the application's launch cwd. No process-directory change is used.
+
+Path handling preserves filesystem roots and uses Windows backslash separators
+only on Windows, allowing literal backslashes in POSIX filenames.
+
+*** Verification
+
+- =./make.til=: both hosts build with installed Til =0.0.1-4859f9e8d=.
+- New =test/file_open_gui.til= under Xvfb: real relative-name selection from two
+  directories with identical basenames and a launch-cwd decoy, spaces/Unicode,
+  split focus/buffer switching, image buffers, cancellation and unnamed-buffer
+  fallback after earlier chooser navigation. Checkpoints verify the exact
+  selected paths and document contents. Root, missing-directory and POSIX
+  backslash handling are checked too. Uses private config/files/sessions.
+- =test/session_startup_gui.til= under Xvfb: first-run creation, ordinary
+  opening, file/tab/cursor restoration and explicit session overrides PASS.
+- =test/draft_save_gui.til= under Xvfb: filename suggestions, cancellation,
+  Save As and subsequent direct saves PASS. Its empty-draft fixture is now
+  explicit, since first-run starter configuration provides welcome text.

@@ -99,7 +99,8 @@ editor_save_buffer := proc(mut editor: EditorState, id: USize, mut message: Str)
 }
 
 editor_open := proc(mut editor: EditorState) returns Bool {
-    selected := editor_open_dialog("Open file", "")
+    ref buffer : EditorBuffer = editor.buffers[editor.nodes[editor.focused].view.buffer]
+    selected := editor_open_dialog("Open file", editor_dialog_directory(buffer.filename))
     if selected.len() == 0 { return false }
     path := editor_file_path(selected)
     editor.show_buffer(path, File.readfile(path))
