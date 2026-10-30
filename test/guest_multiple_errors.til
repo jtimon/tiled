@@ -1,0 +1,70 @@
+mode gui
+import("../src/tiled_init")
+import("../gen/tiled_runtime")
+
+GuestPolicyError := struct { code: I64 = 0; message := "" }
+MultiBufferCommand := proc() throws TiledBufferError, GuestPolicyError
+ReversedCommand := proc() throws GuestPolicyError, TiledBufferError
+
+main := proc() {
+    home := format(get_cwd_str(), "/tmp/guest-multiple-errors-", process_id().to_str()); assert(mkdir_p(home) == 0)
+    path := format(home, "/init.til")
+    source := format("mode lib\nGuestPolicyError := struct { code: I64 = 0; message := \"\" }\n",
+        "Action := proc() throws TiledBufferError, GuestPolicyError\nmessage := format(\"guest \", \"policy failure\")\n",
+        "make := func() returns Action { calls := 0; return proc() throws TiledBufferError, GuestPolicyError [own mut calls] { calls = calls + 1; ",
+        "h := tiled_current_buffer()?; text := tiled_buffer_text(h)?; ",
+        "if text == \"buffer\" { tiled_buffer_replace(h, 999, 0, \"bad\")? }; ",
+        "if text == \"policy\" { tiled_buffer_insert(h, \"X\")?; throw GuestPolicyError(code = 22, message = message.substr(6, 14)) }; ",
+        "if text == \"panic\" { panic(\"multiple-error panic\") }; if text == \"exit\" { exit(0) }; ",
+        "tiled_buffer_insert(h, format(\"[\", calls.to_str(), \"]\"))? } }\nchecked := make()\ninit := proc() { noop_proc() }\n")
+    File.writefile(path, source)
+    mut vm := TilVm.new(TILED_SDK); mut guests := EditorGuestCommands()
+    failure := tiled_load_init(vm, guests, path); if failure.is_some() { panic(failure.unwrap().to_str()) }
+    mut callback := vm.lookup("checked", MultiBufferCommand)!
+    // Every declared error, including order and the second schema, is checked.
+    mut reversed := false; mut incomplete := false; mut registry := false
+    vm.lookup("checked", ReversedCommand)?
+    catch (err: TilVmError) { reversed = err.to_str().contains("signature mismatch") }
+    vm.lookup("checked", GuestBufferCommand)?
+    catch (err: TilVmError) { incomplete = err.to_str().contains("signature mismatch") }
+    guests.add(vm, "checked", "checked", true)?
+    catch (err: TilVmError) { registry = err.to_str().contains("signature mismatch") }
+    assert(reversed && incomplete && registry && guests.entries.len() == 0)
+    mut adapter := false
+    call_throwing(TiledBufferError)(callback)?
+    catch (err: TiledBufferError) { panic("wrong adapter executed the callback") }
+    catch (err: TilVmError) { adapter = err.to_str().contains("exactly one declared guest error") }
+    assert(adapter)
+    mut kept_buffer := TiledBufferError(); mut kept_policy := GuestPolicyError()
+    for input : Str in array(Str, "buffer", "policy", "panic", "exit", "ok") {
+        live_editor_begin("", input)
+        ref mut editor : EditorState = live_editor_state()
+        editor.begin_edit_command("multiple-errors")
+        mut kind : I64 = 0
+        call_throwing(MultiBufferCommand)(callback)?
+        catch (err: TiledBufferError) { kept_buffer = err.clone(); kind = 1 }
+        catch (err: GuestPolicyError) { kept_policy = err.clone(); kind = 2 }
+        catch (err: TilVmError) {
+            if input == "panic" { assert(err.to_str().contains("multiple-error panic")) }
+            else { assert(input == "exit" && err.exit_status.unwrap() == 0) }
+            kind = 3
+        }
+        editor.end_edit_command(); assert(editor.undo_token == 0)
+        if input == "buffer" { assert(kind == 1 && editor.buffers[0].text == input && editor.buffers[0].undo.nodes.len() == 0) }
+        else if input == "policy" { assert(kind == 2 && editor.buffers[0].text == "Xpolicy" && editor.undo_edit() && editor.buffers[0].text == input) }
+        else if input == "panic" || input == "exit" { assert(kind == 3 && editor.buffers[0].text == input) }
+        else { assert(kind == 0 && editor.buffers[0].text == "[5]ok" && editor.undo_edit() && editor.buffers[0].text == input) }
+        live_editor_close()
+    }
+    own callback.delete(); own guests.delete(); own vm.delete()
+    assert(kept_buffer.message.contains("outside") && kept_policy.code == 22 && kept_policy.message == "policy failure")
+    File.writefile(path, source.replace("code: I64", "code: I32"))
+    mut bad_vm := TilVm.new(TILED_SDK); mut bad_guests := EditorGuestCommands()
+    bad_load := tiled_load_init(bad_vm, bad_guests, path); if bad_load.is_some() { panic(bad_load.unwrap().to_str()) }
+    mut schema := false
+    bad_vm.lookup("checked", MultiBufferCommand)?
+    catch (err: TilVmError) { schema = err.to_str().contains("shared callback error schema") }
+    assert(schema)
+    own bad_guests.delete(); own bad_vm.delete()
+    println("PASS: multiple declared callback errors, native live-buffer propagation, partial-edit undo, owned payloads after teardown, panic/exit recovery and full signature/schema validation")
+}

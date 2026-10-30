@@ -1,0 +1,60 @@
+# priority: medium
+# category: cleanups
+** FIXED #41 Verify multiple-error callbacks and completed borrowed containers
+
+Resolution: /usr/local/bin/til now reports 0.0.1-9bc23073e and its matching SDK
+provides call_throwing(Signature) for named signatures with multiple declared
+errors, alongside call_throwing(E) for a single error. Both hosts build with
+the new installed pair without application compatibility changes. The build
+regenerated doc/til-dependency.org from the actual compiler version.
+
+Added test/guest_multiple_errors.til: real native live-buffer errors and a
+second shared policy-error record cross the retained callback boundary as typed
+owned errors. Captured state, partial-edit undo, panic/exit recovery, signature
+order/incomplete-contract rejection, wrong adapter rejection, second-schema
+validation and payload ownership after callback/VM teardown pass ASAN with empty
+runtime PATH. The command registry retains its explicit TiledBufferError API
+and rejects a callback with an additional error type. Updated SDK documentation
+to describe the full-signature adapter and current registry scope.
+
+Verification with installed Til 0.0.1-9bc23073e:
+- ./make.til built Tiled and tilminal.
+- ASAN, empty runtime PATH: guest_multiple_errors and guest_throwing_model.
+- ASAN: init_model, guest_commands_model, live_buffers_model, unicode_editing,
+  session_zoom, session_model, session_store, session_resume, session_browser,
+  editor_terminal_model and terminal_model.
+- guest_transform and guest_shared passed with their ASAN native hosts and
+  empty runtime PATH, including retained captures and library-owned state.
+- Xvfb: init_gui, guest_commands_gui, live_buffers_gui, zoom_gui,
+  session_zoom_gui, session_resume_gui, tilminal_session_gui and terminal_gui.
+- Relocated install_gui passed with /usr/local/lib/til, private build inputs
+  removed and empty runtime compiler PATH. build_cache passed reuse, SDK/source
+  invalidation, failed-build recovery and missing-output rebuild checks.
+- Fixture files, configuration and session data are private under tmp/.
+- git diff --check passed.
+
+*** Original scope and installation blocker
+
+Review the installed Til upgrade containing multiple declared retained-callback
+errors (24c539d82) and completed borrowed Array/Map/Set support (#433, dbe8f7c3e).
+Build both hosts and exercise checked callback signatures/error payloads plus
+application container/resource/session regressions against the installed SDK.
+
+Initial inspection: /usr/local/bin/til and its matching installed SDK still
+report fd7fd3b79 and expose the single-error adapter. The reference checkout has
+the newer commits. Recheck installed revision/API; do not substitute the checkout
+compiler or manually relabel generated dependency provenance.
+
+Previously blocked after rechecking: type -a til listed only /usr/local/bin/til and til -v
+still reports 0.0.1-fd7fd3b79. The installed SDK's invoke_throwing explicitly
+requires exactly one declared guest error, and call_throwing accepts E: Type.
+The reference checkout is at 1ec7e4ba0 and contains 24c539d82 and dbe8f7c3e,
+but those sources are not the installed compiler/SDK pair used by this project.
+Need the updated installed pair (or its actual installed path) to verify the
+multiple-error API and completed #433 container implementation.
+
+The available installed revision still builds both hosts and passes ASAN
+guest_throwing_model, session_zoom/model/store/resume/browser, GUI
+zoom/render/session/recovery/first-run/terminal checks and relocated install_gui.
+These verify existing single-error callbacks and current application behavior;
+they do not establish compatibility with the announced upgrade.

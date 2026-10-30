@@ -23,6 +23,13 @@ checks, ASAN checkpoint tests, installed-library consumers and all ten GUI
 drivers, including the existing compiled user-config loader. No application
 source changes were needed for this upgrade.
 
+The installed =9bc23073e= upgrade also builds both hosts without application
+compatibility changes. Verification covers completed borrowed containers through
+application ownership/model/session checks, multiple declared retained-callback
+errors through the named-signature adapter, native/guest library sharing, GUI
+startup/zoom/recovery/terminals, relocated packaging and build-cache invalidation.
+See [[file:tilvm.org][TilVm integration]] and [[file:../issues/fixed/41.org][the verification record]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

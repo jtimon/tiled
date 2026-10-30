@@ -14,8 +14,13 @@
   checkpoints validate numeric bounds and preserve older workspaces; isolated
   model and real close/reopen tests cover the new state.
 
-- Installed Til =0.0.1-fd7fd3b79= builds both hosts. General guest commands now
-  accept =throws TiledBufferError= and propagate checked live-buffer errors via
+- Installed Til =0.0.1-9bc23073e= builds both hosts. Its completed borrowed-container
+  support passes application ownership/session regressions without source changes.
+  The SDK's named-signature multiple-error callback adapter passes ASAN with real
+  live-buffer calls, checked schemas, owned errors and panic/exit recovery.
+  Startup, Unicode, zoom/session/terminal GUI paths, shared-library consumers,
+  relocated installation and build-cache invalidation also pass. See [[file:../issues/fixed/41.org][SDK verification]].
+  General guest commands accept =throws TiledBufferError= and propagate checked live-buffer errors via
   the SDK's typed retained-callback adapter. Existing nonthrowing commands keep
   their registration API; partial edits remain grouped for undo. See [[file:live-buffers.org][live buffers]].
 

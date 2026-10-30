@@ -129,10 +129,12 @@ compiled init loader.
 
 *** Throwing retained callbacks
 
-Installed Til =0.0.1-fd7fd3b79= adds =call_throwing(E)= for retained guest callbacks
-with one shared declared error schema. The SDK checks type name, fields and
-layout, then returns an owned host error through ordinary throw lowering.
-Panic, exit and validation/evaluation errors remain =TilVmError=.
+Installed Til =0.0.1-9bc23073e= supports both =call_throwing(E)= for one shared
+declared error schema and =call_throwing(Signature)= for a named callback
+signature with multiple declared errors. The SDK checks the signature, error
+order, type names, fields and layout, then raises an owned host error through
+ordinary throw lowering. Panic, exit and validation/evaluation errors remain
+=TilVmError=.
 
 Tiled's general-command registry accepts both zero-argument nonthrowing commands
 and =proc() throws TiledBufferError=. Registration checks the contract without
@@ -152,11 +154,38 @@ do not imply rollback. Callback handles still die before their VM, and returned
 error values remain usable after teardown. The selected-text registry's contract
 is =proc(Str) returns Str=.
 
-The SDK supports one scalar/Str or inline scalar/Str-field error record; arbitrary
-record arguments/results, nested/reference-field errors and multiple declared
-guest errors remain outside that callback boundary. Tiled's registry checks the
-specific shared =TiledBufferError= contract. The native buffer dispatcher continues
-to return reply values so its checked wrappers raise errors local to each caller.
+For direct TilVm calls with multiple declared errors, pass the full named
+signature to both lookup and the adapter:
+
+#+begin_src til
+PolicyError := struct { code: I64 = 0; message := "" }
+Operation := proc() throws TiledBufferError, PolicyError
+mut callback := vm.lookup("operation", Operation)!
+call_throwing(Operation)(callback)?
+catch (err: TiledBufferError) { println(err.message) }
+catch (err: PolicyError) { println(err.message) }
+catch (err: TilVmError) { println(err.to_str()) }
+#+end_src
+
+Each declared error must have a shared supported schema: scalar/Str or an inline
+record with scalar/Str fields. Nested/reference-field errors remain outside that
+boundary. Tiled's command registry checks its specific shared =TiledBufferError=
+contract; arbitrary additional error types are not part of =tiled_command=
+registration. The native buffer dispatcher continues to return reply values so
+its checked wrappers raise errors local to each caller.
+
+=test/guest_multiple_errors.til= exercises the SDK's full-signature adapter with
+real live-buffer calls and a second shared error record. It checks native errors,
+partial-edit undo, captured state, payload ownership after VM teardown,
+panic/exit recovery, error-order/incomplete-contract rejection and validation of
+the second error's schema. It also verifies that the command registry rejects
+contracts outside its supported API. Run with the installed SDK and no compiler
+on the runtime PATH:
+
+#+begin_src sh
+til build --usize=64 --asan -o tmp/check_guest_multiple_errors -c tmp/check_guest_multiple_errors.c test/guest_multiple_errors.til
+env PATH= ./tmp/check_guest_multiple_errors
+#+end_src
 
 ** Interpreted startup
 
