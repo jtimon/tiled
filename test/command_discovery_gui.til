@@ -55,9 +55,9 @@ main := proc() {
         "init := func(mut config: TiledConfig) { config.tile_left = false; config.session.enabled = false; ",
         "config.commands.command(\"marker\", marker); config.commands.bind(\"text\", \"F8\", \"save-buffer\") }\n"))
     fixture_tilminal_init(home, format(
-        "mode lib\nmarker := proc(mut terminal: Terminal, mut viewport: TerminalViewport) { viewport.selection.clear(); terminal.event(90, 2, 1) }\n",
-        "init := func(mut config: TilminalConfig) { config.session.enabled = false; config.commands.command(\"marker\", marker); ",
-        "config.commands.bind(\"global\", \"F4\", \"execute-command\") }\n"))
+        "mode lib\nmarker := proc() throws TilminalError { h := tilminal_current_terminal()?; tilminal_clear_selection(h)?; tilminal_send(h, Str.from_byte(26))? }\n",
+        "init := proc() { mut config := tilminal_options(); config.session.enabled = false; tilminal_configure(config); tilminal_command(\"marker\", \"marker\"); ",
+        "tilminal_bind(\"global\", \"F4\", \"execute-command\") }\n"))
     query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
     font_path := query.out()
     InitWindow(960, 80, "terminal GUI reference".c_str); SetWindowPosition(0, 1100); SetExitKey(0)

@@ -107,8 +107,8 @@ Tilminal already has one window-wide bar, shown by default. Its tabs own
 independent shells/screens/input state and viewports. =Ctrl+Shift+T/W= creates/
 closes a terminal tab; =Ctrl+PageUp/PageDown= switches, shift moves, and
 =Ctrl+Shift+B= toggles visibility. Mouse selection/close/new/reorder also work.
-Its init still uses =config.tabs_visible= as the fresh-workspace default and
-restores its previous visibility choice. These are terminal tabs, separate from
+Its [[file:tilminal-config.org][interpreted init]] publishes =tabs_visible= through =tilminal_configure=;
+current init/reload visibility wins over saved UI flags. These are terminal tabs, separate from
 Tiled's Emacs-style layout tabs.
 
 Hidden terminals keep pumping output and retain their last size. New tabs use

@@ -1,0 +1,60 @@
+mode lib
+import("tilminal_tabs")
+api := import("../gen/tilminal_startup_api")
+
+TerminalRequest := api.TilminalRequest
+TerminalReply := api.TilminalReply
+TilminalHandle := struct { token: I64; tab: I64 }
+priv mut live_tabs := TilminalTabs()
+priv mut live_open := false
+priv mut live_writable := true
+priv mut handles := Vec(TilminalHandle).new()
+priv mut next_handle: I64 = 1
+
+priv terminal_index := proc(handle: I64) returns I64 {
+    noop_proc()
+    for value : TilminalHandle in handles {
+        if value.token != handle { continue }
+        for slot : USize in live_tabs.order.items { if live_tabs.slots[slot].id == value.tab { return slot.to_i64() } }
+    }
+    return -1
+}
+priv terminal_handle := proc() returns I64 {
+    noop_proc(); id := live_tabs.slots[live_tabs.current].id
+    for value : TilminalHandle in handles { if value.tab == id { return value.token } }
+    result := next_handle; next_handle++
+    handles.push(own TilminalHandle(token = result.clone(), tab = id.clone())); return result
+}
+priv terminal_dispatch := proc(request: TerminalRequest) returns TerminalReply {
+    noop_proc()
+    if !live_open || live_tabs.order.items.len() == 0 { return TerminalReply(error = "No live terminal is attached") }
+    if request.operation == 0 { return TerminalReply(handle = terminal_handle()) }
+    index := terminal_index(request.handle)
+    if index < 0 { return TerminalReply(error = "Stale or invalid terminal handle") }
+    slot := index.to_usize(); ref mut entry : TerminalTab = live_tabs.slots[slot]
+    if request.operation == 1 { return TerminalReply(text = terminal_saved_output(entry.terminal.screen)) }
+    if slot != live_tabs.current { return TerminalReply(error = "This operation requires the active terminal") }
+    if request.operation == 2 { return TerminalReply(text = entry.viewport.selection.text(entry.terminal.screen)) }
+    if !live_writable { return TerminalReply(error = "Terminal actions are unavailable during init") }
+    if request.operation == 3 || request.operation == 4 {
+        if entry.terminal.ended || entry.terminal.session.state() != 1 { return TerminalReply(error = "Terminal is not running") }
+        entry.viewport.offset = 0; entry.viewport.selection.clear()
+        if request.operation == 3 {
+            if !entry.terminal.session.send(request.text) { return TerminalReply(error = "Terminal stopped while sending input") }
+        } else { entry.terminal.paste(request.text) }
+    } else if request.operation == 5 { entry.viewport.selection.clear() }
+    else if request.operation == 6 {
+        if request.lines < -1000000 || request.lines > 1000000 { return TerminalReply(error = "Scroll distance is out of range") }
+        entry.viewport.scroll(entry.terminal.screen, request.lines)
+    } else { return TerminalReply(error = "Unknown terminal operation") }
+    return TerminalReply()
+}
+live_tilminal_adopt := proc(own tabs: TilminalTabs) {
+    assert(!live_open); move(TilminalTabs, live_tabs, own tabs)
+    handles.clear(); live_open = true; live_writable = true; api.tilminal_host_attach(terminal_dispatch)
+}
+live_tilminal_state := proc() returns ref TilminalTabs { noop_proc(); assert(live_open); return live_tabs }
+live_tilminal_write_mode := proc(writable: Bool) returns Bool { noop_proc(); old := live_writable; live_writable = writable; return old }
+live_tilminal_close := proc() {
+    api.tilminal_host_detach(); live_tabs.close(); handles.clear(); live_open = false; live_writable = true; live_tabs = TilminalTabs()
+}

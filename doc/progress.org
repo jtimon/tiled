@@ -4,6 +4,14 @@
 
 ** Implemented and exercised
 
+- Tilminal now interprets zero-argument init/helpers in-process through its own
+  =tilminal-api= prelude/shared settings library and checked live-terminal API.
+  =M-x reload-config= validates a fresh VM/fonts before adoption, preserves
+  working configuration on failure and keeps shell PIDs/state, screen/input,
+  tabs, scrollback and same-size selections. Fonts/PTY metrics, visibility and
+  checkpoint timing update live. ASAN/private GUI tests use empty runtime
+  compiler PATH; the compiled GUI-child loader is removed. See [[file:tilminal-config.org][tilminal configuration]].
+
 - [[file:frames.org][Native editor frames]] share live buffers/undo, one configuration VM and
   terminal owners. =C-x 5 b= reuses an eligible displayed buffer window or opens
   a frame, =C-x 5 2= explicitly creates, =C-x 5 0= deletes, and =C-x 5 o= cycles.

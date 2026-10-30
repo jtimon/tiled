@@ -1,0 +1,41 @@
+mode lib
+
+TilminalSessionSettings := struct { enabled := true; restore := true; name := "default"; interval_ms: I64 = 2000 }
+TilminalSettings := struct { font_path := ""; font_size: I32 = 28; tabs_visible := true; session: TilminalSessionSettings }
+TilminalBinding := struct { map := ""; keys := ""; command := ""; repeat := false; remove := false }
+TilminalCommand := struct { name := ""; symbol := "" }
+priv mut settings := TilminalSettings(session = TilminalSessionSettings())
+priv mut bindings := Vec(TilminalBinding).new()
+priv mut commands := Vec(TilminalCommand).new()
+
+tilminal_reset := proc() { noop_proc(); settings = TilminalSettings(session = TilminalSessionSettings()); bindings.clear(); commands.clear() }
+tilminal_options := proc() returns TilminalSettings { noop_proc(); return settings.clone() }
+tilminal_configure := proc(value: TilminalSettings) { noop_proc(); settings = value.clone() }
+tilminal_bind := proc(map: Str, keys: Str, command: Str, repeat: Bool = false) {
+    noop_proc(); bindings.push(own TilminalBinding(map = map.clone(), keys = keys.clone(), command = command.clone(), repeat = repeat))
+}
+tilminal_unbind := proc(map: Str, keys: Str) {
+    noop_proc(); bindings.push(own TilminalBinding(map = map.clone(), keys = keys.clone(), remove = true))
+}
+tilminal_binding_count := proc() returns USize { noop_proc(); return bindings.len() }
+tilminal_binding_at := proc(index: USize) returns TilminalBinding { noop_proc(); return bindings[index].clone() }
+tilminal_command := proc(name: Str, symbol: Str) {
+    noop_proc(); value := TilminalCommand(name = name.clone(), symbol = symbol.clone())
+    for i in 0..commands.len() { if commands[i].name == name { commands.set(i, own value)!; return } }
+    commands.push(own value)
+}
+tilminal_command_count := proc() returns USize { noop_proc(); return commands.len() }
+tilminal_command_at := proc(index: USize) returns TilminalCommand { noop_proc(); return commands[index].clone() }
+
+// Value-only native dispatch. Checked source wrappers raise caller-local errors.
+TilminalRequest := struct { operation: I64 = 0; handle: I64 = 0; text := ""; lines: I64 = 0 }
+TilminalReply := struct { error := ""; text := ""; handle: I64 = 0 }
+TilminalHostDispatch := proc(TilminalRequest) returns TilminalReply
+priv mut host := Option(TilminalHostDispatch).None
+tilminal_host_attach := proc(callback: TilminalHostDispatch) { noop_proc(); host = Option(TilminalHostDispatch).Some(callback) }
+tilminal_host_detach := proc() { noop_proc(); host = Option(TilminalHostDispatch).None }
+tilminal_terminal_request := proc(request: TilminalRequest) returns TilminalReply {
+    noop_proc()
+    if host.is_none() { return TilminalReply(error = "No live tilminal is attached") }
+    callback := host.unwrap(); return callback(request)
+}

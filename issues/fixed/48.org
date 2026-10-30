@@ -1,0 +1,69 @@
+# priority: medium
+# category: features
+** FIXED #48 Interpret tilminal configuration and reload it without restarting shells
+
+Resolution: tilminal now evaluates zero-argument init/helpers in-process through
+an implicit tilminal-api prelude and its own generated startup settings/dispatch
+library. Startup no longer launches til run, writes a generated entry point or
+replaces the GUI. Removed the obsolete compiled-child loader. The new value-only
+terminal API uses stable checked handles and TilminalError; native processes and
+Terminal records stay in one live owner. Explicit compiled hosts retain their
+native callback/config API.
+
+M-x reload-config prepares a fresh VM from defaults, validates settings/keymaps/
+retained plain or throwing commands and prepares font replacements before
+adopting. Removed commands/overrides disappear; failed candidates preserve the
+working generation and source diagnostics. Candidate module/init terminal actions
+are blocked. A shared GuestVmOwner abstraction keeps callback session addresses
+stable and releases handles before their VM in both host configurations.
+
+Fonts/metrics, tab visibility and checkpoint interval update live. Session
+enabled/restore/name remain startup policy with the current writer and CLI flags
+preserved. Existing tabs/processes/screens/input/scrollback/selection remain;
+normal font/visibility-driven PTY resizing can invalidate selections as before.
+Init/reload visibility now wins over saved UI flags. Updated sample/helpers/tests
+and documented the new user contract and manual conversion from native init.
+No personal configuration migration or legacy-path fallback was introduced.
+
+Verification with installed Til 0.0.1-3515db554:
+- ./make.til built both hosts and generated both startup APIs/libraries.
+- New tilminal_init_model passed ASAN with empty runtime PATH: real PTY sends,
+  retained captures, settings/maps/callback rollback, blocked init actions,
+  selection/screen preservation, removed/fresh commands, nonthrowing commands,
+  panic/exit recovery, stale handles and repeated owner/VM teardown.
+- New tilminal_init_gui passed Xvfb with empty runtime compiler PATH and an
+  unrelated cwd: selected XDG/helper loading, same GUI PID, live callbacks and
+  binding removal, syntax/keymap/init/action/font/missing-file failure recovery,
+  tabs/selection/scrollback/profile retention, same active/hidden shell PIDs and
+  shell state, and live font/PTY geometry changes. Fixture waits for mapping and
+  terminal readiness/pumping rather than assuming the window/PTY is ready.
+- Existing Xvfb keymap_gui, command_discovery_gui, terminal_font_gui,
+  unicode_gui, tabs_gui, terminal_gui, tilminal_session_gui and
+  terminal_scrollback_gui passed with interpreted tilminal fixtures.
+- Tiled config_reload_model, guest_throwing_model and guest_nested_callbacks
+  passed ASAN with empty runtime PATH; tabs passed ASAN with normal PATH for its
+  external process-reaping checks. Tiled config_reload_gui also passed Xvfb.
+- Relocated install_gui passed with private build inputs removed and empty
+  compiler PATH. build_cache passed reuse/invalidation/failure recovery and now
+  verifies regeneration of a missing tilminal_startup_api.til as well.
+- All fixture files/configuration/sessions are private under tmp/.
+- git diff --check passed.
+
+*** Original scope
+
+Replace the compiled GUI-child init loader with installed public TilVm startup,
+matching Tiled's implicit host API and validated fresh-VM reload. Use tilminal's
+own zero-argument init(), settings/bindings/command declarations and small checked
+live-terminal API; native Terminal/process owners never cross callback values.
+Retain explicit compiled-host callbacks for native consumers/test fixtures.
+
+M-x reload-config must replace removed/changed bindings and retained callbacks
+only after validation, retain the working generation on failure, and preserve
+terminal processes/screens/input/selection/scrollback/tabs/current session writer.
+Apply fonts/metrics, tab visibility and checkpoint interval live. Startup needs
+no compiler executable, temporary generated entry point or replacement GUI.
+Keep configuration roots and host contexts separate; no legacy-path fallback or
+automatic personal-config migration. Verify private fixtures, ASAN ownership,
+real GUI callback/reload/error recovery and empty runtime compiler PATH.
+
+Related: [[file:5.org][#5 extensible commands/configuration]], [[file:../fixed/42.org][#42 Tiled reload]].

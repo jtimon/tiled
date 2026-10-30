@@ -26,7 +26,7 @@ the path change for the existing hosts. The WM entry point remains a design
 contract until the WM host exists. Common preferences can be shared through
 explicit Til helper imports; hosts do not automatically load each other's init.
 Each host supplies its own API context (eventually a prelude for each embedded
-configuration VM; tilminal currently still has its compiled init loader).
+configuration VM; both existing hosts now use their own interpreted init/API).
 
 Navigation bindings can differ independently: for example, =Super+h= focuses
 an external window in the WM while =C-x o= changes an internal editor view.

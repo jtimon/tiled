@@ -1,5 +1,6 @@
 mode lib
 import("std/tilvm")
+import("guest_vm")
 import("editor_config")
 import("guest_commands")
 import("runtime_paths")
@@ -88,11 +89,7 @@ namespace:
 }
 // Callbacks borrow the VM's session address. Move this owning pointer, never
 // the loaded TilVm value itself, when returning/adopting a candidate.
-TiledVmOwner := struct {
-    own vm : TilVm
-namespace:
-    priv clone := func(_owner: TiledVmOwner) returns TiledVmOwner { panic("configuration VMs cannot be cloned") }
-}
+TiledVmOwner := GuestVmOwner
 TiledConfigCandidate := struct {
     vm : TiledVmOwner
     guests := EditorGuestCommands()

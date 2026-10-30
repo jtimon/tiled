@@ -1,0 +1,10 @@
+mode lib
+import("std/tilvm")
+
+// Retained callbacks borrow the session's address. Move this owner, not a
+// loaded TilVm value, while preparing and adopting configuration generations.
+GuestVmOwner := struct {
+    own vm : TilVm
+namespace:
+    priv clone := func(_owner: GuestVmOwner) returns GuestVmOwner { panic("configuration VMs cannot be cloned") }
+}

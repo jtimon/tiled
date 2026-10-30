@@ -64,6 +64,13 @@ startup_library := proc(opt: Str, sdk: Str) {
     // Retain the convenience copy; the canonical example needs no path rewriting.
     File.writefile("gen/tiled_init.til", File.readfile("defaults/init.til"))
     for name : Str in array(Str, "emacs_defaults.til", "vim_defaults.til") { File.writefile(format("gen/", name), File.readfile(format("defaults/", name))) }
+    Cmd.new("til", "build", "--cpu=baseline", "--usize=64", opt,
+        "-c", "gen/tilminal_startup.c", "lib/libtilminal/tilminal_startup.til").run_checked()
+    terminal_library := format(get_cwd_str(), "/gen/lib/libtilminal_startup", suffix)
+    terminal_binding := File.readfile("gen/til/tilminal_startup.til")
+    terminal_helpers := File.readfile("lib/libtilminal/live_api.til").strip_prefix("mode lib\n").replace("import(\"../../gen/til/tilminal_startup\")\n", "")
+    File.writefile("gen/tilminal_startup_api.til", format("mode lib\n",
+        terminal_binding.replace("link(\"tilminal_startup\")", format("link(\"", terminal_library.replace("\\", "\\\\").replace("\"", "\\\""), "\")")), "\n", terminal_helpers))
 }
 
 select_api := proc(mode: Str, prefix: Str = "") {

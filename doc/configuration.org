@@ -96,7 +96,8 @@ tiled_bind("global", "F5", "reload-config")
 #+end_src
 
 Reload is available from Tiled text, image and terminal contexts, outside prompts.
-Standalone tilminal retains its separate compiled startup loader.
+Standalone tilminal has its own [[file:tilminal-config.org][interpreted configuration and reload API]], using
+the same candidate-validation approach while preserving live terminal sessions.
 
 ** Exiting with unsaved edits
 
@@ -426,9 +427,10 @@ configure_sessions := func(mut config: TiledSettings) {
 #+end_src
 
 Standalone tilminal loads =~/.config/tilminal/init.til= (under the same XDG root
-rules), defining
-=init(mut config: TilminalConfig)=, with =commands=, =session=, =font_path=, =font_size= and =tabs_visible= fields;
-copy [[file:../defaults/tilminal.til][defaults/tilminal.til]] as a starting point. Embedded terminal panes
+rules), defining zero-argument =init()=. Use =tilminal_options/configure= for
+=session=, =font_path=, =font_size= and =tabs_visible= settings, and
+=tilminal_bind/unbind/command= for keys and guest commands. Copy
+[[file:../defaults/tilminal.til][defaults/tilminal.til]] as a starting point; see [[file:tilminal-config.org][the full terminal API]]. Embedded terminal panes
 use Tiled's command configuration instead of separately loading this file.
 
 For example, in Tiled's =init()=:
@@ -440,7 +442,7 @@ tiled_bind("terminal", "C-S-v", "forward-key", true)
 
 See [[file:keybindings.org][keymap precedence, prefixes and callback examples]]. The separate
 [[file:keybindings.til][keybindings.til]] retains the older, broader future API sketch.
-Tilminal continues using =config.commands.bind(...)= in its compiled init.
+Tilminal uses the corresponding =tilminal_bind(...)= calls in its interpreted init.
 
 ** Window size
 
@@ -541,6 +543,7 @@ Further live editor operations remain follow-ups in [[file:../issues/open/5.org]
 init API. Tests of native callbacks compile their own explicit
 fixtures; startup tests exercise the real executable and interpreter.
 
-Standalone tilminal still uses the interim =til run= loader: it generates a
-temporary entry point under =tmp/= and runs the configured GUI child. That
-loader requires the installed compiler and source checkout at runtime.
+Standalone tilminal now uses its own shared settings/checked terminal API and
+TilVm loader. =M-x reload-config= validates a fresh VM and replacement fonts
+before swapping generations. Neither startup nor reload runs a compiler or
+restarts the GUI/shells. See [[file:tilminal-config.org][tilminal configuration and live commands]].

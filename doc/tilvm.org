@@ -124,8 +124,9 @@ clear; keep =mode lib= for the existing module-plus-init protocol for now.
 Tiled uses TilVm for startup configuration and live general/selected-text commands.
 =src/guest_transform.til= applies checked guest results to editor state;
 =src/guest_commands.til= retains and dispatches those typed handles without
-coercing them to native function pointers. Standalone tilminal still uses its
-compiled init loader.
+coercing them to native function pointers. Standalone tilminal uses the same
+stable =GuestVmOwner= pattern with its own shared settings/terminal dispatch
+library, prelude and zero-argument command contracts; see [[file:tilminal-config.org][tilminal configuration]].
 
 *** Throwing retained callbacks
 

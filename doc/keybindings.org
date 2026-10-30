@@ -7,7 +7,7 @@
 Both hosts resolve keyboard input through named commands and contextual
 keymaps. Tiled's interpreted =~/.config/tiled/init.til= records overrides through
 =tiled_bind= and =tiled_unbind= in its shared startup library. Tilminal's
-compiled =~/.config/tilminal/init.til= uses =config.commands=. Overrides are applied to
+interpreted =~/.config/tilminal/init.til= uses =tilminal_bind/unbind=. Overrides are applied to
 the native default maps before opening the GUI.
 Tiled's =M-x reload-config= rebuilds these maps and guest registrations from init
 and helpers while preserving the live workspace. Removed overrides disappear;
@@ -48,8 +48,10 @@ callbacks have signature =proc(mut EditorState)=
 live state for the duration of the call. Top-level functions can come from
 imported modules. Callbacks may override built-in command names, except
 =forward-key=, whose dispatch-bypass meaning is reserved.
-Tilminal can still register these through its compiled init. Tiled's interpreted
-init registers selected-text guest commands through =tiled_text_command(name, symbol)=.
+Explicit native hosts can still register these compiled callbacks. Tilminal's
+user init registers retained =proc()= / =proc() throws TilminalError= commands
+through =tilminal_command(name, symbol)= and its [[file:tilminal-config.org][checked live terminal API]]. Tiled's
+interpreted init registers selected-text guest commands through =tiled_text_command(name, symbol)=.
 Their callbacks have the checked signature =proc(Str) returns Str=; they receive
 a snapshot and return a replacement. See [[file:tilvm.org][the live guest-command example]].
 =tiled_command(name, symbol)= instead registers a zero-argument, no-result
@@ -194,10 +196,10 @@ built-in command invocation from callbacks remains follow-up work. Tiled
 callbacks currently receive editor state, not the native
 terminal pool or prompt machinery. Mouse gestures remain host-defined.
 
-Tiled interprets startup configuration and runs retained general/selected-text guest
-commands in-process through TilVm. Tilminal retains the compiled loader and
-needs installed Til plus the source checkout. General live editor APIs and hot
-reload remain later milestones; see [[file:configuration.org][startup configuration]].
+Both hosts interpret startup configuration and retain guest commands in-process
+through TilVm, with checked host-specific APIs and validated live reload.
+They need the matching SDK/binding/library assets, but no compiler executable or
+replacement GUI process. See [[file:configuration.org][startup configuration]] and [[file:tilminal-config.org][tilminal's API]].
 
 *** Verification
 
@@ -213,7 +215,7 @@ xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/check_command_discovery_gui
 
 The model checks map precedence, prefixes, repeat policy, unbinding, character
 suppression and callback mutation. The GUI check uses an explicit native Tiled
-fixture and tilminal's compiled user config, edits/saves a live buffer via a user command, rebinds prompt cancellation
+fixture and tilminal's interpreted user config, edits/saves a live buffer via a user command, rebinds prompt cancellation
 and paste, checks bytes delivered to a PTY child, and rejects an unknown command.
 Discovery tests additionally check effective bindings through shadowed prefixes,
 selection precedence, command availability, rendered prompts/results, executing

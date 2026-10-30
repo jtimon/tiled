@@ -24,8 +24,9 @@ Til produces =gen/lib/libterminal.a=, =gen/lib/libterminal.so=, its matching
 versioned shared runtime/core, and =gen/til/terminal.{til,h,py}= bindings.
 =gen/terminal_api.til= is the selected consumer interface. It is generated
 from Til's binding with an explicit archive/shared-object path; declarations
-are not hand-maintained. This also lets the config-loading child compiler
-resolve the library without requiring shell environment changes.
+are not hand-maintained. Native consumers and explicit compiled test fixtures
+resolve the library without requiring shell environment changes. Host user
+configuration now runs in-process through TilVm and separate checked APIs.
 
 Source mode generates a control module from the same canonical source files,
 allowing whole-program compilation for the benchmark. It is not another

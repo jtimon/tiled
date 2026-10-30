@@ -1,0 +1,113 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+import("../src/tilminal_session")
+
+XTestFakeMotionEvent := ext_proc(display: Dynamic, shallow screen: I32, shallow x: I32, shallow y: I32, shallow delay: UPtr) returns shallow I32 {}
+XTestFakeButtonEvent := ext_proc(display: Dynamic, shallow button: U32, shallow pressed: I32, shallow delay: UPtr) returns shallow I32 {}
+XMoveResizeWindow := ext_proc(display: Dynamic, shallow window: UPtr, shallow x: I32, shallow y: I32, shallow width: U32, shallow height: U32) returns shallow I32 {}
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(90) }
+chord := proc(display: Dynamic, key: UPtr, shift: Bool = false) { send(display, 65507, 1); if shift { send(display, 65505, 1) }; tap(display, key); if shift { send(display, 65505, 0) }; send(display, 65507, 0); sleep_ms(90) }
+mx := proc(display: Dynamic, name: Str) { send(display, 65513, 1); tap(display, 120); send(display, 65513, 0); type_text(display, name); sleep_ms(250) }
+wait_text := proc(app: Cmd, pid: I64, path: Str, expected: Str) {
+    for _ in 0..200 { if File.exists(path) { if File.readfile(path) == expected { return } }; if app.poll() { break }; sleep_ms(50) }
+    require(app, pid, false, format("terminal init/reload output missing: ", path))
+}
+wait_file := proc(app: Cmd, pid: I64, path: Str) {
+    for _ in 0..200 { if File.exists(path) { return }; if app.poll() { break }; sleep_ms(50) }
+    require(app, pid, false, format("terminal init/reload file missing: ", path))
+}
+probe := proc(app: Cmd, pid: I64, display: Dynamic, report: Str, version: Str, count: I64, size: Str) returns Vec(Str) {
+    File.remove(report); tap(display, 65481); wait_file(app, pid, report)
+    fields := File.readfile(report).split("\n")
+    require(app, pid, fields.len() >= 7 && fields[0] == version && fields[1] == pid.to_str() && fields[2] == count.to_str() && fields[3] == size, "wrong terminal VM generation/settings or replacement GUI process")
+    return fields
+}
+configure := proc(directory: Str, font: Str, version: Str, report: Str, child_result: Str, size: I32 = 20) {
+    File.writefile(format(directory, "/helper.til"), format("mode lib\nimport(\"std/sys\")\nimport(\"std/file\")\nversion := ", fixture_quote(version), "\nAction := proc() throws TilminalError\n",
+        "make_probe := func() returns Action { calls := 0; return proc() throws TilminalError [own mut calls] { calls++; c := tilminal_options(); h := tilminal_current_terminal()?; File.writefile(", fixture_quote(report),
+        ", format(version, \"\\n\", process_id().to_str(), \"\\n\", calls.to_str(), \"\\n\", c.font_size.to_str(), \"\\n\", c.tabs_visible.to_str(), \"\\n\", h.to_str(), \"\\n\", tilminal_terminal_selection(h)?, \"\\n\", tilminal_terminal_text(h)?)) } }\nobserve := make_probe()\n",
+        "make_send := func() returns Action { calls := 0; return proc() throws TilminalError [own mut calls] { calls++; tilminal_send(tilminal_current_terminal()?, format(\"printf '%s' '\", version, calls.to_str(), \"' > '", child_result, "'\\n\"))? } }\nsend_marker := make_send()\n"))
+    mut extra := ""; mut key := "F8"
+    if version != "A" { extra = "c.session.enabled = false; c.session.name = \"other\"; "; key = "F9" }
+    mut visible := "false"; if size != 20 { visible = "true" }
+    File.writefile(format(directory, "/init.til"), format("mode lib\nimport(\"helper\")\ninit := proc() { mut c := tilminal_options(); c.font_size = ", size.to_str(), "; c.font_path = ", fixture_quote(font),
+        "; c.tabs_visible = ", visible, "; c.session.enabled = true; c.session.restore = true; c.session.name = \"reload\"; c.session.interval_ms = 100; ", extra,
+        "tilminal_configure(c); tilminal_command(\"observe\", \"observe\"); tilminal_command(\"send-", version, "\", \"send_marker\"); tilminal_bind(\"global\", \"F12\", \"observe\"); tilminal_bind(\"global\", \"F8\", \"ignore\"); tilminal_bind(\"terminal\", \"", key, "\", \"send-", version, "\") }\n"))
+}
+workspace := proc(app: Cmd, pid: I64, path: Str, count: USize, visible: Bool, scroll: Bool = false) returns TerminalWorkspace {
+    for _ in 0..200 {
+        mut error: I32 = 0; bytes := workspace_read(path, error)
+        if error == 0 {
+            saved := TerminalWorkspace.decode(bytes)
+            if saved.loaded && saved.records.len() == count && saved.tabs_visible == visible {
+                if !scroll { return saved }
+                for tab : TerminalTabRecord in saved.records { if tab.id == saved.active_id && tab.offset > 0 { return saved } }
+            }
+        }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, "terminal tabs/checkpoint state missing"); return TerminalWorkspace()
+}
+main := proc() {
+    root := get_cwd_str(); home := format(root, "/tmp/tilminal-init-gui-", process_id().to_str())
+    xdg := format(home, "/xdg config"); directory := format(xdg, "/tilminal"); work := format(home, "/unrelated directory")
+    assert(mkdir_p(directory) == 0 && mkdir_p(work) == 0)
+    fixture_tilminal_init(home, "invalid default root must not be loaded")
+    File.writefile(format(home, "/.tilminal.til"), "invalid legacy file must not be loaded")
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked(); font := query.out()
+    stty_query := Cmd.new("sh", "-c", "command -v stty"); stty_query.capture_out(); stty_query.run_checked(); stty := stty_query.out().trim().clone()
+    report := format(home, "/report"); child_result := format(home, "/child-result"); init_path := format(directory, "/init.til")
+    checkpoint := format(directory, "/sessions/reload.session")
+    configure(directory, font, "A", report, child_result)
+    app := Cmd.new(format(root, "/bin/tilminal")); app.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", xdg).env("PATH", "").env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
+    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout(); pid := app.start(); window := wait_window(app, pid, "tilminal")
+    display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str)
+    mut mapped := false
+    for _ in 0..200 {
+        info := Cmd.new("xwininfo", "-id", window.to_str()); info.capture_out()
+        if info.run() == 0 && info.out().contains("Map State: IsViewable") { mapped = true; break }; sleep_ms(50)
+    }
+    require(app, pid, mapped, "terminal window was not mapped")
+    XMoveResizeWindow(display, window, 0, 0, 960, 640); XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(300)
+    probe(app, pid, display, report, "A", 1, "20")
+    first_pid := format(home, "/first-pid"); second_pid := format(home, "/second-pid"); after_pid := format(home, "/after-pid")
+    geometry_before := format(home, "/geometry-before"); geometry_after := format(home, "/geometry-after")
+    type_text(display, format("KEEP_TERMINAL=kept; printf '%s' $$ > '", first_pid, "'; '", stty, "' size > '", geometry_before, "'")); wait_file(app, pid, first_pid); wait_file(app, pid, geometry_before)
+    tap(display, 65477); wait_text(app, pid, child_result, "A1")
+    chord(display, 116, true); sleep_ms(250)
+    type_text(display, format("printf '%s' $$ > '", second_pid, "'")); wait_file(app, pid, second_pid)
+    chord(display, 65365); workspace(app, pid, checkpoint, 2, false)
+    ready := format(home, "/rows-ready")
+    type_text(display, format("i=0; while [ $i -lt 100 ]; do printf 'ROW_%s_CONTENT\\n' \"$i\"; i=$((i+1)); done; printf done > '", ready, "'")); wait_text(app, pid, ready, "done"); sleep_ms(200)
+    send(display, 65505, 1); tap(display, 65365); send(display, 65505, 0); workspace(app, pid, checkpoint, 2, false, true)
+    XTestFakeMotionEvent(display, 0, 0, 12, 0); XTestFakeButtonEvent(display, 1, 1, 0); XFlush(display); sleep_ms(80)
+    XTestFakeMotionEvent(display, 0, 100, 12, 0); XFlush(display); sleep_ms(80); XTestFakeButtonEvent(display, 1, 0, 0); XFlush(display); sleep_ms(100)
+    before := probe(app, pid, display, report, "A", 2, "20"); assert(before[6].len() > 0)
+    previous := workspace(app, pid, checkpoint, 2, false, true)
+    configure(directory, font, "B", report, child_result); mx(display, "reload-config")
+    after := probe(app, pid, display, report, "B", 1, "20"); assert(after[5] == before[5] && after[6] == before[6])
+    preserved := workspace(app, pid, checkpoint, 2, false, true); assert(preserved.active_id == previous.active_id && preserved.records[0].offset == previous.records[0].offset)
+    tap(display, 65477); sleep_ms(150); assert(File.readfile(child_result) == "A1") // Removed terminal F8 now exposes global ignore.
+    fake_font := format(home, "/bad.ttf"); File.writefile(fake_font, "not a font"); mut calls: I64 = 1
+    for bad : Str in array(Str, "%%% invalid", "mode lib\ninit := proc() { tilminal_bind(\"terminal\", \"F8\", \"missing-command\") }",
+        "mode lib\ninit := proc() { noop_proc(); panic(\"reload failure\") }", "mode lib\ninit := proc() { tilminal_send(tilminal_current_terminal()!, \"WRONG\\n\")! }",
+        format("mode lib\ninit := proc() { mut c := tilminal_options(); c.font_path = ", fixture_quote(fake_font), "; c.font_size = 32; tilminal_configure(c) }")) {
+        File.writefile(init_path, bad); mx(display, "reload-config"); calls++
+        kept := probe(app, pid, display, report, "B", calls, "20"); assert(kept[5] == before[5] && kept[6] == before[6])
+    }
+    File.remove(init_path); mx(display, "reload-config"); calls++; probe(app, pid, display, report, "B", calls, "20")
+    tap(display, 65478); wait_text(app, pid, child_result, "B1")
+    configure(directory, font, "C", report, child_result, 24); mx(display, "reload-config")
+    updated := probe(app, pid, display, report, "C", 1, "24"); assert(updated[4] == "true" && updated[5] == before[5])
+    workspace(app, pid, checkpoint, 2, true)
+    type_text(display, format("printf '%s:%s' $$ \"$KEEP_TERMINAL\" > '", after_pid, "'; '", stty, "' size > '", geometry_after, "'"))
+    wait_text(app, pid, after_pid, format(File.readfile(first_pid), ":kept")); wait_file(app, pid, geometry_after)
+    old_size := File.readfile(geometry_before).trim().split(" "); new_size := File.readfile(geometry_after).trim().split(" ")
+    assert(new_size[1].to_i64() < old_size[1].to_i64())
+    alive := Cmd.new("kill", "-0", File.readfile(second_pid)); alive.capture(); require(app, pid, alive.run() == 0, "reload killed the hidden peer terminal")
+    close_app(app, pid, display, window); XCloseDisplay(display)
+    assert(File.is_file(checkpoint) && !File.exists(format(directory, "/sessions/other.session")))
+    log := File.readfile("tmp/terminal-gui-app.log"); assert(log.contains("reload failure") && log.contains("missing-command"))
+    println("PASS: compiler-free same-process tilminal init/helpers, retained live commands, removed bindings, validated failed/repaired reload, preserved tabs/selection/scrollback/session writer and shell PIDs/state, live fonts/PTY geometry and XDG-only paths")
+}

@@ -97,8 +97,8 @@ main := proc() {
     assert(File.readfile(file) == format(text, "!") && File.readfile(other) == "OTHER")
     marker := format(home, "/terminal-callback")
     fixture_tilminal_init(home, format(
-        "mode lib\nmark := proc(mut terminal: Terminal, mut viewport: TerminalViewport) { viewport.selection.clear(); terminal.event(233, 0, 3); File.writefile(\"", marker, "\", \"called\") }\n",
-        "init := func(mut c: TilminalConfig) { c.session.enabled = false; c.font_path = \"", path, "\"; c.commands.command(\"café\", mark) }\n"))
+        "mode lib\nimport(\"std/file\")\nmark := proc() throws TilminalError { h := tilminal_current_terminal()?; tilminal_clear_selection(h)?; tilminal_send(h, Str.from_codepoint(233))?; File.writefile(\"", marker, "\", \"called\") }\n",
+        "init := proc() { mut c := tilminal_options(); c.session.enabled = false; c.font_path = \"", path, "\"; tilminal_configure(c); tilminal_command(\"café\", \"mark\") }\n"))
     terminal := Cmd.new("./bin/tilminal"); terminal.env("HOME", home).env("XDG_CONFIG_HOME", "").env("SHELL", "/bin/sh").env("ENV", "").env("LC_ALL", "C.UTF-8").env("XMODIFIERS", "")
     terminal.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
     terminal_pid := terminal.start(); terminal_window := wait_window(terminal, terminal_pid, "tilminal"); sleep_ms(250)

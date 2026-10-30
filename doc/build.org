@@ -124,8 +124,10 @@ This builds =libterminal= independently and statically links =bin/tiled= and
 =bin/tilminal= sequentially, using the installed compiler. Defaults are
 =--cpu=baseline --usize=64 --opt=0=. Generated C, bindings and libraries go
 under =gen/=. These build outputs
-are ignored by Git. Tiled's interpreted init configures shared startup options
-and built-in [[file:keybindings.org][keymaps]]; tilminal still supports compiled init callbacks.
+are ignored by Git. Each host's interpreted init configures its own shared
+startup options and [[file:keybindings.org][keymaps]]. The build generates both startup API bindings
+and =libtiled_startup=/=libtilminal_startup= libraries; runtime configuration
+does not invoke a compiler. Explicit native hosts retain compiled callbacks.
 The older =keybindings.til= API sketch remains a proposal.
 
 #+begin_src sh
@@ -176,12 +178,11 @@ runtime, with bundled SDK assets, origin-relative linking and executable-relativ
 runtime lookup. It uses a separate build profile; normal development outputs
 retain their current paths. See [[file:install.org][the install layout and isolated relocation test]].
 
-At runtime Tiled needs that SDK's source assets, the generated binding and
-shared library, but no Til/C compiler executable. The current development
-development layout uses build-time absolute paths internally; rebuild if it is moved. The
-host supplies the API import as a prelude, so user init/helper files need no
-binding paths. Tilminal's compiled init loader still needs the
-compiler and source checkout. See [[file:configuration.org][configuration and migration]].
+At runtime both hosts need the matching SDK source assets and their generated
+startup binding/shared library, but no Til/C compiler executable. Development
+builds use build-time absolute paths internally; rebuild if moved. Each host
+supplies its API import as a prelude, so user init/helpers need no binding paths.
+See [[file:configuration.org][configuration]] and [[file:tilminal-config.org][tilminal's interpreted init/reload API]].
 
 To use an already installed library rather than rebuilding its implementation:
 

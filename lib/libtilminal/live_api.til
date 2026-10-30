@@ -1,0 +1,16 @@
+mode lib
+import("../../gen/til/tilminal_startup")
+
+TilminalError := struct { message := "" }
+priv tilminal_checked_request := proc(request: TilminalRequest) returns TilminalReply throws TilminalError {
+    reply := tilminal_terminal_request(request)
+    if reply.error.len() > 0 { throw TilminalError(message = reply.error.clone()) }
+    return reply
+}
+tilminal_current_terminal := proc() returns I64 throws TilminalError { reply := tilminal_checked_request(TilminalRequest())?; return reply.handle }
+tilminal_terminal_text := proc(handle: I64) returns Str throws TilminalError { reply := tilminal_checked_request(TilminalRequest(operation = 1, handle = handle))?; return reply.text.clone() }
+tilminal_terminal_selection := proc(handle: I64) returns Str throws TilminalError { reply := tilminal_checked_request(TilminalRequest(operation = 2, handle = handle))?; return reply.text.clone() }
+tilminal_send := proc(handle: I64, text: Str) throws TilminalError { tilminal_checked_request(TilminalRequest(operation = 3, handle = handle, text = text.clone()))? }
+tilminal_paste := proc(handle: I64, text: Str) throws TilminalError { tilminal_checked_request(TilminalRequest(operation = 4, handle = handle, text = text.clone()))? }
+tilminal_clear_selection := proc(handle: I64) throws TilminalError { tilminal_checked_request(TilminalRequest(operation = 5, handle = handle))? }
+tilminal_scroll := proc(handle: I64, lines: I64) throws TilminalError { tilminal_checked_request(TilminalRequest(operation = 6, handle = handle, lines = lines))? }

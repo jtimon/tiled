@@ -1,15 +1,20 @@
 mode gui
 import("tilminal_app")
-import("config_loader")
+import("tilminal_init")
 import("config_paths")
 
 main := proc(args: ..Str) {
     path := user_init_path("tilminal")
+    mut loader := TilminalConfiguration(path = path.clone(), sdk = tiled_sdk_path())
+    mut guests := TilminalGuestCommands(); mut config := TilminalConfig()
     if path.len() > 0 {
         if File.exists(path) {
-            load_user_config("tilminal", "tilminal_app", "TilminalConfig", "start_tilminal", path, ..args)
-            return
+            println("Loading ", path)
+            mut candidate := loader.prepare()
+            if candidate.error.is_some() { println(candidate.error.unwrap().to_str()); exit(1) }
+            loader.adopt(config, guests, own candidate)
         }
     }
-    start_tilminal(TilminalConfig(), ..args)
+    start_tilminal_configured(config, guests, loader, ..args)
+    own guests.delete(); own loader.delete()
 }

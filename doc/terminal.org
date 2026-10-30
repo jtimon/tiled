@@ -86,6 +86,8 @@ The bindings below are defaults, configurable through [[file:keybindings.org][co
 Standalone configuration is =~/.config/tilminal/init.til=; embedded panes use
 =~/.config/tiled/init.til=. An absolute =$XDG_CONFIG_HOME= replaces =~/.config=
 for both hosts; see [[file:configuration.org][configuration discovery]].
+Tilminal's [[file:tilminal-config.org][zero-argument init, retained commands and live reload]] run in the
+existing process without a compiler executable; reload preserves running shells.
 
 =M-x= now opens a host command palette in either terminal host. Use
 =M-x describe-key= to inspect input routing without sending the keys to the child.

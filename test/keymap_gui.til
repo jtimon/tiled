@@ -38,13 +38,11 @@ main := proc() {
         " config.commands.bind(\"terminal\", \"C-v\", \"paste\")\n"
         " config.commands.bind(\"terminal\", \"C-S-v\", \"forward-key\")\n}\n"))
     fixture_tilminal_init(home, format(
-        "mode lib\nsend_test := proc(mut terminal: Terminal, mut viewport: TerminalViewport) {\n"
-        " viewport.selection.clear()\n terminal.event(65, 2, 1)\n}\n"
-        "init := func(mut config: TilminalConfig) {\n"
-        " config.commands.command(\"send-test\", send_test)\n"
-        " config.commands.bind(\"terminal\", \"F6 a b\", \"send-test\")\n"
-        " config.commands.bind(\"terminal\", \"C-v\", \"paste\")\n"
-        " config.commands.bind(\"terminal\", \"C-S-v\", \"forward-key\")\n}\n"))
+        "mode lib\nsend_test := proc() throws TilminalError { h := tilminal_current_terminal()?; tilminal_clear_selection(h)?; tilminal_send(h, Str.from_byte(1))? }\n"
+        "init := proc() { tilminal_command(\"send-test\", \"send_test\"); "
+        "tilminal_bind(\"terminal\", \"F6 a b\", \"send-test\"); "
+        "tilminal_bind(\"terminal\", \"C-v\", \"paste\"); "
+        "tilminal_bind(\"terminal\", \"C-S-v\", \"forward-key\") }\n"))
     query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
     InitWindow(960, 80, "terminal GUI reference".c_str); SetWindowPosition(1000, 1000); SetExitKey(0)
     mut view := TerminalView.new(query.out()); render_reference(view, "CONFIG_READY")
@@ -95,10 +93,10 @@ main := proc() {
             for _ in 0..100 { if app.poll() { break }; sleep_ms(50) }
             require(app, pid, app.poll(), "configured Tiled did not close"); assert(app.wait() == 0)
         } else { close_app(app, pid, display, window) }
-        println("PASS: ", host, " native commands, prefixes, rebinding and forwarding")
+        println("PASS: ", host, " commands, prefixes, rebinding and forwarding")
     }
     fixture_tilminal_init(home,
-        "mode lib\ninit := func(mut config: TilminalConfig) { config.commands.bind(\"terminal\", \"C-v\", \"missing-command\") }\n")
+        "mode lib\ninit := proc() { tilminal_bind(\"terminal\", \"C-v\", \"missing-command\") }\n")
     bad := Cmd.new("./bin/tilminal"); bad.env("HOME", home).env("XDG_CONFIG_HOME", ""); bad.capture()
     assert(bad.run() != 0)
     assert(format(bad.out(), bad.err()).contains("unknown command: missing-command"))

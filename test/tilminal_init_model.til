@@ -1,0 +1,73 @@
+mode gui
+import("../src/tilminal_init")
+import("../gen/tiled_runtime")
+startup := import("../gen/tilminal_startup_api")
+
+source := func(version: Str, command: Str) returns Str {
+    return format("mode lib\nAction := proc() throws TilminalError\nmut remembered: I64 = 0\n",
+        "make := func() returns Action { calls := 0; return proc() throws TilminalError [own mut calls] { calls++; h := tilminal_current_terminal()?; tilminal_send(h, format(\"", version, "\", calls.to_str(), \"\\n\"))? } }\nrun := make()\n",
+        "remember := proc() throws TilminalError { remembered = tilminal_current_terminal()? }\nstale := proc() throws TilminalError { text := tilminal_terminal_text(remembered)?; assert(text.len() >= 0) }\n",
+        "plain := proc() { noop_proc() }\nboom := proc() { noop_proc(); panic(\"terminal command panic\") }\nleave := proc() { noop_proc(); exit(0) }\n",
+        "init := proc() { mut c := tilminal_options(); c.font_size = 20; c.tabs_visible = false; c.session.enabled = false; tilminal_configure(c); tilminal_command(\"", command, "\", \"run\"); tilminal_command(\"remember\", \"remember\"); tilminal_command(\"stale\", \"stale\"); tilminal_command(\"plain\", \"plain\"); tilminal_command(\"boom\", \"boom\"); tilminal_command(\"leave\", \"leave\"); tilminal_bind(\"terminal\", \"F8\", \"", command, "\") }\n")
+}
+wait_capture := proc(mut tabs: TilminalTabs, path: Str, expected: Str) {
+    for _ in 0..300 { tabs.update(80, 24); if File.exists(path) { if File.readfile(path) == expected { return } }; sleep_ms(10) }
+    assert(tabs.order.items.len() > 0)
+    ref entry : TerminalTab = tabs.slots[tabs.current]
+    println("PTY state ", entry.terminal.session.state().to_str(), "; pending output: ", entry.terminal.session.pump())
+    if File.exists(path) { println("Actual capture: ", File.readfile(path)) }
+    panic("terminal callback did not send expected input: ", expected)
+}
+seed_selection := func(mut tabs: TilminalTabs) {
+    ref mut entry : TerminalTab = tabs.slots[tabs.current]
+    entry.terminal.screen.feed("one\r\ntwo\r\n"); entry.viewport.selection.begin(entry.terminal.screen, 0, 0, 0); entry.viewport.selection.extend(entry.terminal.screen, 2, 0, 0)
+}
+main := proc() {
+    root := format(get_cwd_str(), "/tmp/tilminal-init-model-", process_id().to_str()); assert(mkdir_p(root) == 0)
+    path := format(root, "/init.til"); capture := format(root, "/input"); ready := format(root, "/ready")
+    File.writefile(path, source("A", "old-command"))
+    mut loader := TilminalConfiguration(path = path.clone(), sdk = TILED_SDK); mut config := TilminalConfig(); mut guests := TilminalGuestCommands()
+    mut candidate := loader.prepare(); if candidate.error.is_some() { panic(candidate.error.unwrap().to_str()) }; loader.adopt(config, guests, own candidate)
+    assert(config.font_size == 20 && !config.tabs_visible && !config.session.enabled)
+    mut initial := TilminalTabs()
+    assert(initial.open("/bin/sh", TerminalTabRecord(id = 1), false, 80, 24, true, format("printf ready > '", ready, "'; while IFS= read -r value; do printf '%s\\n' \"$value\" >> '", capture, "'; done")))
+    live_tilminal_adopt(own initial); ref mut tabs : TilminalTabs = live_tilminal_state()
+    mut message := ""
+    wait_capture(tabs, ready, "ready")
+    startup.tilminal_send(startup.tilminal_current_terminal()!, "DIRECT\n")!
+    wait_capture(tabs, capture, "DIRECT\n")
+    assert(guests.invoke("old-command", false, message)); wait_capture(tabs, capture, "DIRECT\nA1\n")
+    assert(guests.invoke("remember", false, message))
+    seed_selection(tabs)
+    selection := tabs.slots[tabs.current].viewport.selection.text(tabs.slots[tabs.current].terminal.screen)
+    before := tabs.checkpoint(SessionFrame())
+    for bad : Str in array(Str, "%%% invalid",
+        "mode lib\ninit := proc() { mut c := tilminal_options(); c.font_size = 42; tilminal_configure(c); panic(\"terminal init failure\") }",
+        "mode lib\nwrong := proc(text: Str) { noop_proc(); assert(text.len() >= 0) }\ninit := proc() { tilminal_command(\"bad\", \"wrong\") }",
+        "mode lib\ninit := proc() { tilminal_bind(\"terminal\", \"F8\", \"missing-command\") }",
+        "mode lib\ninit := proc() { tilminal_bind(\"unknown-map\", \"F8\", \"paste\") }",
+        "mode lib\ninit := proc() { tilminal_bind(\"terminal\", \"C-C-x\", \"paste\") }",
+        "mode lib\ninit := proc() { mut c := tilminal_options(); c.font_size = 0; tilminal_configure(c) }",
+        "mode lib\ninit := proc() { mut c := tilminal_options(); c.session.interval_ms = 0; tilminal_configure(c) }",
+        "mode lib\ninit := proc() { tilminal_send(tilminal_current_terminal()!, \"WRONG\\n\")! }",
+        "mode lib\ninit := proc() { tilminal_clear_selection(tilminal_current_terminal()!)! }") {
+        File.writefile(path, bad); rejected := loader.prepare(); assert(rejected.error.is_some())
+        assert(config.font_size == 20 && startup.tilminal_options().font_size == 20 && startup.tilminal_command_count() == 6)
+        assert(tabs.checkpoint(SessionFrame()) == before && tabs.slots[tabs.current].viewport.selection.text(tabs.slots[tabs.current].terminal.screen) == selection)
+    }
+    File.remove(path); missing := loader.prepare(); assert(missing.error.is_some())
+    assert(guests.invoke("old-command", false, message)); wait_capture(tabs, capture, "DIRECT\nA1\nA2\n")
+    File.writefile(path, source("B", "new-command")); mut repaired := loader.prepare(); assert(repaired.error.is_none()); loader.adopt(config, guests, own repaired)
+    assert(!config.commands.keys.known("old-command") && !guests.invoke("old-command", false, message))
+    assert(guests.invoke("new-command", false, message)); wait_capture(tabs, capture, "DIRECT\nA1\nA2\nB1\n")
+    assert(guests.invoke("plain", false, message) && message == "Ran plain")
+    assert(guests.invoke("boom", false, message) && message.contains("terminal command panic"))
+    assert(guests.invoke("leave", false, message))
+    assert(guests.invoke("new-command", false, message)); wait_capture(tabs, capture, "DIRECT\nA1\nA2\nB1\nB2\n")
+    assert(guests.invoke("new-command", true, message) && message.contains("prompt"))
+    assert(guests.invoke("remember", false, message)); live_tilminal_close()
+    mut next := TilminalTabs(); assert(next.open("/bin/sh", TerminalTabRecord(id = 1), false, 80, 24, true, "read value")); live_tilminal_adopt(own next)
+    assert(guests.invoke("stale", false, message) && message.contains("Stale"))
+    own guests.delete(); own loader.delete(); live_tilminal_close()
+    println("PASS: in-process terminal settings/commands, real PTY sends, stable callback owners, failed candidate rollback, blocked init actions, preserved selection/screen/session, fresh captures and stale handles")
+}

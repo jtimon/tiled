@@ -1,0 +1,41 @@
+mode lib
+import("tilminal_init")
+import("../lib/libterminal/view")
+import("text_view")
+
+TilminalReloadFonts := struct {
+    view: TerminalView
+    text: TextFont
+namespace:
+    close := proc(fonts: TilminalReloadFonts) { fonts.view.close(); fonts.text.close() }
+}
+tilminal_reload := proc(mut loader: TilminalConfiguration, mut config: TilminalConfig, mut guests: TilminalGuestCommands,
+    mut view: TerminalView, mut text: TextFont, mut font_path: Str, tabs: TilminalTabs, mut message: Str) returns Bool {
+    mut candidate := loader.prepare()
+    if candidate.error.is_some() {
+        err := candidate.error.unwrap(); println(err.to_str()); message = "Reload failed"
+        for diagnostic : TilVmDiagnostic in err.diagnostics { message = format("Reload failed: ", diagnostic.message); break }
+        return false
+    }
+    if candidate.config.font_size != config.font_size || candidate.config.font_path != config.font_path {
+        mut path := candidate.config.font_path.clone()
+        if path.len() == 0 {
+            if config.font_path.len() == 0 { path = font_path.clone() }
+            else {
+                query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out()
+                if query.run() != 0 || query.out().len() == 0 { message = "Reload failed: cannot resolve default font"; return false }
+                path = query.out().clone()
+            }
+        }
+        mut error := ""
+        mut replacement := TilminalReloadFonts(view = TerminalView.try_new(path, candidate.config.font_size, error), text = TextFont.try_new(path, candidate.config.font_size, error))
+        if error.len() > 0 { message = format("Reload failed: ", error); replacement.close(); return false }
+        for id : USize in tabs.order.items { replacement.text.include(tabs.slots[id].label) }
+        error = replacement.text.try_refresh()
+        if error.len() > 0 { message = format("Reload failed: ", error); replacement.close(); return false }
+        replacement.view.bells = view.bells; replacement.view.bell_until = view.bell_until
+        loader.adopt(config, guests, own candidate)
+        swap(TerminalView, view, replacement.view); swap(TextFont, text, replacement.text); replacement.close(); font_path = path.clone()
+    } else { loader.adopt(config, guests, own candidate) }
+    message = format("Reloaded configuration: ", loader.path); println(message); return true
+}

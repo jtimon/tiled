@@ -34,7 +34,7 @@ namespace:
         for tab : Str in array(Str, "new-tab", "close-tab", "next-tab", "previous-tab", "move-tab-left", "move-tab-right", "toggle-tabs", "show-tabs", "hide-tabs") {
             if name == tab { return true }
         }
-        if name == "session-save" { return true }
+        if name == "session-save" || name == "reload-config" { return true }
         if d.context != "image" && (name == "copy" || name == "paste") { return true }
         if d.editor_host {
             for frame : Str in array(Str, "switch-to-buffer-other-frame", "make-frame-command", "delete-frame", "other-frame") { if frame == name { return true } }

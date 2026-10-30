@@ -81,7 +81,7 @@ main := proc() {
     home := format(root, "/tmp/tabs-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
     query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked(); font := query.out()
     configure_editor(home, font, false)
-    fixture_tilminal_init(home, "mode lib\ninit := func(mut c: TilminalConfig) { c.session.interval_ms = 100 }\n")
+    fixture_tilminal_init(home, "mode lib\ninit := proc() { mut c := tilminal_options(); c.session.interval_ms = 100; tilminal_configure(c) }\n")
     display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
     if is_null(display) { panic("run under xvfb-run") }
     note := format(home, "/one.txt"); File.writefile(note, "ONE\nBOTTOM")

@@ -71,7 +71,8 @@ compatibility review.
   that running terminal jobs survive frontend exit.
 - Configuration and extensions use Til, the same language as the host, rather
   than Emacs Lisp. Tiled interprets init/helpers and supports explicit live
-  configuration reload (#42); tilminal's compiled startup loader is interim.
+  configuration reload (#42); tilminal now uses the same interpreter/reload
+  approach with a separate host API (#48).
 - An optional desktop/window-manager host is part of Tiled's direction, beyond
   ordinary Emacs editor frames. Resource lifecycles must remain explicit.
 

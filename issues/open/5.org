@@ -25,8 +25,9 @@ Using the same language does not by itself provide a live embedding API.
   Both use an absolute =$XDG_CONFIG_HOME= instead of =~/.config= when set (#24).
   Tiled now interprets a zero-argument =init()= through TilVm and reads a shared
   startup settings library (see #18). Its guest API exposes options and built-in
-  keymap overrides and retained selected-text commands (see #19). Tilminal retains the compiled GUI-child loader and
-  =config.commands=. Native Tiled callbacks still use =TiledConfig.commands=;
+  keymap overrides and retained selected-text commands (see #19). Tilminal now
+  uses its own in-process init/settings/terminal-command API (#48).
+  Native Tiled callbacks still use =TiledConfig.commands=;
    general guest commands can now use the small live buffer API (see #20).
    They may declare =throws TiledBufferError= and propagate checked failures
    through typed retained callbacks (see [[file:../fixed/39.org][#39]]).
@@ -35,8 +36,9 @@ Using the same language does not by itself provide a live embedding API.
   =M-x reload-config= now prepares a fresh VM, validates settings/keymaps and
   callbacks, and replaces the working generation only on success (#42).
   Live buffers/undo/layout/zoom/terminals and the current session writer remain;
-  fonts, watching and checkpoint timing update live. Tilminal loader migration
-  and registration outside init remain follow-ups.
+  fonts, watching and checkpoint timing update live. #48 adds the same validated
+  reload model to tilminal without restarting shells. Registration outside init
+  remains a follow-up.
 - M-x now searches/runs built-in and registered user commands through the same
   executor as keybindings. Effective shortcuts account for selection and prefix
   shadowing. Describe-key reports the actual winning map/command without executing
@@ -80,7 +82,8 @@ providing a generated-binding route to shared functionality without dynamic
 host-function registration. Passing the existing mutable =TiledConfig=/
 =EditorState= records directly through callbacks still needs an explicit type/
 ownership contract. Tiled's settings milestone uses a zero-argument init instead
-of passing that native record. Tilminal retains its compiled startup loader.
+of passing that native record. Tilminal now follows the same value-settings
+boundary with its own checked terminal API (#48).
 
 *** Shared native library proof
 
@@ -163,8 +166,8 @@ import deduplication and retained callbacks in helpers.
 The first relocatable Linux installation is implemented in #22. Its packaged
 SDK/bindings/libraries are found relative to the executable; the acceptance test
 removes its private source and build SDK before moving/running the installed
-prefix. Fresh installation is supported; upgrades and tilminal's loader migration
-remain separate. See =doc/install.org=.
+prefix. Fresh installation is supported; upgrades and tilminal packaging remain
+separate. #48 implements tilminal's interpreter migration. See =doc/install.org=.
 
 The installed d3ae8b3f1 SDK passed both host builds, all five embedding/ownership
 drivers under ASAN, and seven targeted GUI drivers. No application source

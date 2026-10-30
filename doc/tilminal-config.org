@@ -1,0 +1,120 @@
+* Tilminal interpreted configuration and live reload
+
+[[file:configuration.org][Configuration roots]] | [[file:terminal.org][Terminal host]] | [[file:keybindings.org][Keymaps]]
+
+Tilminal loads =init()= from =$XDG_CONFIG_HOME/tilminal/init.til= when XDG is
+absolute, otherwise =$HOME/.config/tilminal/init.til=. No other roots or legacy
+files are searched. Missing init uses native defaults; invalid init stops startup
+with source diagnostics. Copy [[file:../defaults/tilminal.til][defaults/tilminal.til]] to create a configuration.
+
+Init and relative helpers run in the existing process through the matching
+installed TilVm SDK, with an implicit =tilminal-api= prelude. There is no compiler
+subprocess, generated temporary entry point or replacement GUI process. Tiled's
+init and APIs are separate; embedded terminals still use Tiled's configuration.
+
+** Settings and bindings
+
+#+begin_src til
+mode lib
+
+init := proc() {
+    mut config := tilminal_options()
+    config.font_size = 28
+    config.tabs_visible = true
+    // config.font_path = "/path/to/monospace.ttf"
+    // config.session.enabled = false
+    // config.session.name = "work"
+    // config.session.interval_ms = 2000
+    tilminal_configure(config)
+    tilminal_bind("terminal", "C-v", "paste")
+    tilminal_bind("terminal", "C-S-v", "forward-key", true)
+    // tilminal_unbind("terminal-selection", "C-c")
+}
+#+end_src
+
+Obtain the settings snapshot with =tilminal_options()= and publish it with
+=tilminal_configure=. Helpers can accept =mut config: TilminalSettings= or call
+these functions directly. Bind/unbind use the same named maps/key sequences,
+precedence, prefix and repeat rules as Tiled.
+
+This replaces the old user =init(mut config: TilminalConfig)= contract. Move
+settings assignments into the zero-argument init snapshot and replace
+=config.commands.bind/unbind= with =tilminal_bind/unbind=. Native records and
+compiled callbacks remain available to explicit compiled hosts through
+=start_tilminal(TilminalConfig(), ...)=; they are not the interpreted user API.
+
+** Guest commands and live terminal operations
+
+#+begin_src til
+paste_greeting := proc() throws TilminalError {
+    terminal := tilminal_current_terminal()?
+    tilminal_paste(terminal, "hello")?
+}
+
+// In init(), after configuring settings:
+tilminal_command("paste-greeting", "paste_greeting")
+tilminal_bind("terminal", "F8", "paste-greeting")
+#+end_src
+
+Registration retains a public =proc()= or =proc() throws TilminalError= by symbol
+name, including captured state, and validates its signature before adoption.
+Commands run through keys or M-x in the active terminal. Typed errors and VM
+panic/exit failures produce notices/diagnostics and leave the host usable.
+
+- =tilminal_current_terminal()=: opaque stable handle for the active terminal.
+- =tilminal_terminal_text(handle)=: owned output/scrollback snapshot; other live
+  tabs can be read as well.
+- =tilminal_terminal_selection(handle)=: owned selected text in the active tab.
+- =tilminal_send(handle, bytes)=: queue raw terminal input bytes.
+- =tilminal_paste(handle, text)=: queue paste using the terminal's bracketed-paste
+  policy. Send/paste return to live output and clear the selection.
+- =tilminal_clear_selection(handle)=: clear the active tab's selection.
+- =tilminal_scroll(handle, lines)=: scroll back for positive lines, toward live
+  output for negative lines (bounded to +/-1,000,000 per request).
+
+All operations are checked and may throw =TilminalError=. Selection/actions
+require the active tab; sends/paste also require a running process. Handles become
+stale when tabs close or the live owner changes, even when a native slot/tab ID is
+reused. Reads during reload can inspect the live owner, but actions are disabled
+throughout candidate module/init evaluation. Already queued input/native side
+effects are not rolled back by a later command error.
+
+** Reload without restarting shells
+
+Save init/helpers and run =M-x reload-config=. A fresh candidate VM starts from
+defaults, reevaluates helpers, validates settings/bindings/callbacks and prepares
+replacement fonts before adoption. Success replaces registrations/overrides,
+including removals, and starts fresh guest globals/captures. Failure preserves
+the working settings, maps, callbacks and fonts; fix the file and retry. A missing
+init on reload is an error rather than a reset to defaults.
+
+Fonts/metrics, tab visibility and checkpoint interval update live. Session
+enabled/restore/name remain startup policy, preserving the current writer/profile
+and CLI overrides. Current init controls visibility even with restored sessions.
+Tabs, processes, screen/input state, scrollback and the selected tab stay attached
+to the same owner. Same-size reloads preserve viewport/selection. Font or tab-bar
+size changes resize the PTY through the existing screen policy, which can
+invalidate selections as a normal resize does; they do not restart shells.
+
+The build creates =libtilminal_startup= and =gen/tilminal_startup_api.til= from
+canonical declarations under =lib/libtilminal/=. The compiled host and guests
+use the same native settings/dispatch instance. Live tabs have one native owner
+in =src/live_tilminal.til=. Callback VM addresses are stable heap-owned slots;
+old/candidate handles are released before their VM. Development builds need the
+generated binding/library and matching SDK assets. Standalone install packaging
+remains tracked in [[file:../issues/open/23.org][#23]].
+
+** Verification
+
+#+begin_src sh
+./make.til
+til build --usize=64 --asan -o tmp/tilminal_init_model -c tmp/tilminal_init_model.c test/tilminal_init_model.til
+env PATH= ./tmp/tilminal_init_model
+xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/tilminal_init_gui -c tmp/tilminal_init_gui.c test/tilminal_init_gui.til
+#+end_src
+
+Private ASAN/GUI fixtures verify in-process init/captures, real PTY input,
+candidate rollback, blocked init actions, stale handles, panic/exit recovery,
+removed/repaired commands, selection/scrollback/tabs and session identity,
+live font/PTY geometry changes, unchanged shell PIDs/state (including hidden
+tabs), selected XDG roots and empty runtime compiler PATH.

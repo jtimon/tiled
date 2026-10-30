@@ -12,58 +12,8 @@ import("command_discovery")
 import("minibuffer_view")
 import("tilminal_tabs")
 import("tab_bar")
-
-TilminalAction := proc(mut Terminal, mut TerminalViewport)
-TilminalUserCommand := struct { name : Str; callback : TilminalAction }
-TilminalCommands := struct {
-    keys := Keymaps()
-    callbacks := Vec(TilminalUserCommand).new()
-namespace:
-    new := func() returns TilminalCommands {
-        mut c := TilminalCommands()
-        terminal_keymaps(c.keys)
-        discovery_keymaps(c.keys)
-        tab_keymaps(c.keys)
-        c.keys.declare("quit")
-        c.keys.declare("session-save")
-        c.keys.bind("prefix", "Escape", "cancel")
-        return c
-    }
-    bind := func(mut c: TilminalCommands, map: Str, keys: Str, command: Str, repeat: Bool = false) { c.keys.bind(map, keys, command, repeat) }
-    unbind := func(mut c: TilminalCommands, map: Str, keys: Str) { c.keys.unbind(map, keys) }
-    user_names := func(c: TilminalCommands) returns Vec(Str) {
-        mut names := Vec(Str).new()
-        for entry : TilminalUserCommand in c.callbacks { names.push(own entry.name.clone()) }
-        return names
-    }
-    command := func(mut c: TilminalCommands, name: Str, callback: TilminalAction) {
-        if name == "forward-key" { panic("forward-key is reserved for bypassing host dispatch") }
-        c.keys.declare(name)
-        value := TilminalUserCommand(name = name.clone(), callback = callback)
-        for i in 0..c.callbacks.len() {
-            if c.callbacks[i].name == name { c.callbacks.set(i, own value)!; return }
-        }
-        c.callbacks.push(own value)
-    }
-    invoke := proc(c: TilminalCommands, name: Str, mut terminal: Terminal, mut viewport: TerminalViewport) returns Bool {
-        noop_proc() // Stored proc effects are not inferred by installed Til.
-        for entry : TilminalUserCommand in c.callbacks {
-            if entry.name == name {
-                callback := entry.callback
-                callback(terminal, viewport)
-                return true
-            }
-        }
-        return false
-    }
-}
-TilminalConfig := struct {
-    commands := TilminalCommands.new()
-    session := SessionConfig()
-    font_path := ""
-    font_size : I32 = 28
-    tabs_visible := true
-}
+import("tilminal_config")
+import("tilminal_reload")
 
 tilminal_invoke := proc(commands: TilminalCommands, mut tabs: TilminalTabs, name: Str) returns Bool {
     ref mut entry : TerminalTab = tabs.slots[tabs.current]
@@ -95,6 +45,11 @@ tilminal_font_path := proc(config: TilminalConfig) returns Str {
 }
 
 start_tilminal := proc(config: TilminalConfig, args: ..Str) {
+    mut active := config.clone(); mut guests := TilminalGuestCommands(); mut loader := TilminalConfiguration()
+    start_tilminal_configured(active, guests, loader, ..args)
+    own guests.delete(); own loader.delete()
+}
+start_tilminal_configured := proc(mut config: TilminalConfig, mut guests: TilminalGuestCommands, mut loader: TilminalConfiguration, args: ..Str) {
     if config.font_size <= 0 { panic("config.font_size must be positive") }
     options := SessionArgs.parse(..args)
     mut settings := config.session.clone()
@@ -108,10 +63,9 @@ start_tilminal := proc(config: TilminalConfig, args: ..Str) {
         if shell.len() == 0 { shell = "cmd.exe" }
     } else if shell.len() == 0 { shell = "/bin/sh" }
     workspace := tilminal_load_session(session)
-    mut tabs := TilminalTabs(visible = config.tabs_visible)
+    mut initial_tabs := TilminalTabs(visible = config.tabs_visible)
     if workspace.loaded {
-        tabs.next_id = workspace.next_id
-        if workspace.version >= 2 { tabs.visible = workspace.tabs_visible }
+        initial_tabs.next_id = workspace.next_id
     }
 
     SetConfigFlags(FLAG_WINDOW_RESIZABLE.cast(U32))
@@ -120,10 +74,10 @@ start_tilminal := proc(config: TilminalConfig, args: ..Str) {
     SetExitKey(0) // Escape belongs to the foreground terminal application.
     window_init_input()
     SetTargetFPS(60)
-    font_path := tilminal_font_path(config)
+    mut font_path := tilminal_font_path(config)
     mut view := TerminalView.new(font_path, config.font_size)
     mut text_font := TextFont.new(font_path, config.font_size)
-    footer_h := view.cell_height + 8
+    mut footer_h := view.cell_height + 8
     mut key_state := KeyState()
     mut discovery := CommandDiscovery()
     mut notice := ""
@@ -131,18 +85,20 @@ start_tilminal := proc(config: TilminalConfig, args: ..Str) {
     if workspace.loaded { session_restore_window(workspace.frame) }
     PollInputEvents()
     mut initial_top : I64 = 0
-    if tabs.visible { initial_top = footer_h }
+    if initial_tabs.visible { initial_top = footer_h }
     columns := GetScreenWidth().cast(I64) / view.cell_width
     rows := (GetScreenHeight().cast(I64) - initial_top) / view.cell_height
     for record : TerminalTabRecord in workspace.records {
-        tabs.open(shell, record, true, columns, rows, options.has_operand && record.id == workspace.active_id, options.operand)
+        initial_tabs.open(shell, record, true, columns, rows, options.has_operand && record.id == workspace.active_id, options.operand)
     }
-    if tabs.order.items.len() == 0 {
-        record := TerminalTabRecord(id = tabs.next_id, label = format("Terminal ", tabs.next_id.to_str()))
-        if !tabs.open(shell, record, false, columns, rows, options.has_operand, options.operand) { panic(tabs.notice) }
+    if initial_tabs.order.items.len() == 0 {
+        record := TerminalTabRecord(id = initial_tabs.next_id, label = format("Terminal ", initial_tabs.next_id.to_str()))
+        if !initial_tabs.open(shell, record, false, columns, rows, options.has_operand, options.operand) { panic(initial_tabs.notice) }
     } else {
-        for id : USize in tabs.order.items { if tabs.slots[id].id == workspace.active_id { tabs.current = id.clone(); break } }
+        for id : USize in initial_tabs.order.items { if initial_tabs.slots[id].id == workspace.active_id { initial_tabs.current = id.clone(); break } }
     }
+    live_tilminal_adopt(own initial_tabs)
+    ref mut tabs : TilminalTabs = live_tilminal_state()
     if session.notice.len() > 0 { println(session.notice) }
     if tabs.notice.len() > 0 { println(tabs.notice) }
     mut last_title := "tilminal"
@@ -212,11 +168,23 @@ start_tilminal := proc(config: TilminalConfig, args: ..Str) {
             if dispatch.kind == 0 { tilminal_forward(tabs, key, mods, action) }
             else if dispatch.kind == 1 {
                 name := dispatch.command
-                if tilminal_invoke(config.commands, tabs, name) {
+                if guests.invoke(name, discovery.active(), notice) {
+                    notice_until = GetTime() + 10.0
+                } else if tilminal_invoke(config.commands, tabs, name) {
                 } else if name == "execute-command" || name == "describe-key" {
+                    mut custom := config.commands.user_names()
+                    for guest : Str in guests.names() { custom.push(own guest.clone()) }
                     discovery.begin(config.commands.keys, owner, "terminal", selected, primary,
-                        false, config.commands.user_names(), name == "describe-key")
+                        false, custom, name == "describe-key")
                 } else if name == "quit" { closing = true; break }
+                else if name == "reload-config" {
+                    if tilminal_reload(loader, config, guests, view, text_font, font_path, tabs, notice) {
+                        tabs.visible = config.tabs_visible; footer_h = view.cell_height + 8
+                        settings.interval_ms = config.session.interval_ms; checkpoint_at = GetTime() + settings.interval_ms.to_f64() / 1000.0
+                        key_state.cancel(); discovery.cancel()
+                    }
+                    notice_until = GetTime() + 10.0
+                }
                 else if name == "session-save" { checkpoint_now = true }
                 else if name == "toggle-tabs" { tabs.visible = !tabs.visible }
                 else if name == "show-tabs" { tabs.visible = true }
@@ -285,7 +253,7 @@ start_tilminal := proc(config: TilminalConfig, args: ..Str) {
         }
         EndDrawing()
     }
-    tabs.close()
+    live_tilminal_close()
     view.close()
     text_font.close()
     window_close_input()

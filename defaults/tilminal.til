@@ -1,8 +1,9 @@
 mode lib
 
 // Copy to $XDG_CONFIG_HOME/tilminal/init.til (default ~/.config/tilminal/init.til).
-// Defaults are installed before this function runs.
-init := func(mut config: TilminalConfig) {
+// Tilminal supplies its API implicitly; init and helpers run in-process.
+init := proc() {
+    mut config := tilminal_options()
     config.font_size = 28
     config.tabs_visible = true // Ctrl-Shift-B toggles; hidden tabs still run.
     // Empty font_path selects the same system monospace default as Tiled.
@@ -10,10 +11,12 @@ init := func(mut config: TilminalConfig) {
     // Output/cwd restore into a NEW shell; this does not reattach old jobs.
     // config.session.enabled = false
     // config.session.name = "work"
-    config.commands.bind("terminal", "C-S-v", "paste", true)
+    tilminal_configure(config)
+    tilminal_bind("terminal", "C-S-v", "paste", true)
+    // M-x reload-config validates and applies edits without restarting shells.
     // To paste with plain Ctrl-V while retaining a way to send Ctrl-V:
-    // config.commands.bind("terminal", "C-v", "paste")
-    // config.commands.bind("terminal", "C-S-v", "forward-key", true)
+    // tilminal_bind("terminal", "C-v", "paste")
+    // tilminal_bind("terminal", "C-S-v", "forward-key", true)
     // To always interrupt on Ctrl-C, even with a selection:
-    // config.commands.unbind("terminal-selection", "C-c")
+    // tilminal_unbind("terminal-selection", "C-c")
 }
