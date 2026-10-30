@@ -129,7 +129,7 @@ compiled init loader.
 
 *** Throwing retained callbacks
 
-Installed Til =0.0.1-6eed1697a= supports both =call_throwing(E)= for one shared
+Installed Til =0.0.1-3515db554= supports both =call_throwing(E)= for one shared
 declared error schema and =call_throwing(Signature)= for a named callback
 signature with multiple declared errors. The SDK checks the signature, error
 order, type names, fields and layout, then raises an owned host error through
@@ -167,12 +167,20 @@ catch (err: PolicyError) { println(err.message) }
 catch (err: TilVmError) { println(err.to_str()) }
 #+end_src
 
-Each declared error must have a shared supported schema: scalar/Str, an inline
-record with scalar/Str fields, or a validated enum. Enums are also supported as
-ordinary arguments/results and mutable copy-back values. Their tag type,
-variant names/order/explicit tag values and payload layouts must match; payloads
-may be scalar/Str or a supported flat record. Nested/reference-field records and
-reference/function enum payloads remain outside that boundary.
+Arguments, results and declared errors support shared scalar/Str, nested inline
+record and enum schemas. Enum tag types, variant names/order/explicit tag values
+and payload layouts must match, as must record fields/types/qualifiers. Records
+can contain records/enums, enums can contain supported records/enums, and owned
+optional enum boxes can close a recursive type graph. Validation checks every
+distinct schema, including fields after recursive edges.
+
+Boundary copies preserve strings, active enum payloads and owned optional boxes
+independently of guest storage. Mutable arguments copy back on success and
+failure; owned arguments have isolated copy-in semantics. Borrowed returned values
+are still copied into owned host results. Values/errors remain usable after
+callback/VM teardown. Raw/reference fields and reference/function enum payloads
+remain outside this value-schema boundary; arbitrary pointer graphs/containers
+are not implied by recursive schema support.
 Tiled's command registry checks its specific shared =TiledBufferError=
 contract; arbitrary additional error types are not part of =tiled_command=
 registration. The native buffer dispatcher continues to return reply values so
@@ -201,6 +209,20 @@ above remain explicit.
 #+begin_src sh
 til build --usize=64 --asan -o tmp/guest_enum_callbacks -c tmp/guest_enum_callbacks.c test/guest_enum_callbacks.til
 env PATH= ./tmp/guest_enum_callbacks
+#+end_src
+
+=test/guest_nested_callbacks.til= verifies the expanded boundary with real
+live-buffer reads and native errors, nested records/enums (including a narrow
+tag next to scalar fields), recursive owned chains in arguments/results/errors,
+active-payload replacement, literal/view/native strings, mutable copy-back through
+declared errors/panic/exit, owned/borrowed signatures, recovery and post-VM
+lifetimes. It rejects deep field/tag/reference mismatches in arguments, results
+and declared errors, including a field after a recursive edge. The production
+command registration contracts remain explicit as above.
+
+#+begin_src sh
+til build --usize=64 --asan -o tmp/guest_nested_callbacks -c tmp/guest_nested_callbacks.c test/guest_nested_callbacks.til
+env PATH= ./tmp/guest_nested_callbacks
 #+end_src
 
 ** Interpreted startup

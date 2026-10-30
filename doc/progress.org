@@ -37,15 +37,16 @@
   in version 3 retain numeric validation in current checkpoints; isolated
   model and real close/reopen tests cover the new state.
 
-- Installed Til =0.0.1-6eed1697a= builds both hosts. Shared enum callback arguments,
-  results, mutable copy-back and declared errors pass ASAN with real live-buffer
-  calls and owned payloads after VM teardown. Its completed borrowed-container
-  support passes application ownership/session regressions without source changes.
+- Installed Til =0.0.1-3515db554= builds both hosts without compatibility changes.
+  Nested record/enum and recursively owned optional-box callback schemas pass
+  ASAN with real live-buffer calls, mutable copy-back, typed errors, panic/exit
+  recovery and independent post-VM payload lifetimes. Enum, multiple-error,
+  configuration/reload, frame and session ownership checks also pass.
   The SDK's named-signature multiple-error callback adapter passes ASAN with real
   live-buffer calls, checked schemas, owned errors and panic/exit recovery.
-  Unicode, zoom/session/terminal GUI paths, live reload and relocated installation
-  also pass. See [[file:../issues/fixed/45.org][enum/SDK verification]]; [[file:../issues/fixed/41.org][the earlier SDK check]] additionally
-  covered independent shared-library consumers and build-cache invalidation.
+  Multi-frame, guest-command, live reload and relocated-install GUI checks pass.
+  See [[file:../issues/fixed/47.org][nested/recursive SDK verification]]; [[file:../issues/fixed/45.org][the earlier enum SDK check]] and
+  [[file:../issues/fixed/41.org][multiple-error SDK check]] cover the earlier broader GUI/library/cache checks.
   General guest commands accept =throws TiledBufferError= and propagate checked live-buffer errors via
   the SDK's typed retained-callback adapter. Existing nonthrowing commands keep
   their registration API; partial edits remain grouped for undo. See [[file:live-buffers.org][live buffers]].

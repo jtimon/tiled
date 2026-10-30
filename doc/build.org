@@ -35,6 +35,13 @@ matching public GLFW/rlgl archive. ASAN checks cover shared enum callback
 arguments/results/errors and the existing configuration/session ownership paths.
 See [[file:frames.org][frames]] and [[file:tilvm.org][callback verification]].
 
+Installed =3515db554= also builds both hosts without application compatibility
+fixes. A dedicated ASAN integration test verifies nested record/enum and recursive
+owned optional-box callback schemas with live-buffer calls, deep-copy lifetimes,
+mutable copy-back and deep schema rejection. Existing callback/reload/frame/session
+models and real multi-frame/reload/guest-command/relocated-install GUI checks pass.
+See [[file:../issues/fixed/47.org][the installed-SDK verification record]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

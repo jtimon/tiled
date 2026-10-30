@@ -1,0 +1,47 @@
+# priority: medium
+# category: cleanups
+** FIXED #47 Verify nested and recursive retained callback schemas
+
+Resolution: /usr/local/bin/til and its matching SDK report 0.0.1-3515db554.
+Both hosts build without application compatibility fixes; make.til regenerated
+doc/til-dependency.org from the actual installed revision.
+
+Added test/guest_nested_callbacks.til using the installed public TilVm API and
+actual live-buffer reads/native errors. Coverage includes nested records/enums,
+narrow enum fields adjacent to scalars, recursive owned optional chains,
+replacement of active string/record/enum payloads, literal/view/native strings,
+mut copy-back on success/declared errors/panic/exit, isolated own arguments,
+borrowed results, recovery and independent values/errors after VM teardown.
+Deep argument/result/error schema mismatches are rejected, including a trailing
+field after a recursive edge. The test passes ASAN with empty runtime PATH.
+Updated callback documentation while retaining explicit production contracts.
+
+Verification on installed Til 0.0.1-3515db554:
+- ./make.til built Tiled and tilminal.
+- ASAN with empty runtime PATH: guest_nested_callbacks, guest_enum_callbacks,
+  guest_multiple_errors, guest_throwing_model, guest_commands_model,
+  live_buffers_model, config_reload_model, init_model, frames, session_model,
+  session_store, session_resume and session_browser passed.
+- The initial combined model command reached its tool timeout; remaining checks
+  completed in a separate foreground batch, and config_reload_model exited
+  successfully when checked independently.
+- Xvfb: frames_gui, config_reload_gui and guest_commands_gui passed, including
+  empty runtime compiler PATH, shared state and retained callbacks.
+- Relocated install_gui passed with /usr/local/lib/til, private build inputs
+  removed and empty compiler PATH at runtime.
+- All fixture files/configuration/sessions are private under tmp/.
+- git diff --check passed.
+
+*** Original scope
+
+Verify the installed Til 0.0.1-3515db554 compiler/SDK with nested records/enums
+and recursive schemas through owned optional enum boxes in callback arguments,
+results, mutable copy-back and declared errors. Exercise real live-buffer calls,
+deep string/active-payload ownership after VM teardown, owned/borrowed signatures
+and rejection of deep schema mismatches (including fields after a recursive edge).
+
+Build both hosts and run relevant callback/configuration/frame/session/packaging
+checks. Keep production Tiled command contracts explicit; this verifies the
+expanded public TilVm boundary. Update generated dependency provenance from the
+actual installed pair. Initial inspection preceded the actual installation;
+the installed revision and recursive implementation are now confirmed.
