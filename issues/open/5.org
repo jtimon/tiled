@@ -27,7 +27,9 @@ Using the same language does not by itself provide a live embedding API.
   startup settings library (see #18). Its guest API exposes options and built-in
   keymap overrides and retained selected-text commands (see #19). Tilminal retains the compiled GUI-child loader and
   =config.commands=. Native Tiled callbacks still use =TiledConfig.commands=;
-  general guest commands can now use the small live buffer API (see #20).
+   general guest commands can now use the small live buffer API (see #20).
+   They may declare =throws TiledBufferError= and propagate checked failures
+   through typed retained callbacks (see [[file:../fixed/39.org][#39]]).
 - Tiled startup needs the matching installed SDK assets and generated native
   binding/library, but no compiler executable or replacement GUI process.
   No live reload is implemented.

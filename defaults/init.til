@@ -16,10 +16,10 @@ bracket_region := proc(text: Str) returns Str {
 }
 
 // General commands need no selection and can use the live buffer API.
-append_newline := proc() {
-    buffer := tiled_current_buffer()!
-    text := tiled_buffer_text(buffer)!
-    tiled_buffer_replace(buffer, text.len(), 0, "\n")!
+append_newline := proc() throws TiledBufferError {
+    buffer := tiled_current_buffer()?
+    text := tiled_buffer_text(buffer)?
+    tiled_buffer_replace(buffer, text.len(), 0, "\n")?
 }
 
 init := proc() {

@@ -1,0 +1,51 @@
+# priority: medium
+# category: cleanups
+** FIXED #39 Verify the installed Til upgrade and throwing retained callbacks
+
+Verified installed Til =0.0.1-fd7fd3b79= and matching =/usr/local/lib/til= SDK.
+The upgrade includes typed errors from retained callbacks, plus UTF-8 and Unicode
+property optimizations. Both hosts build without compatibility workarounds.
+The build regenerated =doc/til-dependency.org= with the installed revision.
+
+Tiled's existing =tiled_command(name, symbol)= API now accepts either its
+nonthrowing zero-argument contract or =proc() throws TiledBufferError=. Checked
+lookup selects the appropriate retained signature without executing the command.
+Invocation uses =call_throwing(TiledBufferError)=, catches an owned typed host
+error, displays its message and closes the command's undo transaction correctly.
+Earlier completed edits remain one undo group. Panic/exit/evaluator failures
+retain their distinct TilVmError path, and callbacks remain reusable.
+
+The default append-newline example now declares its error and uses =?= instead
+of converting buffer errors into panics with =!=. Native dispatch remains the
+same shared value ABI; selected-text signatures and existing registrations stay
+valid. Updated embedding/live-buffer/keybinding documentation and #5.
+
+*** Verification
+
+- =./make.til=: both hosts PASS.
+- New ASAN =guest_throwing_model=: typed native buffer errors, captured mutable
+  callback state across errors/panic/exit, partial-edit undo, literal/view payloads,
+  stale handles, prompt guards, payload lifetime after teardown and rejection of
+  unsupported declared error types. Also PASS with empty PATH.
+- ASAN =guest_commands_model= and =live_buffers_model= PASS.
+- =guest_transform= and =guest_shared= drivers: ASAN hosts PASS with empty PATH,
+  including capture retention/cloning, shared native state, errors and teardown.
+- ASAN models: =init_model=, =unicode_editing=, =navigation=, =search=,
+  =buffers=, =keymap=, =command_discovery=, =undo_tree=, =autorevert=,
+  =session_model=, =session_store=, =session_resume=, =session_browser= PASS.
+- ASAN =install_config= PASS, including both preset helpers and concurrency.
+- SVG decoder ASAN and interpreted checks PASS; chart-text checks PASS compiled
+  and interpreted, using the same Til/libffi imports.
+- Xvfb =guest_commands_gui= PASS, extended with typed-error key/M-x invocation
+  and subsequent editor use with empty compiler PATH.
+- Xvfb =init_gui=, =unicode_gui=, =keymap_gui=, =live_buffers_gui=,
+  =session_resume_gui=, =session_gui=, =session_startup_gui=,
+  =images_session_gui=, =tilminal_session_gui=, =images_gui= and =file_open_gui= PASS.
+- =install_gui /usr/local/lib/til= PASS: relocated runtime after removing build
+  inputs, first-run configuration, typed callbacks/error recovery/subsequent calls
+  and undo with empty PATH, shared edits, Unicode, terminal and SVG rendering.
+- =build_cache /usr/local/lib/til= and =make_clean= PASS.
+
+Intentional panic/exit cases reached their PASS assertions. Fixtures and logs
+remain under =tmp/=; GUI upgrade logs use =tmp/fd_*_gui.log=. No application or
+compiler checkout was used as a runtime fallback, and no user config was edited.

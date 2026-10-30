@@ -52,6 +52,8 @@ a snapshot and return a replacement. See [[file:tilvm.org][the live guest-comman
 =tiled_command(name, symbol)= instead registers a zero-argument, no-result
 command. It can use the [[file:live-buffers.org][live buffer API]] without a selection. Both kinds are
 restricted to text context; general commands remain available when no region exists.
+General commands may declare =throws TiledBufferError= and use =?= for checked
+buffer operations; the editor catches and displays that typed error.
 
 =tiled_bind(map, sequence, command, repeat=false)= replaces an existing binding.
 =tiled_unbind(map, sequence)= removes it and its prefix descendants. The native

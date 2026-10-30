@@ -2,15 +2,32 @@ mode lib
 import("guest_transform")
 import("live_editor")
 
-EditorGuestCommand := struct { name : Str; callback : TilVmCallback; general := false }
+GuestBufferCommand := proc() throws TiledBufferError
+EditorGuestCommand := struct {
+    name : Str
+    callback : TilVmCallback
+    general := false
+    throwing := false
+namespace:
+    call_general := proc(mut entry: EditorGuestCommand) throws TiledBufferError, TilVmError {
+        if entry.throwing { call_throwing(TiledBufferError)(entry.callback)? }
+        else { entry.callback.call()? }
+    }
+}
 EditorGuestCommands := struct {
     entries := Vec(EditorGuestCommand).new()
 namespace:
     clear := func(mut commands: EditorGuestCommands) { commands.entries.clear() }
     add := proc(mut commands: EditorGuestCommands, mut vm: TilVm, name: Str, symbol: Str, general: Bool = false) throws TilVmError {
         if general {
-            callback := vm.lookup(symbol)?
-            commands.entries.push(own EditorGuestCommand(name = name.clone(), callback = callback, general = true))
+            mut callback := TilVmCallback()
+            mut throwing := false
+            callback = vm.lookup(symbol)?
+            catch (_plain_error: TilVmError) {
+                callback = vm.lookup(symbol, GuestBufferCommand)?
+                throwing = true
+            }
+            commands.entries.push(own EditorGuestCommand(name = name.clone(), callback = callback, general = true, throwing = throwing))
         } else {
             callback := vm.lookup(symbol, GuestTextTransform)?
             commands.entries.push(own EditorGuestCommand(name = name.clone(), callback = callback))
@@ -38,7 +55,13 @@ namespace:
             if entry.general {
                 started := editor.undo_token == 0
                 if started { editor.begin_edit_command(name) }
-                entry.callback.call()?
+                entry.call_general()?
+                catch (err: TiledBufferError) {
+                    if started { editor.end_edit_command() }
+                    message = format(name, ": ", err.message)
+                    println(message)
+                    return true
+                }
                 catch (err: TilVmError) {
                     if started { editor.end_edit_command() }
                     message = guest_command_error(name, err)

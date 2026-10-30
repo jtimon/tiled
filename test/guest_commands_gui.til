@@ -28,10 +28,12 @@ main := proc() {
     File.writefile(format(home, "/.config/tiled/transforms.til"), format("mode lib\n",
         "Transform := proc(Str) returns Str\nmake := func() returns Transform { calls := 0; return proc(text: Str) returns Str [own mut calls] { noop_proc(); calls = calls + 1; return format(\"[\", text, \":\", calls.to_str(), \"]\") } }\n",
         "tag := make()\nexplode := proc(text: Str) returns Str { noop_proc(); if text.len() > 0 { panic(\"guest boom\") }; return text.clone() }\n",
-        "leave := proc(text: Str) returns Str { noop_proc(); if text.len() > 0 { exit(0) }; return text.clone() }\n"))
+        "leave := proc(text: Str) returns Str { noop_proc(); if text.len() > 0 { exit(0) }; return text.clone() }\n",
+        "checked_error := proc() throws TiledBufferError { tiled_buffer_replace(tiled_current_buffer()?, 999999, 0, \"bad\")? }\n"))
     File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\nimport(\"transforms\")\n",
         "init := proc() { mut config := tiled_options(); config.tile_left = false; config.font_path = ", fixture_quote(font), "; tiled_configure(config); ",
         "tiled_text_command(\"tag-region\", \"tag\"); tiled_text_command(\"explode-region\", \"explode\"); tiled_text_command(\"exit-region\", \"leave\"); ",
+        "tiled_command(\"checked-error\", \"checked_error\"); tiled_bind(\"text\", \"F5\", \"checked-error\"); ",
         "tiled_bind(\"global\", \"F8\", \"tag-region\"); tiled_bind(\"text\", \"F7\", \"explode-region\"); tiled_bind(\"text\", \"F6\", \"exit-region\"); tiled_bind(\"text\", \"F9\", \"save-buffer\") }\n"))
     app := Cmd.new("./bin/tiled", file); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").env("SHELL", "/bin/sh").env("ENV", "")
     app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
@@ -50,6 +52,8 @@ main := proc() {
     tap(display, 65477); saved(app, pid, display, file, "[[[[é界:1]:2]:3]:4]")
     mx(display, "tag-region"); tap(display, 65307) // Palette refuses without a region.
     select_all(display); tap(display, 65477); saved(app, pid, display, file, "[[[[[é界:1]:2]:3]:4]:5]")
+    tap(display, 65474); saved(app, pid, display, file, "[[[[[é界:1]:2]:3]:4]:5]") // F5: typed buffer error, no panic or edit.
+    mx(display, "checked-error"); saved(app, pid, display, file, "[[[[[é界:1]:2]:3]:4]:5]")
     // Explicitly global binding is consumed safely in a terminal, not executed.
     chord(display, 120); tap(display, 116); wait_window(app, pid, "Tiled - *terminal-1*")
     tap(display, 65477); mx(display, "tag-region"); tap(display, 65307)
@@ -57,6 +61,7 @@ main := proc() {
     for _ in 0..100 { if app.poll() { break }; sleep_ms(50) }
     require(app, pid, app.poll(), "guest-enabled editor did not exit"); assert(app.wait() == 0)
     assert(File.readfile(file) == "[[[[[é界:1]:2]:3]:4]:5]")
+    assert(File.readfile("tmp/terminal-gui-app.log").contains("checked-error: Replacement start is outside the buffer"))
     for body : Str in array(Str, "tiled_text_command(\"broken\", \"missing\")", "tiled_text_command(\"broken\", \"init\")", "tiled_text_command(\"save-buffer\", \"init\")") {
         fixture_tiled_init(home, body)
         rejected := Cmd.new("./bin/tiled"); rejected.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").capture()

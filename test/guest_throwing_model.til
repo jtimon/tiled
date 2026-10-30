@@ -1,0 +1,69 @@
+mode gui
+import("../src/tiled_init")
+import("../gen/tiled_runtime")
+
+main := proc() {
+    home := format(get_cwd_str(), "/tmp/guest-throwing-", process_id().to_str()); assert(mkdir_p(home) == 0)
+    path := format(home, "/init.til")
+    File.writefile(path, format("mode lib\n",
+        "Action := proc() throws TiledBufferError\nmut remembered : I64 = 0\nmessage := format(\"owned \", \"view payload\")\n",
+        "remember := proc() throws TiledBufferError { remembered = tiled_current_buffer()? }\n",
+        "stale := proc() throws TiledBufferError { text := tiled_buffer_text(remembered)?; assert(text.len() >= 0) }\n",
+        "literal := proc() throws TiledBufferError { noop_proc(); throw TiledBufferError(message = \"typed literal\") }\n",
+        "make := func() returns Action { calls := 0; return proc() throws TiledBufferError [own mut calls] { calls = calls + 1; h := tiled_current_buffer()?; text := tiled_buffer_text(h)?; ",
+        "if text == \"range\" { tiled_buffer_replace(h, 999, 0, \"bad\")? }; ",
+        "if text == \"partial\" { tiled_buffer_insert(h, \"A\")?; throw TiledBufferError(message = format(\"typed failure \", calls.to_str())) }; ",
+        "if text == \"view\" { throw TiledBufferError(message = message.substr(6, 12)) }; ",
+        "if text == \"panic\" { panic(\"typed callback panic\") }; if text == \"exit\" { exit(0) }; ",
+        "tiled_buffer_insert(h, format(\"[\", calls.to_str(), \"]\"))? } }\nchecked := make()\n",
+        "init := proc() { tiled_command(\"checked\", \"checked\"); tiled_command(\"remember\", \"remember\"); tiled_command(\"stale\", \"stale\"); tiled_command(\"literal\", \"literal\") }\n"))
+    mut vm := TilVm.new(TILED_SDK); mut guests := EditorGuestCommands()
+    failure := tiled_load_init(vm, guests, path)
+    if failure.is_some() { panic(failure.unwrap().to_str()) }
+    assert(guests.entries.len() == 4 && guests.entries[0].throwing)
+    mut message := ""
+    for input : Str in array(Str, "range", "partial", "view", "panic", "exit", "ok") {
+        live_editor_begin("", input)
+        ref mut editor : EditorState = live_editor_state()
+        assert(guests.invoke("checked", editor, false, message))
+        assert(editor.undo_token == 0)
+        if input == "range" {
+            assert(message.contains("outside") && editor.buffers[0].text == input && editor.buffers[0].undo.nodes.len() == 0)
+        } else if input == "partial" {
+            assert(message.contains("typed failure 2") && editor.buffers[0].text == "Apartial")
+            assert(editor.undo_edit() && editor.buffers[0].text == input)
+        } else if input == "view" {
+            assert(message == "checked: view payload" && editor.buffers[0].text == input)
+        } else if input == "panic" { assert(message.contains("typed callback panic") && editor.buffers[0].text == input) }
+        else if input == "exit" { assert(message.contains("status 0") && editor.buffers[0].text == input) }
+        else { assert(editor.buffers[0].text == "[6]ok" && editor.undo_edit() && editor.buffers[0].text == "ok") }
+        live_editor_close()
+    }
+    live_editor_begin("", "before")
+    ref mut before : EditorState = live_editor_state()
+    assert(guests.invoke("remember", before, false, message))
+    live_editor_close(); live_editor_begin("", "replacement")
+    ref mut replacement : EditorState = live_editor_state()
+    assert(guests.invoke("stale", replacement, false, message))
+    assert(message.contains("Stale") && replacement.buffers[0].text == "replacement" && replacement.undo_token == 0)
+    assert(guests.invoke("checked", replacement, true, message) && message.contains("minibuffer"))
+    assert(replacement.buffers[0].text == "replacement")
+    live_editor_close()
+
+    // Typed payloads are actual owned host errors, including after VM teardown.
+    mut callback := vm.lookup("literal", GuestBufferCommand)!
+    mut kept := TiledBufferError()
+    mut caught := false
+    call_throwing(TiledBufferError)(callback)?
+    catch (err: TiledBufferError) { kept = err.clone(); caught = true }
+    catch (err: TilVmError) { panic(err.to_str()) }
+    assert(caught)
+    own callback.delete(); own guests.delete(); own vm.delete()
+    assert(kept.message == "typed literal")
+    File.writefile(path, "mode lib\nOtherError := struct { message := \"other\" }\nwrong := proc() throws OtherError { noop_proc(); throw OtherError() }\ninit := proc() { tiled_command(\"wrong\", \"wrong\") }\n")
+    mut invalid_vm := TilVm.new(TILED_SDK); mut invalid := EditorGuestCommands()
+    rejected := tiled_load_init(invalid_vm, invalid, path)
+    assert(rejected.is_some() && rejected.unwrap().to_str().contains("signature mismatch") && invalid.entries.len() == 0)
+    own invalid.delete(); own invalid_vm.delete()
+    println("PASS: typed retained live-buffer commands, native error propagation, owned payloads, partial-edit undo, panic/exit recovery, stale handles and teardown")
+}

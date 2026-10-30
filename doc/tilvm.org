@@ -127,6 +127,37 @@ Tiled uses TilVm for startup configuration and live general/selected-text comman
 coercing them to native function pointers. Standalone tilminal still uses its
 compiled init loader.
 
+*** Throwing retained callbacks
+
+Installed Til =0.0.1-fd7fd3b79= adds =call_throwing(E)= for retained guest callbacks
+with one shared declared error schema. The SDK checks type name, fields and
+layout, then returns an owned host error through ordinary throw lowering.
+Panic, exit and validation/evaluation errors remain =TilVmError=.
+
+Tiled's general-command registry accepts both zero-argument nonthrowing commands
+and =proc() throws TiledBufferError=. Registration checks the contract without
+executing the command; the throwing path uses the SDK adapter:
+
+#+begin_src til
+CheckedCommand := proc() throws TiledBufferError
+mut callback := vm.lookup("append_newline", CheckedCommand)!
+call_throwing(TiledBufferError)(callback)?
+catch (err: TiledBufferError) { println(err.message) }
+catch (err: TilVmError) { println(err.to_str()) }
+#+end_src
+
+User registration remains =tiled_command(name, symbol)=. See [[file:live-buffers.org][the checked command
+example]]. Completed native edits remain one undo group on failure; typed errors
+do not imply rollback. Callback handles still die before their VM, and returned
+error values remain usable after teardown. The selected-text registry's contract
+is =proc(Str) returns Str=.
+
+The SDK supports one scalar/Str or inline scalar/Str-field error record; arbitrary
+record arguments/results, nested/reference-field errors and multiple declared
+guest errors remain outside that callback boundary. Tiled's registry checks the
+specific shared =TiledBufferError= contract. The native buffer dispatcher continues
+to return reply values so its checked wrappers raise errors local to each caller.
+
 ** Interpreted startup
 
 =lib/libtiled/tiled_startup.til= owns startup settings and built-in keymap

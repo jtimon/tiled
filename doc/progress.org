@@ -4,6 +4,11 @@
 
 ** Implemented and exercised
 
+- Installed Til =0.0.1-fd7fd3b79= builds both hosts. General guest commands now
+  accept =throws TiledBufferError= and propagate checked live-buffer errors via
+  the SDK's typed retained-callback adapter. Existing nonthrowing commands keep
+  their registration API; partial edits remain grouped for undo. See [[file:live-buffers.org][live buffers]].
+
 - Automatic session resume follows the most recently used/closed window in each
   named workspace. Concurrent launches copy the saved workspace into isolated
   writer checkpoints, and ordinary restarts select the right checkpoint without
