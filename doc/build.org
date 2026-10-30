@@ -173,8 +173,8 @@ directory. The build keeps =gen/tiled_init.til= as a convenience copy of
 without path substitution; copy the complete init/helper set for manual setup.
 The library-only terminal target does not build these startup assets.
 
-=./make.til install --prefix=PATH= additionally stages a relocatable Linux Tiled
-runtime, with bundled SDK assets, origin-relative linking and executable-relative
+=./make.til install --prefix=PATH= additionally stages both applications in one
+relocatable Linux runtime, with bundled SDK assets, origin-relative linking and executable-relative
 runtime lookup. It uses a separate build profile; normal development outputs
 retain their current paths. See [[file:install.org][the install layout and isolated relocation test]].
 

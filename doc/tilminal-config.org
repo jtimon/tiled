@@ -4,8 +4,10 @@
 
 Tilminal loads =init()= from =$XDG_CONFIG_HOME/tilminal/init.til= when XDG is
 absolute, otherwise =$HOME/.config/tilminal/init.til=. No other roots or legacy
-files are searched. Missing init uses native defaults; invalid init stops startup
-with source diagnostics. Copy [[file:../defaults/tilminal.til][defaults/tilminal.til]] to create a configuration.
+files are searched. An absent/empty config directory receives the shipped init
+starter before loading; existing nonempty directories remain intact. Missing
+init in an existing nonempty directory uses native defaults; invalid init stops
+startup with source diagnostics. The starter is [[file:../defaults/tilminal.til][defaults/tilminal.til]].
 
 Init and relative helpers run in the existing process through the matching
 installed TilVm SDK, with an implicit =tilminal-api= prelude. There is no compiler
@@ -101,8 +103,10 @@ canonical declarations under =lib/libtilminal/=. The compiled host and guests
 use the same native settings/dispatch instance. Live tabs have one native owner
 in =src/live_tilminal.til=. Callback VM addresses are stable heap-owned slots;
 old/candidate handles are released before their VM. Development builds need the
-generated binding/library and matching SDK assets. Standalone install packaging
-remains tracked in [[file:../issues/open/23.org][#23]].
+generated binding/library and matching SDK assets. The Linux [[file:install.org][installer]] now ships
+both applications with one matching SDK/terminfo/runtime tree under =lib/tiled/=
+and a terminal starter under =share/tilminal/init.til=. Move the whole prefix as
+a unit. Remaining macOS/Windows packaging is tracked in [[file:../issues/open/23.org][#23]].
 
 ** Verification
 
@@ -118,3 +122,5 @@ candidate rollback, blocked init actions, stale handles, panic/exit recovery,
 removed/repaired commands, selection/scrollback/tabs and session identity,
 live font/PTY geometry changes, unchanged shell PIDs/state (including hidden
 tabs), selected XDG roots and empty runtime compiler PATH.
+The installer reuses this driver with an explicit relocated =bin/tilminal= path,
+after deleting private build/SDK inputs, and verifies relocated TERM/TERMINFO/cwd.

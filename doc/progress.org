@@ -4,6 +4,14 @@
 
 ** Implemented and exercised
 
+- The Linux [[file:install.org][install target]] now ships both Tiled and tilminal with separate
+  API libraries/bindings over one shared matching SDK/terminfo/dependency tree.
+  Both resolve runtime resources relative to the executable after relocation.
+  First install/launch publishes each host's starter only into an absent/empty
+  user root. ASAN config-preservation checks, both relocated GUIs with removed
+  build inputs/empty compiler PATH, terminal reload/PID/profile/geometry and
+  build-cache checks pass. Multiplatform packaging remains in #23.
+
 - Tilminal now interprets zero-argument init/helpers in-process through its own
   =tilminal-api= prelude/shared settings library and checked live-terminal API.
   =M-x reload-config= validates a fresh VM/fonts before adoption, preserves

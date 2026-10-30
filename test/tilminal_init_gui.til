@@ -49,8 +49,10 @@ workspace := proc(app: Cmd, pid: I64, path: Str, count: USize, visible: Bool, sc
     }
     require(app, pid, false, "terminal tabs/checkpoint state missing"); return TerminalWorkspace()
 }
-main := proc() {
+main := proc(args: ..Str) {
+    assert(args.len() <= 1)
     root := get_cwd_str(); home := format(root, "/tmp/tilminal-init-gui-", process_id().to_str())
+    mut binary := format(root, "/bin/tilminal"); if args.len() == 1 { binary = args[0].clone() }
     xdg := format(home, "/xdg config"); directory := format(xdg, "/tilminal"); work := format(home, "/unrelated directory")
     assert(mkdir_p(directory) == 0 && mkdir_p(work) == 0)
     fixture_tilminal_init(home, "invalid default root must not be loaded")
@@ -60,7 +62,7 @@ main := proc() {
     report := format(home, "/report"); child_result := format(home, "/child-result"); init_path := format(directory, "/init.til")
     checkpoint := format(directory, "/sessions/reload.session")
     configure(directory, font, "A", report, child_result)
-    app := Cmd.new(format(root, "/bin/tilminal")); app.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", xdg).env("PATH", "").env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
+    app := Cmd.new(binary); app.cwd(work).env("HOME", home).env("XDG_CONFIG_HOME", xdg).env("PATH", "").env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
     app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout(); pid := app.start(); window := wait_window(app, pid, "tilminal")
     display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str)
     mut mapped := false
@@ -74,6 +76,11 @@ main := proc() {
     first_pid := format(home, "/first-pid"); second_pid := format(home, "/second-pid"); after_pid := format(home, "/after-pid")
     geometry_before := format(home, "/geometry-before"); geometry_after := format(home, "/geometry-after")
     type_text(display, format("KEEP_TERMINAL=kept; printf '%s' $$ > '", first_pid, "'; '", stty, "' size > '", geometry_before, "'")); wait_file(app, pid, first_pid); wait_file(app, pid, geometry_before)
+    if args.len() == 1 {
+        profile := format(home, "/profile")
+        type_text(display, format("printf '%s\\n%s\\n%s' \"$TERM\" \"$TERMINFO\" \"$PWD\" > '", profile, "'"))
+        wait_text(app, pid, profile, format("tilminal\n", binary.strip_suffix("/bin/tilminal"), "/lib/tiled/terminfo\n", work))
+    }
     tap(display, 65477); wait_text(app, pid, child_result, "A1")
     chord(display, 116, true); sleep_ms(250)
     type_text(display, format("printf '%s' $$ > '", second_pid, "'")); wait_file(app, pid, second_pid)

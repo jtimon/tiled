@@ -1,6 +1,7 @@
 mode gui
 import("../examples/install_tiled")
 import("../src/tiled_init")
+import("../src/tilminal_init")
 import("../gen/tiled_runtime")
 
 load_preset := proc(path: Str, emacs: Bool) {
@@ -27,7 +28,10 @@ load_preset := proc(path: Str, emacs: Bool) {
 
 main := proc(args: ..Str) {
     if args.len() == 2 {
+        if args[0] == "destination" { install_tiled_destination(args[1]); return }
         mut path := args[1].clone()
+        if args[0] == "terminal-environment" { path = user_init_path("tilminal") }
+        if args[0] == "terminal" || args[0] == "terminal-environment" { install_tilminal_configuration("defaults/tilminal.til", path); return }
         if args[0] == "environment" { path = user_init_path("tiled") }
         install_user_configuration("defaults", path)
         return
@@ -58,6 +62,33 @@ main := proc(args: ..Str) {
     assert(!install_user_configuration("defaults", format(blocked, "/init.til")))
     assert(File.readfile(blocked) == "user")
     assert(!install_user_configuration("defaults", ""))
+    terminal_path := format(root, "/terminal/tilminal/init.til")
+    assert(install_tilminal_configuration("defaults/tilminal.til", terminal_path))
+    assert(File.readfile(terminal_path) == File.readfile("defaults/tilminal.til"))
+    terminal_loader := TilminalConfiguration(path = terminal_path.clone(), sdk = TILED_SDK)
+    terminal_candidate := terminal_loader.prepare()
+    if terminal_candidate.error.is_some() { panic(terminal_candidate.error.unwrap().to_str()) }
+    assert(terminal_candidate.config.font_size == 28 && terminal_candidate.config.tabs_visible)
+    File.writefile(terminal_path, "custom terminal init")
+    assert(!install_tilminal_configuration("defaults/tilminal.til", terminal_path) && File.readfile(terminal_path) == "custom terminal init")
+    for name : Str in array(Str, "empty", "hidden", "partial", "data-only") {
+        directory := format(root, "/terminal-", name); assert(mkdir_p(directory) == 0)
+        if name == "hidden" { File.writefile(format(directory, "/.keep"), "user") }
+        if name == "partial" { File.writefile(format(directory, "/helper.til"), "user") }
+        if name == "data-only" { assert(mkdir_p(format(directory, "/sessions")) == 0) }
+        installed := install_tilminal_configuration("defaults/tilminal.til", format(directory, "/init.til"))
+        if name == "empty" { assert(installed && Dir.list(directory).len() == 1) }
+        else { assert(!installed && Dir.list(directory).len() == 1 && !File.exists(format(directory, "/init.til"))) }
+    }
+    terminal_race := format(root, "/terminal-race/tilminal/init.til")
+    terminal_one := Cmd.new("tmp/install_config", "terminal", terminal_race); terminal_one.capture(); terminal_one.start()
+    terminal_two := Cmd.new("tmp/install_config", "terminal", terminal_race); terminal_two.capture(); terminal_two.start()
+    assert(terminal_one.wait() == 0 && terminal_two.wait() == 0)
+    assert(File.readfile(terminal_race) == File.readfile("defaults/tilminal.til"))
+    occupied := format(root, "/occupied-prefix"); assert(mkdir_p(format(occupied, "/bin")) == 0)
+    File.writefile(format(occupied, "/bin/tilminal"), "existing terminal")
+    refused := Cmd.new("tmp/install_config", "destination", occupied); refused.capture()
+    assert(refused.run() != 0 && File.readfile(format(occupied, "/bin/tilminal")) == "existing terminal")
     race := format(root, "/race/tiled/init.til")
     one := Cmd.new("tmp/install_config", "race", race); one.capture(); one.start()
     two := Cmd.new("tmp/install_config", "race", race); two.capture(); two.start()
@@ -73,8 +104,11 @@ main := proc(args: ..Str) {
         mut selected := xdg.clone()
         if xdg == "relative-invalid-root" { selected = format(home, "/.config") }
         assert(File.is_file(format(selected, "/tiled/init.til")))
+        terminal_environment := Cmd.new("tmp/install_config", "terminal-environment", "unused")
+        terminal_environment.env("HOME", home).env("XDG_CONFIG_HOME", xdg).run_checked()
+        assert(File.readfile(format(selected, "/tilminal/init.til")) == File.readfile("defaults/tilminal.til"))
     }
     failure := Cmd.new("tmp/install_config", "write-failure", format(blocked, "/tiled/init.til")); failure.capture()
     assert(failure.run() != 0 && File.readfile(blocked) == "user")
-    println("PASS: first-install config, empty/nonempty/hidden/partial preservation, write failure and both preset helpers")
+    println("PASS: both host starter configs, empty/nonempty/hidden/partial preservation, concurrent publication, XDG roots, occupied tilminal destination, write failure and interpreted presets")
 }

@@ -28,6 +28,8 @@ main := proc(support_root: Str) {
     work := format(base, "/unrelated directory")
     for path : Str in array(Str, format(build_root, "/bin"), format(build_root, "/gen"), format(build_root, "/doc"),
         format(toolchain, "/bin"), format(toolchain, "/lib"), format(home, "/.config/tiled"), work) { assert(mkdir_p(path) == 0) }
+    terminal_driver := format(base, "/tilminal-init-driver")
+    Cmd.new("til", "build", "--usize=64", "-o", terminal_driver, "-c", format(base, "/tilminal-init-driver.c"), "test/tilminal_init_gui.til").run_checked()
     // Compile with a private installed SDK so removing it proves that runtime
     // lookup cannot fall back to the SDK used to build the executable.
     query := Cmd.new("sh", "-c", "command -v til"); query.capture_out(); query.run_checked()
@@ -53,6 +55,9 @@ main := proc(support_root: Str) {
         assert(File.readfile(format(home, "/.config/tiled/", name)) == File.readfile(format("defaults/", name)))
         assert(File.readfile(format(original, "/share/tiled/", name)) == File.readfile(format("defaults/", name)))
     }
+    assert(File.is_file(format(original, "/bin/tilminal")))
+    assert(File.readfile(format(home, "/.config/tilminal/init.til")) == File.readfile("defaults/tilminal.til"))
+    assert(File.readfile(format(original, "/share/tilminal/init.til")) == File.readfile("defaults/tilminal.til"))
     // A second install must not clobber an existing application runtime.
     repeat := Cmd.new(format(build_root, "/bin/make"), "install", format("--prefix=", original))
     repeat.cwd(build_root).env("PATH", "").capture()
@@ -64,6 +69,9 @@ main := proc(support_root: Str) {
     assert(File.is_file(format(original, "/lib/tiled/sdk/LICENSE/MIT.txt")))
     api := File.readfile(format(original, "/lib/tiled/tiled_startup_api.til"))
     assert(api.contains("link(\"./libtiled_startup.so\")") && !api.contains(build_root))
+    terminal_api := File.readfile(format(original, "/lib/tiled/tilminal_startup_api.til"))
+    assert(terminal_api.contains("link(\"./libtilminal_startup.so\")") && !terminal_api.contains(build_root))
+    assert(File.is_file(format(original, "/lib/tiled/libtilminal_startup.so")) && !File.exists(format(original, "/lib/tilminal/sdk")))
     File.remove_tree(build_root); File.remove_tree(toolchain)
     File.rename(original, relocated)
     assert(!File.exists(original) && !File.exists(build_root) && !File.exists(toolchain))
@@ -91,6 +99,12 @@ main := proc(support_root: Str) {
         require(first_run, first_pid, File.readfile(format(new_home, "/.config/tiled/", name)) == File.readfile(format("defaults/", name)), "installed first-run starter differs from shipped template")
     }
     close_app(first_run, first_pid, display, first_window)
+    terminal_first_run := Cmd.new(format(relocated, "/bin/tilminal"), "--no-session")
+    terminal_first_run.cwd(work).env("HOME", new_home).env("XDG_CONFIG_HOME", "").env("PATH", tools).env("LD_LIBRARY_PATH", "").env("SHELL", "/bin/sh").env("ENV", "")
+    terminal_first_run.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout()
+    terminal_first_pid := terminal_first_run.start(); terminal_first_window := wait_window(terminal_first_run, terminal_first_pid, "tilminal")
+    require(terminal_first_run, terminal_first_pid, File.readfile(format(new_home, "/.config/tilminal/init.til")) == File.readfile("defaults/tilminal.til"), "installed terminal first-run starter differs from shipped template")
+    close_app(terminal_first_run, terminal_first_pid, display, terminal_first_window)
     // Exercise the installed starter and both relative preset imports before
     // replacing init with the live-command fixture below. Pin only the font so
     // these launches also work without any compiler or fontconfig on PATH.
@@ -166,6 +180,12 @@ main := proc(support_root: Str) {
     }
     require(image_app, image_pid, rendered, "relocated SVG did not render with removed build inputs and empty PATH")
     close_app(image_app, image_pid, display, image_window)
+    terminal_check := Cmd.new(terminal_driver, format(relocated, "/bin/tilminal"))
+    terminal_check.cwd(root).env("LD_LIBRARY_PATH", "").capture()
+    terminal_status := terminal_check.run()
+    File.writefile(format(base, "/tilminal-driver.log"), format(terminal_check.out(), terminal_check.err()))
+    if terminal_status != 0 { panic("relocated tilminal verification failed:\n", terminal_check.out(), terminal_check.err()) }
+    assert(terminal_check.out().contains("PASS: compiler-free same-process tilminal"))
     XCloseDisplay(display)
-    println("PASS: relocated compiler-only SDK, first-run configuration, removed build inputs, live config reload, guest Unicode core/std, shared edits, undo, bundled terminfo and Til/libffi SVG rendering")
+    println("PASS: both relocated applications share one SDK/terminfo/library closure; first-run configuration, compiler-free init/commands/reload, native terminal state/profile/geometry, removed build inputs, Tiled Unicode/undo/SVG and tilminal shell preservation")
 }

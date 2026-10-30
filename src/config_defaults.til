@@ -4,7 +4,7 @@ import("std/file")
 
 // Shared first-run/installer policy: publish the complete editable starter set
 // into an absent or empty directory, preserving every existing nonempty one.
-install_user_configuration := proc(templates: Str, init_path: Str) returns Bool {
+priv install_configuration_set := proc(init_path: Str, sources: Array(Str), names: Array(Str)) returns Bool {
     if init_path.len() == 0 { return false }
     directory := init_path.strip_suffix("/init.til")
     if File.exists(directory) {
@@ -16,8 +16,9 @@ install_user_configuration := proc(templates: Str, init_path: Str) returns Bool 
     stage := format(directory, ".install-", process_id().to_str())
     if File.exists(stage) { panic("config staging directory already exists: ", stage) }
     if mkdir_p(stage) != 0 { panic("could not stage config directory: ", stage) }
-    for name : Str in array(Str, "init.til", "emacs_defaults.til", "vim_defaults.til") {
-        if copy_file(format(templates, "/", name), format(stage, "/", name)) != 0 { panic("could not install starter config: ", name) }
+    assert(sources.len() == names.len())
+    for i in 0..names.len() {
+        if copy_file(sources[i], format(stage, "/", names[i])) != 0 { panic("could not install starter config: ", names[i]) }
     }
     if crename_path(stage, directory) != 0 {
         File.remove_tree(stage)
@@ -27,4 +28,12 @@ install_user_configuration := proc(templates: Str, init_path: Str) returns Bool 
     }
     println("Installed starter configuration: ", directory)
     return true
+}
+install_user_configuration := proc(templates: Str, init_path: Str) returns Bool {
+    return install_configuration_set(init_path,
+        array(Str, format(templates, "/init.til"), format(templates, "/emacs_defaults.til"), format(templates, "/vim_defaults.til")),
+        array(Str, "init.til", "emacs_defaults.til", "vim_defaults.til"))
+}
+install_tilminal_configuration := proc(template: Str, init_path: Str) returns Bool {
+    return install_configuration_set(init_path, array(Str, template.clone()), array(Str, "init.til"))
 }

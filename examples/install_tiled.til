@@ -36,8 +36,8 @@ install_tiled_destination := proc(prefix: Str) returns Str {
     mut destination := prefix.clone()
     if !File.is_absolute(destination) { destination = format(get_cwd_str(), "/", destination) }
     // Fresh application paths only; never remove an existing runtime.
-    if File.exists(format(destination, "/lib/tiled")) || File.exists(format(destination, "/bin/tiled")) {
-        panic("Tiled is already present at this prefix; use a fresh application prefix: ", destination)
+    if File.exists(format(destination, "/lib/tiled")) || File.exists(format(destination, "/bin/tiled")) || File.exists(format(destination, "/bin/tilminal")) {
+        panic("Tiled or tilminal is already present at this prefix; use a fresh application prefix: ", destination)
     }
     return destination
 }
@@ -52,28 +52,28 @@ install_tiled := proc(prefix: Str, opt: Str, sdk: Str) {
     install_copy("gen/terminal_api.til", format(work, "/gen/terminal_api.til"))
     File.writefile(format(work, "/gen/terminal_profile.til"), "mode lib\nTERMINAL_TERMINFO := \"\"\n")
     File.writefile(format(work, "/gen/tiled_runtime.til"), "mode lib\nTILED_PACKAGED := true\nTILED_SDK := \"\"\nTILED_API_BASE := \"\"\n")
-    mut libraries := Set(Str).new()
-    install_library(format(root, "/gen/lib"), format(work, "/gen/lib"), "libtiled_startup.so", libraries)
-    // A named shared link produces a basename DT_NEEDED even without a SONAME.
-    // This private build directory contains no .a counterpart for this library.
-    binding := File.readfile("gen/tiled_startup_api.til")
-    absolute_link := format("link(\"", root.replace("\\", "\\\\").replace("\"", "\\\""), "/gen/lib/libtiled_startup.so\")")
-    assert(binding.contains(absolute_link))
-    File.writefile(format(work, "/gen/tiled_startup_api.til"), binding.replace(absolute_link, "link(\"tiled_startup\")"))
-    build := Cmd.new("til", "build", "--cpu=baseline", "--usize=64", opt, "-o", "bin/tiled", "-c", "gen/tiled.c", "src/tiled.til")
-    build.cwd(work).env("LIBRARY_PATH", format(work, "/gen/lib")).env("LD_LIBRARY_PATH", format(work, "/gen/lib"))
-    build.env("LD_RUN_PATH", "$ORIGIN/../lib/tiled")
-    build.run_checked()
-    elf := Cmd.new("readelf", "-d", format(work, "/bin/tiled")); elf.capture_out(); elf.run_checked()
-    dynamic := elf.out()
-    assert(dynamic.contains("[libtiled_startup.so]") && dynamic.contains("[$ORIGIN/../lib/tiled]"))
-    for line : Str in dynamic.split("\n") {
-        if line.contains("(NEEDED)") { if line.contains("/") { panic("installed executable retains an absolute library dependency: ", line) } }
-    }
     runtime := format(work, "/payload/lib/tiled")
     assert(mkdir_p(runtime) == 0)
+    mut libraries := Set(Str).new()
+    for host : Str in array(Str, "tiled", "tilminal") {
+        library := format("lib", host, "_startup.so")
+        install_library(format(root, "/gen/lib"), format(work, "/gen/lib"), library, libraries)
+        // Basename DT_NEEDED + origin-relative lookup, not a development path.
+        binding := File.readfile(format("gen/", host, "_startup_api.til"))
+        absolute_link := format("link(\"", root.replace("\\", "\\\\").replace("\"", "\\\""), "/gen/lib/", library, "\")")
+        assert(binding.contains(absolute_link))
+        File.writefile(format(work, "/gen/", host, "_startup_api.til"), binding.replace(absolute_link, format("link(\"", host, "_startup\")")))
+        File.writefile(format(runtime, "/", host, "_startup_api.til"), binding.replace(absolute_link, format("link(\"./", library, "\")")))
+        build := Cmd.new("til", "build", "--cpu=baseline", "--usize=64", opt, "-o", format("bin/", host), "-c", format("gen/", host, ".c"), format("src/", host, ".til"))
+        build.cwd(work).env("LIBRARY_PATH", format(work, "/gen/lib")).env("LD_LIBRARY_PATH", format(work, "/gen/lib"))
+        build.env("LD_RUN_PATH", "$ORIGIN/../lib/tiled"); build.run_checked()
+        elf := Cmd.new("readelf", "-d", format(work, "/bin/", host)); elf.capture_out(); elf.run_checked(); dynamic := elf.out()
+        assert(dynamic.contains(format("[", library, "]")) && dynamic.contains("[$ORIGIN/../lib/tiled]"))
+        for line : Str in dynamic.split("\n") {
+            if line.contains("(NEEDED)") { if line.contains("/") { panic("installed executable retains an absolute library dependency: ", line) } }
+        }
+    }
     for name : Str in libraries { install_copy(format(work, "/gen/lib/", name), format(runtime, "/", name)) }
-    File.writefile(format(runtime, "/tiled_startup_api.til"), binding.replace(absolute_link, "link(\"./libtiled_startup.so\")"))
     install_tree("gen/terminfo", format(runtime, "/terminfo"))
     for part : Str in array(Str, "src", "vendor", "LICENSE") { install_tree(format(sdk, "/", part), format(runtime, "/sdk/", part)) }
     // A compiler-only SDK has no installed-library directory. Preserve it when
@@ -82,13 +82,18 @@ install_tiled := proc(prefix: Str, opt: Str, sdk: Str) {
     assert(mkdir_p(format(destination, "/lib")) == 0)
     assert(mkdir_p(format(destination, "/bin")) == 0)
     assert(mkdir_p(format(destination, "/share/tiled")) == 0)
+    assert(mkdir_p(format(destination, "/share/tilminal")) == 0)
     install_tree(runtime, format(destination, "/lib/tiled"))
     install_copy(format(work, "/bin/tiled"), format(destination, "/bin/tiled"))
+    install_copy(format(work, "/bin/tilminal"), format(destination, "/bin/tilminal"))
     for name : Str in array(Str, "init.til", "emacs_defaults.til", "vim_defaults.til") {
         install_copy(format("defaults/", name), format(destination, "/share/tiled/", name))
     }
     install_copy("doc/til-dependency.org", format(destination, "/share/tiled/til-dependency.org"))
+    install_copy("defaults/tilminal.til", format(destination, "/share/tilminal/init.til"))
     File.remove_tree(work)
     println("Installed Tiled: ", destination, "/bin/tiled")
+    println("Installed tilminal: ", destination, "/bin/tilminal")
     install_user_configuration(format(destination, "/share/tiled"), user_init_path("tiled"))
+    install_tilminal_configuration(format(destination, "/share/tilminal/init.til"), user_init_path("tilminal"))
 }

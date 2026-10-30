@@ -1,0 +1,56 @@
+# priority: medium
+# category: features
+** FIXED #49 Install tilminal alongside Tiled in the relocatable runtime
+
+Resolution: the existing Linux install target now builds/packages bin/tiled and
+bin/tilminal with basename DT_NEEDED and origin-relative RUNPATH. Their separate
+startup API libraries/bindings share the existing lib/tiled SDK, native dependency
+closure and terminfo tree. Native dependencies common to both are copied once.
+Tilminal now resolves terminfo through executable-relative runtime lookup instead
+of the build-time profile constant. Host namespaces/user roots remain separate.
+
+The installer ships share/tilminal/init.til and publishes the terminal starter
+on first install/launch only for an absent/empty config directory, using the
+same staged publication/nonempty-directory preservation policy as Tiled. Refusal
+checks cover either executable or the existing runtime. No in-place upgrade,
+legacy root migration or platform expansion was introduced. #23 remains open
+for macOS/Windows packaging.
+
+Verification with installed Til 0.0.1-3515db554:
+- ./make.til built both hosts.
+- install_config passed ASAN: both interpreted starters/presets, empty/nonempty/
+  hidden/partial/data-only preservation, concurrent publication, XDG selection,
+  write failures and an existing bin/tilminal sentinel preserved on refusal.
+- Expanded install_gui passed under Xvfb. It installs from private source/SDK
+  copies, checks both libraries/APIs/starters and no second SDK tree, removes
+  those build inputs, moves the prefix into a path with spaces and starts both
+  binaries from an unrelated cwd without compiler PATH or LD_LIBRARY_PATH.
+- Both hosts' first launch for another private HOME installs the shipped starter
+  with only fontconfig on PATH. Tiled retains preset/Unicode/undo/reload/terminal/
+  SVG checks. The compiled tilminal_init_gui driver runs against the relocated
+  terminal and verifies same-process init/helpers, retained commands, invalid/
+  repaired reload, fonts/PTY geometry, selection/scrollback/session identity and
+  unchanged active/hidden shell PIDs/state with empty application runtime PATH.
+- The installed terminal's TERM, TERMINFO and cwd equal tilminal, the relocated
+  shared terminfo path and the unrelated launch directory respectively.
+- Existing terminal_gui and tilminal_session_gui passed Xvfb, including no-init
+  development startup, output/input/rendering, one-shot exit and session restore.
+- build_cache passed driver/host reuse, source/SDK invalidation, failed-build
+  recovery and missing API binding regeneration.
+- All fixtures/configuration/sessions are private under tmp/.
+- git diff --check passed.
+
+*** Original scope
+
+Extend the existing Linux install target to ship bin/tilminal and its matching
+startup API/shared library alongside bin/tiled. Share the existing packaged SDK,
+native dependency closure and terminfo resources rather than duplicating them.
+Package host-specific starter configuration and preserve nonempty user roots.
+
+Verify both hosts from a relocated prefix with spaces, unrelated cwd, private
+configuration and no compiler on runtime PATH after removing private build/SDK
+inputs. Exercise tilminal init/helpers, retained commands, reload, shared native
+state, PTY startup/profile and shutdown. Reject existing destinations containing
+either executable. Keep the broader multiplatform work in #23 open.
+
+Related: [[file:../open/23.org][#23 platform packaging]], [[file:48.org][#48 tilminal interpreted configuration]].

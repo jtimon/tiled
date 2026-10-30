@@ -28,6 +28,13 @@ tiled_defaults_path := proc() returns Str {
     }
     return format(TILED_API_BASE, "/../defaults")
 }
+tilminal_default_template := proc() returns Str {
+    if TILED_PACKAGED {
+        ref raw : I8 = tiled_executable_directory()
+        return format(Str.from_c_str(raw), "/../share/tilminal/init.til")
+    }
+    return format(TILED_API_BASE, "/../defaults/tilminal.til")
+}
 tiled_terminfo_path := proc() returns Str {
     if TILED_PACKAGED {
         path := format(tiled_runtime_directory(), "/terminfo")

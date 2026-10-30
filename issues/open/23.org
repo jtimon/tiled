@@ -14,6 +14,9 @@ where applicable, keeping application-specific runtime packaging in Tiled.
 relocation checks use =readelf=, ELF dependency names and =$ORIGIN= runtime
 linking. The executable-path helper has macOS and Windows branches, but those
 alone do not provide working or verified installations on those platforms.
+[[file:../fixed/49.org][#49]] extends the Linux package to both Tiled and tilminal over one shared
+SDK/terminfo/dependency tree, with separate APIs/configuration and relocation
+checks for both binaries. macOS/Windows installation remains this issue's scope.
 
 Til's own installer is platform-aware. Tiled additionally needs to package its
 matching embedded interpreter assets, generated API binding, shared native

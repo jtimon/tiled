@@ -2,9 +2,11 @@ mode gui
 import("tilminal_app")
 import("tilminal_init")
 import("config_paths")
+import("config_defaults")
 
 main := proc(args: ..Str) {
     path := user_init_path("tilminal")
+    install_tilminal_configuration(tilminal_default_template(), path)
     mut loader := TilminalConfiguration(path = path.clone(), sdk = tiled_sdk_path())
     mut guests := TilminalGuestCommands(); mut config := TilminalConfig()
     if path.len() > 0 {

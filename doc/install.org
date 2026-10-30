@@ -1,4 +1,4 @@
-* Installing a relocatable Tiled runtime
+* Installing relocatable Tiled and tilminal
 
 [[file:build.org][Build]] | [[file:configuration.org][Configuration]] | [[file:tilvm.org][TilVm]]
 
@@ -9,18 +9,19 @@ The first application installer targets Linux and a fresh application prefix:
 #+begin_src sh
 ./make.til install --prefix="$HOME/.local/opt/tiled"
 "$HOME/.local/opt/tiled/bin/tiled"
+"$HOME/.local/opt/tiled/bin/tilminal"
 #+end_src
 
 =--opt=0|2|3= is also accepted. The installer builds with installed Til using
 baseline CPU and 64-bit USize, and builds both development hosts before staging
-the installed Tiled executable. It needs the usual compiler/build dependencies
+both installed executables. It needs the usual compiler/build dependencies
 plus binutils =readelf=. No elevated privileges are needed for a writable prefix.
 
-The prefix may already contain other applications, but =bin/tiled= and
+The prefix may already contain other applications, but =bin/tiled=, =bin/tilminal= and
 =lib/tiled/= must not already exist. This first target deliberately does not
 overwrite an existing application or implement in-place upgrades/uninstall.
 Use a fresh prefix for another installation. The installer also populates the
-selected user configuration directory only when it is absent or empty, as
+selected user configuration directories only when absent or empty, as
 described below. Existing nonempty config directories and saved sessions are
 preserved. Shell PATH and the system Til installation are not modified.
 
@@ -35,11 +36,14 @@ The installed layout is:
 #+begin_example
 PREFIX/
   bin/tiled
+  bin/tilminal
   lib/tiled/
     libtiled_startup.so
+    libtilminal_startup.so
     libtilcore-<matching revision/target>.so
     libtilrt-<matching revision/target>.so
     tiled_startup_api.til
+    tilminal_startup_api.til
     terminfo/
     sdk/src/
     sdk/lib/             # only when the build SDK has installed libraries
@@ -49,15 +53,15 @@ PREFIX/
   share/tiled/emacs_defaults.til
   share/tiled/vim_defaults.til
   share/tiled/til-dependency.org
+  share/tilminal/init.til
 #+end_example
 
 The whole prefix can be moved without rebuilding or editing
 user configuration. Move the runtime together with the executable, not the
-binary alone. The generated dependency record is copied into the package.
-
-This installs Tiled. Standalone tilminal remains a development executable until
-its compiled-configuration path is migrated; it is still built and regression
-checked by the normal build.
+binary alone. Both applications share the existing =lib/tiled/= SDK, terminal
+description and native dependency closure. Their API libraries, interpreted
+preludes and user configuration roots remain separate. The generated dependency
+record is copied into the package.
 
 ** First-run user configuration
 
@@ -65,10 +69,10 @@ Both normal application startup and the installer resolve the config root with
 the same rules: an absolute =$XDG_CONFIG_HOME=, otherwise
 =$HOME/.config=. Each uses its process's environment; it does not infer
 another account from sudo or alter personal environment variables. Startup
-creates the starter set before loading init, even when running =./bin/tiled=
-directly without installation. Development templates come from =defaults/=
+creates each host's starter set before loading init, even when running the
+development executables directly without installation. Templates come from =defaults/=
 beside the build tree, independently of cwd; packaged templates come from
-the executable-relative =PREFIX/share/tiled/=. If neither user root is
+the executable-relative =PREFIX/share/tiled/= or =PREFIX/share/tilminal/=. If neither user root is
 available, the program uses defaults without creating user configuration.
 
 An absent or completely empty =tiled/= directory receives:
@@ -78,6 +82,11 @@ init.til
 emacs_defaults.til
 vim_defaults.til
 #+end_example
+
+An absent or completely empty =tilminal/= directory receives =init.til= from
+[[file:../defaults/tilminal.til][the terminal starter]], shipped as =share/tilminal/init.til=. Its zero-argument
+init uses =tilminal_options/configure/bind= and supports =M-x reload-config=;
+see [[file:tilminal-config.org][tilminal configuration]].
 
 The init enables =import("emacs_defaults")= with the alternative
 =// import("vim_defaults")= immediately beside it, then calls
@@ -95,7 +104,7 @@ only hidden files or a sessions subdirectory. Missing helpers are not merged int
 files are overwritten. The complete set is staged in a sibling directory and
 published by rename; write failures are reported rather than ignored.
 Templates are always available under the installed prefix for manual copying.
-=--version= returns before any user directory or starter files are created.
+Tiled's =--version= returns before any user directory or starter files are created.
 
 ** Runtime dependencies
 
@@ -117,16 +126,17 @@ cross-architecture or universally static distribution.
 
 ** Path and linking contract
 
-The installed executable is linked by shared-library basename with
-=$ORIGIN/../lib/tiled= RUNPATH. Its startup library's existing =$ORIGIN= RUNPATH
+The installed executables are linked by shared-library basename with
+=$ORIGIN/../lib/tiled= RUNPATH. Their startup libraries' existing =$ORIGIN= RUNPATH
 locates its matching core/runtime dependencies. Only the built native dependency
 closure is copied, rather than all old libraries in =gen/lib/=.
 
 =src/runtime_paths.c= obtains the actual executable directory from the OS;
 =src/runtime_paths.til= resolves SDK, API and terminfo locations relative to it.
 It does not depend on argv[0], current working directory or a compiler search on
-PATH. The installed guest binding uses a relative shared-library link, so host
-and VM reach the same instance after relocation.
+PATH. Each installed guest binding uses a relative shared-library link, so its
+host and VM reach the same instance after relocation. Both terminal hosts resolve
+TERMINFO from the shared executable-relative terminal description.
 
 The installer prepares a private build under =tmp/= with packaged runtime
 metadata and a named native link, leaving development bindings intact. The
@@ -144,7 +154,8 @@ Pass the matching installed SDK root for a nondefault Til prefix. The test:
 - copies the compiler/SDK and current application sources into private build
   inputs under =tmp/=;
 - installs through the real make.til target and checks existing-runtime refusal;
-- checks all three starter files under the private HOME and installed prefix;
+- checks Tiled's three starter files and tilminal's init under private HOME and
+  installed prefix, plus both hosts' first launch for a different user;
 - launches the installed starter with either relative preset import after
   relocation, from an unrelated cwd with empty compiler PATH;
 - removes those build inputs and that SDK, then moves the prefix to a path
@@ -153,13 +164,18 @@ Pass the matching installed SDK root for a nondefault Til prefix. The test:
   unrelated directory with empty PATH and LD_LIBRARY_PATH;
 - checks shared native/guest settings, key/M-x edits, native save and undo;
 - starts a shell and verifies relocated TERMINFO and inherited cwd;
+- runs the complete tilminal init/reload GUI driver against the relocated binary,
+  checking same-process init/helpers, retained commands, failed/repaired reload,
+  live fonts/PTY geometry, selected XDG roots, terminal profile and preserved
+  active/hidden shell PIDs/state with empty runtime compiler PATH;
 - closes cleanly without reading personal configuration or sessions.
 
 The test's build log is retained alongside its relocated package under
 =tmp/install-test-PID/=. It never renames or removes the real checkout or SDK.
 
 =test/install_config.til= additionally checks empty/nonempty/hidden/partial
-directories, repeated setup, invalid parent paths and loading either preset
-through the real TilVm init path. =test/build_cache.til= uses private source/SDK
+directories for both hosts, concurrent setup, XDG roots, occupied tilminal
+destinations, invalid parent paths and interpreted starter/preset loading.
+=test/build_cache.til= uses private source/SDK
 copies to verify cache reuse, source/SDK changes, failed-build recovery and
 missing-output invalidation; see [[file:build.org][build caching]].
