@@ -1,0 +1,35 @@
+# priority: medium
+# category: bugs
+** OPEN #46 Preserve second-monitor frame positions when restoring sessions
+
+User report: multiple frames otherwise work, but moving a frame to the second
+monitor, closing Tiled and restarting does not restore that frame's position
+on the second monitor.
+
+*** Reproduction
+
+1. Start Tiled with session saving/restoration enabled.
+2. Open another frame (for example with C-x 5 2 or C-x 5 b).
+3. Move a frame to the second monitor and allow a checkpoint or exit normally.
+4. Restart into the saved session.
+
+Expected: each frame returns to its saved monitor and position when that monitor
+is still available. Actual: the moved frame's second-monitor position is not
+maintained. Reported after the multiple-frame implementation in b48fb63 (#44).
+Not independently reproduced yet.
+
+*** Investigation and acceptance
+
+- Check saved per-frame geometry against restored native window geometry.
+- Inspect monitor selection/clamping in src/editor_frame_host.til
+  (frame_host_rect) and src/session_window.til. Current restoration uses the
+  renderer's current monitor work area; verify whether this incorrectly clamps
+  otherwise valid saved coordinates on another monitor.
+- Restore valid coordinates across the available monitor work areas, including
+  monitors positioned left/above the primary display with negative coordinates.
+- When a saved monitor is unavailable or the layout changes, place the frame
+  visibly on an available monitor rather than leaving it inaccessible.
+- Add isolated multi-monitor restoration coverage and verify the user's reported
+  close/restart workflow without modifying personal checkpoints.
+
+Related: [[file:../fixed/44.org][#44 shared-buffer editor frames]].
