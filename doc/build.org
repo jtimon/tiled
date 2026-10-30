@@ -220,4 +220,4 @@ The applications began in Til's =examples/= directory and are now developed
 here. Tilminal's reusable terminal implementation replaces the old command
 runner. Their =std/= imports resolve against the installed Til distribution's
 matching support tree. Both applications use =mode gui= and the same terminal
-component; Tiled embeds it through =C-x t= terminal buffers.
+component; Tiled embeds it through =C-x C-t= terminal buffers.

@@ -63,20 +63,20 @@ main := proc() {
     assert(editor.buffers[1].text == "Z123")
     assert(editor.buffers[0].text == "YaXbc\ndef\nghi")
     editor.only_view()
-    assert(editor.nodes.len() == 1)
+    assert(editor.views().len() == 1)
     assert(editor.nodes[0].view.buffer == 1)
     assert(editor.buffers.len() == 2)
     assert(!editor.close_view())
 
     // Repeated split/close cycles reuse storage rather than accumulating nodes.
-    mut i : I64 = 0
+    slots := editor.nodes.len(); mut i : I64 = 0
     while i < 100 {
         editor.arrange(0, EditorRect(width = 1000, height = 800))
         assert(editor.split(true, 200, 80))
         assert(editor.close_view())
         i++
     }
-    assert(editor.nodes.len() == 3)
+    assert(editor.nodes.len() == slots)
     editor.arrange(0, EditorRect(width = 300, height = 100))
     assert(!editor.split(true, 200, 80))
     assert(!editor.split(false, 200, 80))

@@ -9,7 +9,7 @@ tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, 
 chord := proc(display: Dynamic, key: UPtr) {
     send(display, 65507, 1); tap(display, key); send(display, 65507, 0); sleep_ms(40)
 }
-prefix := proc(display: Dynamic, key: UPtr) { chord(display, 120); tap(display, key); sleep_ms(100) }
+prefix := proc(display: Dynamic, key: UPtr, control: Bool = false) { chord(display, 120); if control { chord(display, key) } else { tap(display, key) }; sleep_ms(100) }
 focus := proc(display: Dynamic, window: UPtr) {
     sleep_ms(200); XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(100)
 }
@@ -56,7 +56,7 @@ main := proc() {
     // Simulate geometry from a display that is no longer available on restart.
     XMoveResizeWindow(display, window, 5000, 5000, 740, 520); XFlush(display); sleep_ms(150)
     type_keys(display, "EDIT_")
-    prefix(display, 51); prefix(display, 111); prefix(display, 116)
+    prefix(display, 51); prefix(display, 111); prefix(display, 116, true)
     wait_window(app, pid, "Tiled - *terminal-1*")
     type_text(display, "printf 'SAVED_TERMINAL_OUTPUT\\n'")
     live := checkpoint(app, pid, saved, "EDIT_ORIGINAL")

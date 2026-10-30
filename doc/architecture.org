@@ -23,8 +23,10 @@ Use Emacs's distinction when discussing the editor:
 - An external client is another application's window, such as Firefox,
   managed by Tiled's desktop host. Its lifecycle differs from an editor
   view; a shared layout model should preserve that distinction.
-- A workspace groups a layout of views or external clients, depending on
-  the host.
+- A frame layout tab retains a split tree and selected editor window. Tiled has
+  one optional frame-wide bar of these tabs, over shared buffers. It has no
+  per-view buffer tab lines. See [[file:tabs.org][tabs]].
+- A desktop workspace groups external clients; its host policy remains separate.
 
 The current Emacs-style split bindings are:
 
@@ -57,6 +59,10 @@ Splits copy that history; focus and switching then evolve independently.
 and their histories stop referring to it before its storage can be reused.
 Affected views select another buffer, with a fresh draft buffer when the
 last one is killed. Stable buffer slots keep other buffers' identities intact.
+This includes inactive layout tabs. Their trees live in the same reusable node
+arena; switching changes the active root/focus. Closing a layout tab releases
+its windows without killing buffers or terminal processes. Layout snapshots
+contain references/model state, never native resource owners.
 =C-x 5= is deferred until Tiled supports multiple OS-level frames.
 
 [[file:../src/minibuffer.til][The minibuffer model]] handles prompt text, filtering, selection and completion.

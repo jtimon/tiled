@@ -71,7 +71,7 @@ main := proc() {
     require(app, pid, find_window("Open file") == 0, "cancelled picker remained open")
     focus(display, window); checkpoint(app, pid, path, second)
     // An unnamed buffer uses launch cwd, not the previous chooser directory.
-    mx(display, "new-tab")
+    mx(display, "new-draft")
     open_file(app, pid, display, window, "launch-only.txt", path, fallback)
     close_app(app, pid, display, window); XCloseDisplay(display)
     assert(File.readfile(first) == "FIRST" && File.readfile(next_a) == "ALPHA" && File.readfile(next_b) == "BETA")

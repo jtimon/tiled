@@ -50,7 +50,7 @@ main := proc() {
     display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
     app := launch(home, svg); pid := app.start(); window := wait_window(app, pid, "Tiled - chart.svg")
     sleep_ms(250); XSetInputFocus(display, window, 2, 0); XFlush(display)
-    mx(display, "split-right"); mx(display, "new-tab")
+    mx(display, "split-right"); mx(display, "new-draft")
     type_keys(display, "UNSAVED")
     first := checkpoint(app, pid, path, 2)
     require(app, pid, first.editor.buffers[1].text == "UNSAVED" && first.editor.views().len() == 2, "initial image/text workspace incomplete")

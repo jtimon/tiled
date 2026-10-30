@@ -15,7 +15,7 @@ tiled_read_config := proc(mut error: Str) returns TiledConfig {
         maximized = options.maximized, tile_left = options.tile_left,
         initial_file = options.initial_file.clone(), draft_text = options.draft_text.clone(),
         scratch_text = options.scratch_text.clone(), font_path = options.font_path.clone(),
-        font_size = options.font_size, tabs_visible = options.tabs_visible,
+        font_size = options.font_size, tabs_visible = options.tabs_visible, tab_bar_show = options.tab_bar_show,
         auto_revert = options.auto_revert, auto_revert_interval_ms = options.auto_revert_interval_ms,
         session = SessionConfig(enabled = options.session.enabled, restore = options.session.restore,
             name = options.session.name.clone(), interval_ms = options.session.interval_ms))
@@ -130,6 +130,7 @@ namespace:
             if message.len() == 0 {
                 if config.font_size <= 0 { message = "config.font_size must be positive" }
                 else if config.width <= 0 || config.height <= 0 { message = "config.width and config.height must be positive" }
+                else if config.tab_bar_show < -2 || config.tab_bar_show > 10000 { message = "tab_bar_show must be -2 (never), -1 (automatic), or a count from 0 to 10000" }
                 else if config.auto_revert_interval_ms < 100 { message = "auto-revert interval must be at least 100 ms" }
                 else if config.session.interval_ms < 100 { message = "session interval must be at least 100 ms" }
                 else if !session_name_valid(config.session.name) { message = "invalid session name" }

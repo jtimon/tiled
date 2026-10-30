@@ -19,7 +19,8 @@ TiledSettings := struct {
     scratch_text := ""
     font_path := ""
     font_size : I32 = 28
-    tabs_visible := true
+    tabs_visible := false
+    tab_bar_show : I64 = -1
     auto_revert := false
     auto_revert_interval_ms : I64 = 5000
     session : TiledSessionSettings

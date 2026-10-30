@@ -32,8 +32,10 @@ init := proc() {
     config.height = 700
     // Font size in pixels; increase or decrease this to suit your display.
     config.font_size = 28
-    // Ctrl-Shift-B toggles the tab bars; sessions remember the last choice.
-    config.tabs_visible = true
+    // One frame-wide bar of window layouts, like Emacs tab-bar-mode.
+    config.tabs_visible = false
+    // -1: auto-enable on tab creation; -2: never show; 0: always; 1: only multiple tabs.
+    config.tab_bar_show = -1
     // Opt in to reloading unmodified files changed by another program.
     // config.auto_revert = true
     // config.auto_revert_interval_ms = 5000
@@ -52,7 +54,7 @@ init := proc() {
     // tiled_bind("text", "C-k n", "append-newline")
     // Empty means the system monospace font, resolved through fontconfig.
     // config.font_path = "/path/to/your/monospace.ttf"
-    config.draft_text = "Welcome to Tiled!\n\nC-x t: new terminal\nC-x b: switch buffer\nC-x C-b: list buffers\nC-x k: kill buffer\nC-x 2: split top/bottom\nC-x 3: split side by side\nC-x o: focus next view\nC-x 0: close view\nC-x 1: keep only this view\nC-x C-f / Ctrl+O: open a file\nC-x C-s: save text buffer\nC-s / C-r: incremental search\nC-x C-c: exit Tiled\n"
+    config.draft_text = "Welcome to Tiled!\n\nC-x C-t: new terminal\nC-x t 2: new layout tab\nM-x tab-bar-mode: toggle the frame tab bar\nC-x b: switch buffer\nC-x C-b: list buffers\nC-x k: kill buffer\nC-x 2: split top/bottom\nC-x 3: split side by side\nC-x o: focus next view\nC-x 0: close view\nC-x 1: keep only this view\nC-x C-f / Ctrl+O: open a file\nC-x C-s: save text buffer\nC-s / C-r: incremental search\nC-x C-c: exit Tiled\n"
 
     // Optionally open a file instead of *draft*:
     // config.initial_file = "/path/to/notes.org"

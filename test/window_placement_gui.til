@@ -8,10 +8,11 @@ XTranslateCoordinates := ext_proc(display: Dynamic, shallow source: UPtr, shallo
     shallow source_x: I32, shallow source_y: I32, mut x: I32, mut y: I32, mut child: UPtr) returns shallow I32 {}
 
 tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0) }
-prefix := proc(display: Dynamic, key: UPtr) {
+prefix := proc(display: Dynamic, key: UPtr, control: Bool = false) {
     sleep_ms(30)
     send(display, 65507, 1); tap(display, 120); send(display, 65507, 0)
-    tap(display, key)
+    if control { send(display, 65507, 1) }; tap(display, key)
+    if control { send(display, 65507, 0) }
     sleep_ms(150)
 }
 
@@ -103,7 +104,7 @@ main := proc() {
         "-e", "add control = Control_L Control_R",
         "-e", "add mod1 = Alt_L Alt_R Meta_L Meta_R").run_checked()
     sleep_ms(100)
-    prefix(display, 116)
+    prefix(display, 116, true)
     wait_window(app, pid, "Tiled - *terminal-1*")
     prefix(display, 98)
     check(app, pid, wm, wm_pid, prompt_visible(display, rect), "C-x b input line is not visible on the desktop")

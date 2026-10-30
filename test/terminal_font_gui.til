@@ -53,7 +53,7 @@ main := proc() {
         window := wait_window(app, pid, title); sleep_ms(250)
         XSetInputFocus(display, window, 2, 0); XFlush(display)
         if host == "tiled" {
-            send(display, 65507, 1); tap(display, 120); send(display, 65507, 0); tap(display, 116)
+            send(display, 65507, 1); tap(display, 120); tap(display, 116); send(display, 65507, 0)
             wait_window(app, pid, "Tiled - *terminal-1*"); sleep_ms(200)
         }
         dimensions := format(home, "/", host, "-dimensions")

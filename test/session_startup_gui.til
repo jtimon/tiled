@@ -73,13 +73,13 @@ main := proc() {
 
     again := launch(home); again_pid := again.start()
     again_window := wait_window(again, again_pid, "Tiled - second file.txt"); focus(display, again_window)
-    chord(display, 65365); wait_window(again, again_pid, "Tiled - first.txt")
-    chord(display, 65366); wait_window(again, again_pid, "Tiled - second file.txt")
+    chord(display, 120); tap(display, 98); type_text(display, "first.txt"); wait_window(again, again_pid, "Tiled - first.txt")
+    chord(display, 120); tap(display, 98); type_text(display, "second file.txt"); wait_window(again, again_pid, "Tiled - second file.txt")
     close_app(again, again_pid, display, again_window)
     mut baseline := File.readfile(path); mut previous := File.readfile(format(path, ".previous"))
     restored := EditorCheckpoint.decode(baseline)
     assert(restored.editor.nodes[restored.editor.focused].view.cursor == 3)
-    println("PASS: imported init settings preserve automatic persistence; files, tabs, focus and cursor survive restart")
+    println("PASS: imported init settings preserve automatic persistence; files, buffer history, focus and cursor survive restart")
 
     File.remove(format(home, "/.config/tiled/init.til"))
     defaults := launch(home); defaults_pid := defaults.start()

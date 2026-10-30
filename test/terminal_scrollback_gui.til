@@ -7,9 +7,10 @@ XTestFakeMotionEvent := ext_proc(display: Dynamic, shallow screen: I32, shallow 
 XTestFakeButtonEvent := ext_proc(display: Dynamic, shallow button: U32, shallow pressed: I32, shallow delay: UPtr) returns shallow I32 {}
 
 tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0) }
-prefix := proc(display: Dynamic, key: UPtr) {
+prefix := proc(display: Dynamic, key: UPtr, control: Bool = false) {
     send(display, 65507, 1); tap(display, 120); send(display, 65507, 0)
-    tap(display, key); sleep_ms(100)
+    if control { send(display, 65507, 1) }; tap(display, key)
+    if control { send(display, 65507, 0) }; sleep_ms(100)
 }
 pages := proc(display: Dynamic, key: UPtr) {
     send(display, 65505, 1)
@@ -54,7 +55,7 @@ main := proc() {
         sleep_ms(250)
         XMoveResizeWindow(display, window, 0, 0, 960, 640)
         XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(250)
-        if host == "tiled" { prefix(display, 116); wait_window(app, pid, "Tiled - *terminal-1*") }
+        if host == "tiled" { prefix(display, 116, true); wait_window(app, pid, "Tiled - *terminal-1*") }
         ready := format(dir, "/", host, "-ready")
         trigger := format(dir, "/", host, "-trigger")
         done := format(dir, "/", host, "-done")

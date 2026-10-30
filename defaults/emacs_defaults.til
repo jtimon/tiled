@@ -3,6 +3,17 @@ mode lib
 // Applied by init() before personal overrides. Built-in Emacs-style commands
 // are already available; these remove conflicting desktop conveniences.
 apply_editor_defaults := proc() {
+    tiled_bind("global", "C-x C-t", "new-terminal")
+    tiled_bind("global", "C-x t 2", "tab-new")
+    tiled_bind("global", "C-x t 0", "tab-close")
+    tiled_bind("global", "C-x t 1", "tab-close-other")
+    tiled_bind("global", "C-x t n", "tab-duplicate")
+    tiled_bind("global", "C-x t o", "tab-next")
+    tiled_bind("global", "C-x t S-o", "tab-previous")
+    tiled_bind("global", "C-x t r", "tab-rename")
+    tiled_bind("global", "C-x t Enter", "tab-switch")
+    tiled_bind("global", "C-Tab", "tab-next")
+    tiled_bind("global", "C-S-Tab", "tab-previous")
     for map : Str in array(Str, "text", "image-source", "image") {
         tiled_bind(map, "C-x C-=", "zoom-in")
         tiled_bind(map, "C-x C-S-=", "zoom-in")

@@ -1,0 +1,69 @@
+# priority: medium
+# category: features
+** FIXED #43 Use one optional Emacs-style frame tab bar for window layouts
+
+Resolution: Tiled now has one optional frame-wide bar of window configurations,
+disabled initially, with M-x tab-bar-mode, show-tabs/hide-tabs and live init/reload
+visibility. Per-view buffer bars are removed; no tab-line mode was added.
+tabs_visible controls mode and tab_bar_show supports automatic, never-show and
+count thresholds. Current init wins over saved UI flags on session restore.
+
+Frame tabs own layout/focus metadata over one shared buffer/node arena, not
+buffers or native handles. New tabs show the current buffer in one window;
+duplicate copies the layout; closing selects the most recently visited peer and
+leaves buffers, edits and shells alive. Added naming, selection, ordering,
+close-other/recent/last and Emacs command aliases. C-x t is the tab prefix;
+embedded terminals now use C-x C-t. new-draft creates a buffer independently.
+
+Version-4 checkpoints retain all ordered/named layout trees, focus/recent state
+and existing view/history/zoom data over one shared buffer table. Earlier editor
+checkpoints restore as one frame tab. Identity/count/focus/tree corruption is
+rejected before adoption. Shared edits, kills, recovery/auto-revert and terminal
+viewport synchronization include inactive layouts; only active windows resize
+and render. Standalone tilminal retains its independent terminal-tab behavior.
+
+Verification with installed Til 0.0.1-9bc23073e:
+- ./make.til built both hosts.
+- ASAN: tabs, buffers, layout, undo_tree, autorevert, keymap, command_discovery,
+  session_model, session_zoom, session_store, session_resume, session_browser,
+  config_reload_model, guest_throwing_model, live_buffers_model and
+  editor_terminal_model passed.
+- tabs includes inactive shared edits/kills/auto-revert, non-destructive close,
+  names/order/focus, visibility/count policies, v1/v2/v3 compatibility and
+  rechecksummed invalid v4 metadata. The initial corrupt-zero-tab probe exposed
+  an eager indexed lookup; explicit staged validation now returns an error.
+- Xvfb: tabs_gui, zoom_gui, config_reload_gui, session_zoom_gui,
+  images_session_gui, session_gui, session_resume_gui, session_startup_gui,
+  editor_terminal_gui, clipboard_gui, file_open_gui, keymap_gui,
+  terminal_font_gui and terminal_scrollback_gui passed.
+- tabs_gui verifies one frame-wide bar without pane bars, mode/config/reload
+  disabling (including a visible saved session restored with init off), hidden
+  keyboard navigation, restored names/order/layouts and the same running shell
+  PID/environment after closing its layout.
+- Decorated/remapped window_placement_gui passed under isolated D-Bus/Xvfb/Xfwm.
+- Relocated install_gui passed with private build inputs removed and empty
+  compiler PATH, including preset imports, native/guest edits, undo and reload.
+- Updated fixtures to distinguish draft-buffer creation from frame-tab creation
+  and to use explicit body/bar geometry and C-x C-t terminal creation.
+- All fixture files/configuration/sessions use private tmp/ paths.
+- git diff --check passed.
+
+*** Original scope
+
+Replace always-on per-view buffer bars with a single optional frame-wide bar.
+Each tab retains a window layout and focus over shared buffers; opening a buffer
+or splitting a view does not create tabs. Closing a tab leaves buffers, edits
+and terminal processes alive. Support creation, duplication, switching, naming,
+ordering and closing, with Emacs-style commands and configurable visibility.
+
+Only the frame-wide bar is requested; do not add per-window tab lines. Start
+with the bar disabled, support Emacs's automatic/never/count visibility policy,
+and honor disabling through init/reload even with saved sessions. Preserve all
+tab layouts and view/history/zoom state in validated checkpoints without cloning
+native resources. Verify shared edits/kills/auto-revert across inactive layouts.
+
+Reference analysis: .inspirations/emacs/lisp/tab-bar.el (tab-bar-mode,
+tab-bar-show, tab-bar-new-tab-choice, tab-bar-close-tab-select and tab-prefix-map).
+tab-line.el is a distinct, optional per-window buffer UI and is outside scope.
+
+Related: [[file:5.org][#5 configuration]], [[file:13.org][#13 Emacs differences]].

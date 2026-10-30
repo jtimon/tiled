@@ -135,7 +135,7 @@ editor_mouse_text := proc(mut editor: EditorState, fonts: EditorTextFonts, base:
         slot_index := fonts.index(size); assert(slot_index >= 0)
         ref font : Font = fonts.slots[slot_index.to_usize()].text.font
         line_h := text_line_height(font, size)
-        rect := editor_content_rect(node.rect, editor.tabs_visible, ui_line_h + 8)
+        rect := node.rect.clone()
         inside := mouse.x >= rect.x.to_f32() && mouse.x < (rect.x + rect.width).to_f32() &&
             mouse.y >= rect.y.to_f32() && mouse.y < (rect.y + rect.height - ui_line_h - 8).to_f32()
         if !view.dragging && !(inside && IsMouseButtonPressed(0)) { continue }
@@ -167,7 +167,7 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     ref mut node : EditorNode = editor.nodes[index]
     ref mut view : EditorView = node.view
     ref buffer : EditorBuffer = editor.buffers[view.buffer]
-    rect := editor_content_rect(node.rect, editor.tabs_visible, ui_line_h + 8)
+    rect := node.rect.clone()
     if rect.width <= 0 || rect.height <= 0 { return }
     DrawRectangle(rect.x, rect.y, rect.width, rect.height, Color(r = 30, g = 30, b = 40, a = 255))
     active := index == editor.focused
@@ -274,7 +274,7 @@ editor_draw_terminal := proc(mut terminals: EditorTerminals, editor: EditorState
                             font: Font, size: I32, line_h: I32, input_active: Bool) {
     ref node : EditorNode = editor.nodes[index]
     ref buffer : EditorBuffer = editor.buffers[node.view.buffer]
-    rect := editor_content_rect(node.rect, editor.tabs_visible, line_h + 8)
+    rect := node.rect.clone()
     if rect.width <= 0 || rect.height <= 0 { return }
     ref mut slot : EditorTerminal = terminals.slots[buffer.terminal.to_usize()]
     mut body_h := rect.height - line_h - 8
@@ -319,13 +319,17 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
     if initial_text.len() == 0 { initial_text = config.scratch_text.clone() }
     mut initial_editor := EditorState.new("", initial_text)
     initial_editor.tabs_visible = config.tabs_visible
+    initial_editor.tab_bar_show = config.tab_bar_show
     mut frame := SessionFrame()
     restored := editor_restore_session(session, initial_editor, frame)
     mut filename := options.operand.clone()
     if !options.has_operand && !restored { filename = config.initial_file.clone() }
     if filename.len() > 0 {
         filename = editor_file_path(filename)
-        if !restored { initial_editor = EditorState.new(filename, File.readfile(filename)); initial_editor.tabs_visible = config.tabs_visible }
+        if !restored {
+            initial_editor = EditorState.new(filename, File.readfile(filename))
+            initial_editor.tabs_visible = config.tabs_visible; initial_editor.tab_bar_show = config.tab_bar_show
+        }
         else { initial_editor.show_buffer(filename, File.readfile(filename)) }
     }
     live_editor_adopt(own initial_editor)
@@ -359,7 +363,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
     mut font := text_font.font.clone()
     mut line_h := MeasureTextEx(font, "Mg".c_str, font_size.to_f32(), 0).y.to_i64().to_i32() + 6
     mut footer_h := line_h + 8
-    mut min_view_h := line_h * 2 + 16 + footer_h // Space for the optional tab bar too.
+    mut min_view_h := line_h * 2 + 16 + footer_h // Keep a usable text area above the per-view mode line.
     mut min_view_w := font_size * 8 + 40
     SetWindowMinSize(400, min_view_h + footer_h)
     if restored { session_restore_window(frame) }
@@ -393,22 +397,28 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
         }
         width := GetScreenWidth()
         height := GetScreenHeight()
-        area := EditorRect(width = width, height = height - footer_h)
-        editor.arrange(0, area)
+        mut top : I32 = 0; if editor.tab_bar_visible() { top = line_h + 8 }
+        mut area := EditorRect(y = top, width = width, height = height - footer_h - top)
+        editor.arrange(editor.root(), area)
         mut mouse_command := ""
         if !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active {
             mouse := GetMousePosition()
+            if editor.tab_bar_visible() {
+                hit := tab_bar_event(editor.tab_order, editor.current_tab, 0, 0, width, line_h + 8,
+                    mouse.x, mouse.y, IsMouseButtonPressed(0), IsMouseButtonDown(0))
+                if hit.id >= 0 {
+                    if hit.command == "close-tab" {
+                        if !editor.close_tab(hit.id.to_usize()) { status_msg = "Cannot close the only tab"; status_timer = 2000 }
+                    } else { editor.select_tab(hit.id.to_usize()) }
+                    key_state.cancel(); editor.arrange(editor.root(), area)
+                }
+                if hit.id < 0 && hit.command.len() > 0 { mouse_command = hit.command.clone(); key_state.cancel() }
+            }
             for index : USize in editor.views() {
                 ref rect : EditorRect = editor.nodes[index].rect
                 if mouse.x >= rect.x.to_f32() && mouse.x < (rect.x + rect.width).to_f32() &&
                    mouse.y >= rect.y.to_f32() && mouse.y < (rect.y + rect.height).to_f32() {
                     if IsMouseButtonPressed(0) { editor.edit_boundary(); editor.focused = index; editor.edit_boundary() }
-                }
-                if editor.tabs_visible {
-                    hit := tab_bar_event(editor.nodes[index].tabs, editor.nodes[index].view.buffer,
-                        rect.x, rect.y, rect.width, line_h + 8, mouse.x, mouse.y, IsMouseButtonPressed(0), IsMouseButtonDown(0))
-                    if hit.id >= 0 { editor.select_buffer(index, hit.id.to_usize()); key_state.cancel() }
-                    if hit.command.len() > 0 { mouse_command = hit.command.clone(); key_state.cancel() }
                 }
             }
         }
@@ -634,26 +644,33 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                         min_view_h = line_h * 2 + 16 + footer_h; min_view_w = font_size * 8 + 40
                         SetWindowMinSize(400, min_view_h + footer_h)
                         auto_revert.global_enabled = config.auto_revert; auto_revert.interval_ms = config.auto_revert_interval_ms; auto_revert.checked_at = -1
+                        editor.tabs_visible = config.tabs_visible; editor.tab_bar_show = config.tab_bar_show
                         checkpoint_at = GetTime() + config.session.interval_ms.to_f64() / 1000.0
                         key_state.cancel(); discovery.cancel(); wheel_steps.owner = ""; wheel_left = 0
                     }
                     status_timer = 10000
                 } else if command == "save-buffer" { save = true }
                 else if command == "global-auto-revert-mode" { status_msg = auto_revert.toggle_global() }
-                else if command == "toggle-tabs" { editor.tabs_visible = !editor.tabs_visible }
-                else if command == "show-tabs" { editor.tabs_visible = true }
-                else if command == "hide-tabs" { editor.tabs_visible = false }
-                else if command == "new-tab" {
-                    if terminal >= 0 || editor.buffers[current].restored_terminal { terminals.spawn(editor, font_path, font_size, status_msg) }
-                    else { editor.new_draft() }
-                } else if command == "next-tab" { editor.cycle_tab(1) }
-                else if command == "previous-tab" { editor.cycle_tab(-1) }
+                else if command == "toggle-tabs" || command == "tab-bar-mode" {
+                    editor.tabs_visible = !editor.tabs_visible
+                    status_msg = "Tab bar mode disabled"; if editor.tabs_visible { status_msg = "Tab bar mode enabled" }
+                }
+                else if command == "show-tabs" { editor.tabs_visible = true; status_msg = "Tab bar mode enabled" }
+                else if command == "hide-tabs" { editor.tabs_visible = false; status_msg = "Tab bar mode disabled" }
+                else if command == "new-tab" || command == "tab-new" { editor.new_tab() }
+                else if command == "tab-duplicate" { editor.new_tab(true) }
+                else if command == "new-draft" { editor.new_draft() }
+                else if command == "next-tab" || command == "tab-next" { editor.cycle_tab(1) }
+                else if command == "previous-tab" || command == "tab-previous" { editor.cycle_tab(-1) }
+                else if command == "tab-recent" { editor.recent_tab() }
+                else if command == "tab-last" { editor.select_tab(editor.tab_order.items[editor.tab_order.items.len() - 1]) }
+                else if command == "tab-close-other" { editor.close_other_tabs() }
+                else if command == "tab-rename" { prompt.begin(editor, BufferPromptKind.TabRename) }
+                else if command == "tab-switch" { prompt.begin(editor, BufferPromptKind.TabSwitch) }
                 else if command == "move-tab-left" { editor.move_tab(-1) }
                 else if command == "move-tab-right" { editor.move_tab(1) }
-                else if command == "hide-tab" { editor.hide_tab() }
-                else if command == "close-tab" {
-                    prompt.begin(editor, BufferPromptKind.Kill)
-                    status_msg = prompt.accept(editor)
+                else if command == "hide-tab" || command == "close-tab" || command == "tab-close" {
+                    if !editor.close_tab(editor.current_tab) { status_msg = "Cannot close the only tab" }
                 }
                 else if command == "session-save" { checkpoint_now = true }
                 else if command == "find-file" { open = true }
@@ -713,7 +730,9 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     else if command != "forward-key" { status_msg = format("Unavailable in text: ", command) }
                 }
                 editor.end_edit_command()
-                editor.arrange(0, area)
+                top = 0; if editor.tab_bar_visible() { top = line_h + 8 }
+                area = EditorRect(y = top, width = width, height = height - footer_h - top)
+                editor.arrange(editor.root(), area)
             }
             if quit {
                 undo_prompt.cancel()
@@ -780,27 +799,18 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 ref content_font : Font = text_fonts.slots[slot_index.to_usize()].text.font
                 editor_draw_view(editor, index, content_font, size, text_line_height(content_font, size), font, font_size, line_h)
             }
-            if editor.tabs_visible {
-                ref mut node : EditorNode = editor.nodes[index]
-                mut captions := Vec(TabCaption).new()
-                for id : USize in node.tabs.items {
-                    ref buffer : EditorBuffer = editor.buffers[id]
-                    mut label := editor.buffer_name(id)
-                    if buffer.terminal >= 0 {
-                        if buffer.terminal_running { label = format(label, " [running]") }
-                        else { label = format(label, " [exit ", buffer.terminal_status.to_str(), "]") }
-                    }
-                    captions.push(own TabCaption(name = label, marked = buffer.dirty))
-                }
-                draw_tab_bar(node.tabs, node.view.buffer, captions, font, font_size, node.rect.x, node.rect.y, node.rect.width, line_h + 8)
-            }
+        }
+        if editor.tab_bar_visible() {
+            mut captions := Vec(TabCaption).new()
+            for id : USize in editor.tab_order.items { captions.push(own TabCaption(name = editor.tab_name(id))) }
+            draw_tab_bar(editor.tab_order, editor.current_tab, captions, font, font_size, 0, 0, width, line_h + 8)
         }
         active_buffer := editor.nodes[editor.focused].view.buffer
         window_title := format("Tiled - ", editor_buffer_name(editor.buffers[active_buffer]))
         SetWindowTitle(window_title.c_str)
         DrawRectangle(0, height - footer_h, width, footer_h, Color(r = 38, g = 38, b = 52, a = 255))
         BeginScissorMode(8, height - footer_h, width - 16, footer_h)
-        mut message := "C-x t Terminal  C-x b Buffers  C-x 2/3 Split"
+        mut message := "C-x C-t Terminal  C-x b Buffers  C-x t 2 New layout tab"
         if status_msg.len() > 0 { message = status_msg.clone() }
         editor_draw_text(font, message, 8, height - footer_h + 4, font_size,
             Color(r = 160, g = 160, b = 180, a = 255))

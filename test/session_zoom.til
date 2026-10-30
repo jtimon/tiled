@@ -15,7 +15,7 @@ replace_field := func(bytes: Str, old: Str, value: Str) returns Str {
         if field == old && !changed { w.put(value); changed = true } else { w.put(field) }
     }
     assert(changed)
-    return w.finish(3)
+    return w.finish(4)
 }
 main := proc() {
     mut editor := EditorState.new("notes.txt", "é界\ntext")
@@ -40,7 +40,7 @@ main := proc() {
     before := editor.buffers[0].text.clone()
     bytes := EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())
     saved := EditorCheckpoint.decode(bytes)
-    assert(saved.error == "" && saved.version == 3 && saved.editor.views().len() == 2)
+    assert(saved.error == "" && saved.version == 4 && saved.editor.views().len() == 2)
     assert(saved.editor.buffers[0].text_scale.amount == -9 && saved.editor.buffers[image].text_scale.amount == 3)
     assert(saved.editor.buffers[0].text == before && !saved.editor.buffers[0].dirty && saved.editor.buffers[0].undo.nodes.len() == 0)
     visible := saved.editor.nodes[left].view

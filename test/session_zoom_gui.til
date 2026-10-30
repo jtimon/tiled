@@ -47,7 +47,7 @@ checkpoint := proc(app: Cmd, pid: I64, path: Str, visible_image: Bool = false) r
         mut error : I32 = 0; bytes := workspace_read(path, error)
         if error == 0 {
             saved := EditorCheckpoint.decode(bytes)
-            if saved.error == "" && saved.version == 3 && saved.editor.buffers.len() == 2 && saved.editor.views().len() == 2 {
+            if saved.error == "" && saved.version == 4 && saved.editor.buffers.len() == 2 && saved.editor.views().len() == 2 {
                 left := saved.editor.nodes[0].first.to_usize(); right := saved.editor.nodes[0].second.to_usize()
                 ref lv : EditorView = saved.editor.nodes[left].view
                 ref rv : EditorView = saved.editor.nodes[right].view

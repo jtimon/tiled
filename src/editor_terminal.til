@@ -89,13 +89,13 @@ namespace:
             // Focused view wins; otherwise the first visible view owns size.
             // Hidden sessions retain their last size and still pump output.
             mut sized_by : I64 = -1
-            for index : USize in editor.views() {
+            for index : USize in editor.all_views() {
                 if editor.nodes[index].view.buffer == slot.owner {
                     if sized_by < 0 || index == editor.focused { sized_by = index.to_i64() }
                 }
             }
             if sized_by >= 0 {
-                rect := editor_content_rect(editor.nodes[sized_by.to_usize()].rect, editor.tabs_visible, mode_h)
+                rect := editor.nodes[sized_by.to_usize()].rect.clone()
                 slot.terminal.resize(rect.width.cast(I64) / slot.view.cell_width,
                     (rect.height - mode_h).cast(I64) / slot.view.cell_height)
             }
@@ -117,7 +117,7 @@ namespace:
     command := proc(self: EditorTerminals, mut editor: EditorState, index: I64, name: Str, mode_h: I32) returns Bool {
         ref slot : EditorTerminal = self.slots[index.to_usize()]
         ref mut node : EditorNode = editor.nodes[editor.focused]
-        rect := editor_content_rect(node.rect, editor.tabs_visible, mode_h)
+        rect := node.rect.clone()
         return terminal_command(node.view.terminal_viewport, slot.terminal, name, (rect.height - mode_h).cast(I64) / slot.view.cell_height)
     }
 
@@ -127,7 +127,7 @@ namespace:
             id := editor.buffers[node.view.buffer].terminal
             if id < 0 { continue }
             ref slot : EditorTerminal = self.slots[id.to_usize()]
-            rect := editor_content_rect(node.rect, editor.tabs_visible, mode_h)
+            rect := node.rect.clone()
             terminal_mouse(node.view.terminal_viewport, slot.terminal.screen, slot.view.cell_width, slot.view.cell_height,
                 rect.x.cast(I64), rect.y.cast(I64), rect.width.cast(I64), (rect.height - mode_h).cast(I64))
         }
@@ -136,7 +136,7 @@ namespace:
     wheel := func(self: EditorTerminals, mut editor: EditorState, lines: I64, x: F32, y: F32, mode_h: I32) {
         for index : USize in editor.views() {
             ref mut node : EditorNode = editor.nodes[index]
-            rect := editor_content_rect(node.rect, editor.tabs_visible, mode_h)
+            rect := node.rect.clone()
             terminal := editor.buffers[node.view.buffer].terminal
             if terminal >= 0 && x >= rect.x.to_f32() && x < (rect.x + rect.width).to_f32() &&
                 y >= rect.y.to_f32() && y < (rect.y + rect.height - mode_h).to_f32() {

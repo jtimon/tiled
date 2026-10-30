@@ -80,14 +80,14 @@ EditorNode := struct {
     rect := EditorRect()
 }
 
-editor_content_rect := func(rect: EditorRect, tabs_visible: Bool, tab_height: I32) returns EditorRect {
-    mut out := rect.clone()
-    if tabs_visible {
-        out.y = out.y + tab_height
-        out.height = out.height - tab_height
-        if out.height < 0 { out.height = 0 }
-    }
-    return out
+// Frame tabs retain layout/focus references, never buffers or native resources.
+EditorTab := struct {
+    id : I64 = 1
+    alive := true
+    root : USize = 0
+    focused : USize = 0
+    name := "" // Empty follows the selected buffer name.
+    visited : I64 = 0
 }
 
 editor_buffer_name := func(buffer: EditorBuffer) returns Str {
@@ -174,7 +174,13 @@ EditorState := struct {
     nodes : Vec(EditorNode)
     focused : USize = 0
     next_session_id : I64 = 3
-    tabs_visible := true
+    tabs_visible := false
+    tab_bar_show : I64 = -1
+    frame_tabs := Vec(EditorTab).new()
+    tab_order := TabGroup.single(0)
+    current_tab : USize = 0
+    next_tab_id : I64 = 2
+    tab_visit : I64 = 0
     edit_time_ms : I64 = 0
     undo_serial : I64 = 0
     undo_token : I64 = 0
@@ -186,7 +192,102 @@ namespace:
         buffers.push(own EditorBuffer(session_id = 1, filename = filename.clone(), text = text.clone(), disk_text = text.clone()))
         mut nodes := Vec(EditorNode).new()
         nodes.push(own EditorNode(session_id = 2, tabs = TabGroup.single(0)))
-        return EditorState(buffers = buffers, nodes = nodes)
+        mut state := EditorState(buffers = buffers, nodes = nodes)
+        state.frame_tabs.push(own EditorTab())
+        return state
+    }
+
+    root := func(self: EditorState) returns USize { return self.frame_tabs[self.current_tab].root }
+    tab_bar_visible := func(self: EditorState) returns Bool {
+        if !self.tabs_visible || self.tab_bar_show == -2 { return false }
+        return self.tab_bar_show < 0 || self.tab_order.items.len().to_i64() > self.tab_bar_show
+    }
+    tab_name := func(self: EditorState, id: USize) returns Str {
+        ref tab : EditorTab = self.frame_tabs[id]
+        if tab.name.len() > 0 { return tab.name.clone() }
+        mut focus := tab.focused
+        if id == self.current_tab { focus = self.focused }
+        return self.buffer_name(self.nodes[focus].view.buffer)
+    }
+    rename_tab := func(mut self: EditorState, name: Str) {
+        ref mut tab : EditorTab = self.frame_tabs[self.current_tab]; tab.name = name.clone()
+    }
+    select_tab := func(mut self: EditorState, id: USize) {
+        assert(id < self.frame_tabs.len() && self.frame_tabs[id].alive)
+        if id == self.current_tab { return }
+        self.edit_boundary()
+        ref mut previous : EditorTab = self.frame_tabs[self.current_tab]; previous.focused = self.focused
+        self.current_tab = id.clone(); self.focused = self.frame_tabs[id].focused
+        self.tab_visit++
+        ref mut selected : EditorTab = self.frame_tabs[id]; selected.visited = self.tab_visit
+    }
+    priv clone_layout := func(mut self: EditorState, index: USize, parent: I32) returns USize {
+        // Copy before arena growth/reuse. New windows share only buffer IDs.
+        mut node := self.nodes[index].clone()
+        old_first := node.first; old_second := node.second
+        node.parent = parent; node.view.dragging = false; node.view.image.dragging = false; node.tabs.dragging = false
+        new_index := self.add_node(node)
+        if old_first >= 0 {
+            first := self.clone_layout(old_first.to_usize(), new_index.to_i32())
+            second := self.clone_layout(old_second.to_usize(), new_index.to_i32())
+            ref mut branch : EditorNode = self.nodes[new_index]; branch.first = first.to_i32(); branch.second = second.to_i32()
+        }
+        return new_index
+    }
+    new_tab := func(mut self: EditorState, duplicate: Bool = false) {
+        self.edit_boundary()
+        old := self.current_tab; old_focus := self.focused
+        mut root : USize = 0; mut focus : USize = 0
+        if duplicate {
+            old_views := self.views(); mut old_at : USize = 0
+            for i in 0..old_views.len() { if old_views[i] == old_focus { old_at = i.clone() } }
+            root = self.clone_layout(self.root(), -1)
+            mut new_views := Vec(USize).new(); self.collect_views(root, new_views); focus = new_views[old_at].clone()
+        } else {
+            mut view := self.nodes[old_focus].view.clone(); view.dragging = false; view.image.dragging = false
+            root = self.add_node(EditorNode(view = view, tabs = TabGroup.single(view.buffer)))
+            focus = root.clone()
+        }
+        mut id : USize = 0
+        while id < self.frame_tabs.len() { if !self.frame_tabs[id].alive { break }; id++ }
+        tab := EditorTab(id = self.next_tab_id, root = root, focused = focus)
+        self.next_tab_id++
+        if id == self.frame_tabs.len() { self.frame_tabs.push(own tab) } else { self.frame_tabs.set(id, own tab)! }
+        at := self.tab_order.index(old); self.tab_order.add(id); self.tab_order.move_to(id, at + 1)
+        self.select_tab(id)
+        if self.tab_bar_show != -2 { self.tabs_visible = true }
+    }
+    priv discard_layout := func(mut self: EditorState, index: USize) {
+        first := self.nodes[index].first; second := self.nodes[index].second
+        ref mut node : EditorNode = self.nodes[index]; node.alive = false
+        if first >= 0 { self.discard_layout(first.to_usize()); self.discard_layout(second.to_usize()) }
+    }
+    close_tab := func(mut self: EditorState, id: USize) returns Bool {
+        if self.tab_order.items.len() == 1 { return false }
+        assert(self.frame_tabs[id].alive)
+        self.edit_boundary()
+        if id == self.current_tab {
+            mut replacement := id; mut recent : I64 = -1
+            for other : USize in self.tab_order.items {
+                if other != id && self.frame_tabs[other].visited > recent { replacement = other.clone(); recent = self.frame_tabs[other].visited }
+            }
+            self.select_tab(replacement)
+        }
+        self.discard_layout(self.frame_tabs[id].root)
+        ref mut tab : EditorTab = self.frame_tabs[id]; tab.alive = false
+        self.tab_order.remove(id)
+        return true
+    }
+    close_other_tabs := func(mut self: EditorState) {
+        order := self.tab_order.items.clone()
+        for id : USize in order { if id != self.current_tab { assert(self.close_tab(id)) } }
+    }
+    recent_tab := func(mut self: EditorState) {
+        mut target := self.current_tab; mut recent : I64 = -1
+        for id : USize in self.tab_order.items {
+            if id != self.current_tab && self.frame_tabs[id].visited > recent { target = id.clone(); recent = self.frame_tabs[id].visited }
+        }
+        self.select_tab(target)
     }
 
     add_node := func(mut self: EditorState, node: EditorNode) returns USize {
@@ -265,7 +366,12 @@ namespace:
 
     views := func(self: EditorState) returns Vec(USize) {
         mut out := Vec(USize).new()
-        self.collect_views(0, out)
+        self.collect_views(self.root(), out)
+        return out
+    }
+    all_views := func(self: EditorState) returns Vec(USize) {
+        mut out := Vec(USize).new()
+        for index in 0..self.nodes.len() { if self.nodes[index].alive && self.nodes[index].first < 0 { out.push(own index) } }
         return out
     }
 
@@ -320,13 +426,10 @@ namespace:
 
     only_view := func(mut self: EditorState) {
         self.edit_boundary()
-        view := self.nodes[self.focused].view.clone()
-        history := self.nodes[self.focused].history.clone()
-        mut nodes := Vec(EditorNode).new()
-        nodes.push(own EditorNode(session_id = self.nodes[self.focused].session_id, view = view, history = history,
-            tabs = self.nodes[self.focused].tabs.clone()))
-        self.nodes = nodes
-        self.focused = 0
+        root := self.root()
+        mut replacement := self.nodes[self.focused].clone(); replacement.parent = -1
+        self.discard_layout(root); self.nodes.set(root, own replacement)!
+        self.focused = root
     }
 
     live_buffers := func(self: EditorState) returns Vec(USize) {
@@ -400,25 +503,13 @@ namespace:
         self.switch_buffer(id)
     }
     cycle_tab := func(mut self: EditorState, direction: I64) {
-        ref node : EditorNode = self.nodes[self.focused]
-        id := node.tabs.adjacent(node.view.buffer, direction)
-        self.switch_buffer(id)
+        id := self.tab_order.adjacent(self.current_tab, direction); self.select_tab(id)
     }
     move_tab := func(mut self: EditorState, direction: I64) {
-        ref mut node : EditorNode = self.nodes[self.focused]
-        node.tabs.move(node.view.buffer, direction)
+        self.tab_order.move(self.current_tab, direction)
     }
     hide_tab := func(mut self: EditorState) {
-        index := self.focused
-        id := self.nodes[index].view.buffer
-        mut replacement := id
-        if self.nodes[index].tabs.items.len() > 1 { replacement = self.nodes[index].tabs.adjacent(id, 1) }
-        else {
-            for other : USize in self.live_buffers() { if other != id { replacement = other.clone(); break } }
-            if replacement == id { self.new_draft(); replacement = self.nodes[index].view.buffer }
-        }
-        self.select_buffer(index, replacement)
-        self.nodes[index].tabs.remove(id)
+        self.close_tab(self.current_tab)
     }
 
     other_buffer := func(self: EditorState, index: USize) returns USize {
@@ -448,7 +539,7 @@ namespace:
         assert(self.buffers[id].alive)
         if (self.buffers[id].dirty || self.buffers[id].terminal_running) && !discard { return false }
         if self.live_buffers().len() == 1 { self.add_buffer("", "") }
-        for index : USize in self.views() {
+        for index : USize in self.all_views() {
             if self.nodes[index].view.buffer == id {
                 replacement := self.other_buffer(index)
                 self.select_buffer(index, replacement)

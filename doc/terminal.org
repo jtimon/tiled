@@ -3,7 +3,8 @@
 [[file:../README.org][Tiled]] | [[file:build.org][Build and run]] | [[file:architecture.org][Architecture]]
 
 Tilminal is a standalone terminal emulator developed in this repository.
-Tiled embeds the same terminal component in its panes through =C-x t=.
+Tiled embeds the same terminal component in its panes through =C-x C-t=.
+=C-x t= is the Emacs-style prefix for frame layout tabs.
 There is one terminal implementation and two hosts. See
 [[file:configuration.org][terminal-buffer commands]] for switching, mirrored views and lifecycle policy.
 
@@ -26,7 +27,8 @@ status. Escape is terminal input. Closing the window closes the session.
 Standalone tilminal now supports [[file:tabs.org][multiple terminal tabs]]. Ctrl-Shift-T creates
 one, Ctrl-PageUp/PageDown switches, and Ctrl-Shift-B hides/shows the bar. Hidden
 tabs continue pumping output. Closing a tab ends its child; closing the window
-ends all its tabs. Embedded terminal buffers participate in Tiled's buffer tabs.
+ends all its tabs. Embedded terminals are shared buffers that can appear in
+several Tiled layout tabs; closing a layout does not terminate its shell.
 
 Standalone tilminal [[file:sessions.org][saves workspace/output checkpoints by default]];
 Tiled requires an explicit opt-in through =~/.config/tiled/init.til=. Standalone

@@ -59,7 +59,7 @@ main := proc() {
     observer := format("mode lib\nobserve := proc(mut e: EditorState) { e.edit_boundary(); v := e.nodes[e.focused].view.clone(); ref b : EditorBuffer = e.buffers[v.buffer]; ",
         "mut text := format(b.text_scale.pixels(20).to_str(), \"\\n\", b.text_scale.amount.to_str(), \"\\n\", e.focused.to_str(), \"\\n\", v.buffer.to_str(), \"\\n\", v.cursor.to_str(), \"\\n\", v.mark.to_str(), \"\\n\", v.mark_active.to_str(), \"\\n\", b.dirty.to_str(), \"\\n\", b.undo.nodes.len().to_str(), \"\\n\", workspace_hash(b.text).to_str(), \"\\n\", (v.image.scale * 100.0).to_i64().to_str(), \"\\n\", v.image.y.to_i64().to_str(), \"\\n\"); ",
         "for i : USize in e.views() { ref node : EditorNode = e.nodes[i]; text = format(text, \"v:\", i.to_str(), \":\", node.view.buffer.to_str(), \":\", e.buffers[node.view.buffer].text_scale.pixels(20).to_str(), \"\\n\") }; File.writefile(", fixture_quote(report), ", text) }\n",
-        "init := func(mut c: TiledConfig) { c.tile_left = false; c.width = 900; c.height = 650; c.font_size = 20; c.font_path = ", fixture_quote(query.out()),
+        "init := func(mut c: TiledConfig) { c.tile_left = false; c.width = 900; c.height = 650; c.tabs_visible = true; c.font_size = 20; c.font_path = ", fixture_quote(query.out()),
         "; c.commands.unbind(\"text-selection\", \"C-x\"); c.commands.command(\"observe\", observe); c.commands.bind(\"global\", \"F12\", \"observe\"); c.commands.bind(\"text\", \"M-WheelUp\", \"zoom-reset\"); c.commands.bind(\"text\", \"M-WheelDown\", \"other-view\") }\n")
     binary := fixture_native_editor(home, observer)
     file := format(home, "/notes.txt"); document := "MMMMMMMM\n\nabcde\nfourth\nlast"; File.writefile(file, document)
@@ -88,7 +88,7 @@ main := proc() {
     split := status(app, pid, display, report)
     wheel(display, 700, 80, true); shared := status(app, pid, display, report)
     assert(shared[2] == split[2] && shared[12].ends_with(":24") && shared[13].ends_with(":24"))
-    mx(display, "new-tab"); draft := status(app, pid, display, report); assert(draft[0] == "20")
+    mx(display, "new-draft"); draft := status(app, pid, display, report); assert(draft[0] == "20")
     wheel(display, 700, 80, true); other := status(app, pid, display, report)
     assert(other[2] == draft[2] && other[0] == "20" && other[13].ends_with(":29"))
     wheel(display, 100, 80, true); assert(status(app, pid, display, report)[0] == "24")

@@ -1,100 +1,133 @@
-* Terminal and buffer tabs
+* Frame layout tabs and terminal tabs
 
 [[file:../README.org][Tiled]] | [[file:keybindings.org][Commands/keymaps]] | [[file:sessions.org][Saved sessions]]
 
-Both hosts show a tab bar by default. =Ctrl+Shift+B= hides or shows it; tabs
-and their keyboard commands continue to work while the bar is hidden.
+** Tiled: one optional frame-wide bar
 
-| Default binding       | Named command      | Action                         |
-|-----------------------+--------------------+--------------------------------|
-| Ctrl+Shift+T          | new-tab            | Create a tab                   |
-| Ctrl+Shift+W          | close-tab          | Close the current tab          |
-| Ctrl+PageUp           | previous-tab       | Select previous, wrapping      |
-| Ctrl+PageDown         | next-tab           | Select next, wrapping          |
-| Ctrl+Shift+PageUp     | move-tab-left      | Move the current tab left      |
-| Ctrl+Shift+PageDown   | move-tab-right     | Move the current tab right     |
-| Ctrl+Shift+B          | toggle-tabs        | Hide/show the bar              |
+Tiled follows Emacs =tab-bar-mode=: one bar across the top of the GUI frame,
+with a tab for each saved window layout. There are no per-view buffer tab lines.
+The bar starts disabled. =M-x tab-bar-mode= (or =Ctrl+Shift+B=) toggles it;
+=show-tabs= and =hide-tabs= explicitly enable/disable it.
 
-All are available through M-x. =show-tabs= and =hide-tabs= set visibility
-explicitly. Mouse controls select tabs, close them with =x=, create with =+=,
-and cycle with =<= / =>=. Drag a tab label onto another to reorder within its
-bar. Overflow shows a contiguous range containing the active tab; cycling or
-moving the active tab brings it into view. Long labels are clipped/truncated.
+Opening a file, switching buffers, creating a draft or splitting a window does
+not create a frame tab. =tab-new= creates a new tab to the right, initially with
+one window displaying the current buffer. =tab-duplicate= instead copies the
+current layout, selected window, points, scroll positions and view histories.
+Buffers remain shared: edits, undo and buffer-local text scale belong to the
+same buffer in every tab. Image presentation/magnification/pan are per-view.
 
-** Tiled
+Switching tabs restores that tab's windows and focus. Closing a tab removes
+only its layout, leaving documents, unsaved edits and terminal processes alive.
+It selects the most recently visited remaining tab. Closing the sole tab is
+refused; hide the bar to stop displaying it. =C-x k= remains the explicit buffer
+kill/terminal termination operation, with the existing confirmation rules.
+Application exit still checks all modified buffers and running terminals,
+including resources no longer displayed by any tab.
 
-Each pane has its own ordered group of visited buffers. Opening/switching to a
-buffer adds it to that pane's tabs without duplicating the buffer. Splitting
-copies the group and per-view history; subsequent selection/order is independent.
-Text and terminal buffers use the same bar. Dirty text has a =*= marker;
-terminals show running/exited status.
+| Emacs-style binding | Command | Action |
+|---------------------+---------+--------|
+| C-x t 2 | tab-new | New tab, current buffer in one window |
+| C-x t n | tab-duplicate | Duplicate the current window layout |
+| C-x t 0 | tab-close | Close the current layout tab |
+| C-x t 1 | tab-close-other | Keep only this layout tab |
+| C-x t o / C-Tab | tab-next | Next tab, wrapping |
+| C-x t S-o / C-S-Tab | tab-previous | Previous tab, wrapping |
+| C-x t r | tab-rename | Set a name; empty restores buffer-derived naming |
+| C-x t Enter | tab-switch | Choose a tab by name |
+| M-x tab-bar-mode | tab-bar-mode | Toggle the single bar |
 
-=new-tab= creates an empty, uniquely named draft in a text pane. From a terminal
-or saved-terminal-output buffer it starts a new terminal. =C-x t= remains the
-unconditional new-terminal command. =C-x b= and =C-x C-b= still access all live
-buffers, including ones not currently present in a pane's tab group.
+=tab-recent= and =tab-last= select the most recently visited or final tab.
+The existing desktop shortcuts remain aliases: =Ctrl+Shift+T/W= create/close
+a layout tab, =Ctrl+PageUp/PageDown= switch, and =Ctrl+Shift+PageUp/PageDown=
+move it left/right. =new-tab=, =close-tab=, =next-tab= and =previous-tab= are
+aliases for the corresponding Emacs-style commands. =M-x new-draft= creates an
+unnamed buffer without creating a layout tab.
 
-=close-tab= requests a buffer kill through the existing lifecycle handling.
-Dirty buffers require discard confirmation and running terminals require
-termination confirmation; accepting affects every view of that buffer.
-Killing the last buffer leaves a fresh draft. In contrast, =M-x hide-tab=
-removes only the focused pane's tab reference and selects another buffer (or
-creates a draft when needed). The hidden buffer and its edits/process stay alive
-and can be reopened with C-x b. Hiding the entire bar never closes anything.
+The bar's mouse controls select, close with =x= and create with =+=. Arrows
+cycle tabs; dragging reorders them. Closing an inactive tab leaves the selected
+tab alone. Overflow keeps a contiguous range containing the selected tab.
+Labels follow each tab's selected buffer unless explicitly renamed.
 
-Visibility is shared across the editor's panes, while tab groups are per-pane.
+=C-x t= is now the tab prefix. Use =C-x C-t= or =M-x new-terminal= for a new
+embedded terminal; creating/duplicating a layout tab never starts another shell.
 
-** Tilminal
+*** Visibility and live configuration
 
-Each tab owns an independent shell/process, screen, input state and viewport.
-New tabs use the active tab's last known cwd when available. Hidden sessions
-retain their last size and keep pumping output. Only the displayed tab follows
-the current viewport dimensions. Glyph resources are shared across tabs; process
-handles are never cloned while switching/reordering.
-
-Titles are stable =Terminal N= labels with running, exited or startup-failed
-state. Closing a tab terminates/reaps that tab's child and selects its neighbor.
-Closing the last tab exits the window; the saved tab list is empty so the next
-launch starts fresh. Window close or =quit= saves the remaining arrangement and
-then terminates all children, retaining standalone tilminal's existing immediate
-close policy. This is not detach/reattach; that remains [[file:../issues/open/7.org][#7]].
-
-** Configuration and persistence
-
-In either host's init function:
+In Tiled's =init()=, edit/publish the settings snapshot:
 
 #+begin_src til
-config.tabs_visible = false // Default for a new/fresh workspace.
-config.commands.bind("global", "C-S-b", "toggle-tabs")
-// Other tab shortcuts can be rebound/unbound in the same way.
+mut config := tiled_options()
+config.tabs_visible = false // tab-bar-mode starts disabled (default).
+config.tab_bar_show = -1    // Auto-enable the bar when tab-new/duplicate is used.
+tiled_configure(config)
 #+end_src
 
-Restored workspaces remember their last visibility choice, tab order, active
-tab and per-view state. Use the toggle to change an existing workspace; config
-supplies the default for a fresh one. Terminal resizing caused by visibility
-changes follows the existing screen resize policy, including normal selection
-invalidation.
+=tabs_visible=true= enables the bar at startup. =tab_bar_show= follows Emacs's
+visibility choices, using an integer spelling:
 
-Checkpoint version 2 adds editor tab groups and multiple standalone terminal
-records. Version-1 checkpoints are read and upgraded: editor groups are inferred
-from view history, and a standalone checkpoint becomes one tab. Older binaries
-cannot read version 2 and will preserve it via their existing recovery behavior.
-Each restored tilminal tab starts a NEW shell with saved output/cwd and a clamped
-scroll offset; no old jobs are reattached or recorded commands replayed. Failed
-starts retain readable saved output. One-shot invocations keep the existing
-opt-in persistence policy; an explicitly named one-shot targets the active tab.
+| Value | Policy |
+|-------+--------|
+| -1 | Show while enabled; tab creation automatically enables it (default) |
+| -2 | Never display it, including after creating tabs |
+| 0 | Show whenever the mode is enabled, even with one tab |
+| 1 or higher | Show when enabled and the tab count exceeds this threshold |
+
+To keep it hidden permanently, set =tabs_visible=false= and =tab_bar_show=-2=.
+Keyboard tab commands continue to work while hidden. With that never-show policy,
+=tab-bar-mode= changes the mode flag but the bar remains hidden until the policy
+is changed. Init and =M-x reload-config= apply both settings to an existing saved
+workspace; a checkpoint's old visibility flag does not override configuration.
+Reload changes visibility without replacing layouts, buffers or processes.
+
+*** Persistence and implementation
+
+Version-4 editor checkpoints store ordered layout tabs, names, selected tab,
+per-tab focus/recent-selection state, every tab's split tree and view/history
+state, over one shared buffer table. Versions 1–3 restore as a single frame tab
+containing the saved layout. Numeric/identity/reference/tree limits are validated
+before adoption. Modes/visibility policy are controlled by current configuration.
+Native process/font/texture handles never enter layout snapshots.
+
+The model retains active and inactive layout trees in one reusable node arena.
+Shared edits, buffer kills, Unicode clamping, auto-revert and terminal viewport
+synchronization include inactive layouts; only visible windows determine PTY size
+and rendering. Closing layouts never owns or closes their buffers/resources.
+
+The behavioral reference is =.inspirations/emacs/lisp/tab-bar.el=, especially
+=tab-bar-mode=, =tab-bar-show=, =tab-bar-new-tab-choice=,
+=tab-bar-close-tab-select= and =tab-prefix-map=. Emacs =tab-line.el= is a
+different optional buffer-tab UI; Tiled does not implement that additional bar.
+This is an independent Til implementation based on source analysis.
+
+** Standalone tilminal
+
+Tilminal already has one window-wide bar, shown by default. Its tabs own
+independent shells/screens/input state and viewports. =Ctrl+Shift+T/W= creates/
+closes a terminal tab; =Ctrl+PageUp/PageDown= switches, shift moves, and
+=Ctrl+Shift+B= toggles visibility. Mouse selection/close/new/reorder also work.
+Its init still uses =config.tabs_visible= as the fresh-workspace default and
+restores its previous visibility choice. These are terminal tabs, separate from
+Tiled's Emacs-style layout tabs.
+
+Hidden terminals keep pumping output and retain their last size. New tabs use
+the active shell's last known cwd when available. Closing a terminal tab
+terminates/reaps its child; closing the last exits. Window close saves the
+arrangement before terminating children. Restoring starts new shells with saved
+output/cwd; it does not reattach jobs. [[file:../issues/open/7.org][Detach/reattach]] is a separate feature.
+Tilminal continues writing version-2 checkpoints.
 
 ** Verification
 
 #+begin_src sh
 ./make.til
 til run --asan --usize=64 -o tmp/check_tabs -c tmp/check_tabs.c test/tabs.til
-til build --usize=64 -o tmp/check_tabs_gui -c tmp/check_tabs_gui.c test/tabs_gui.til
-xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/check_tabs_gui
+xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/check_tabs_gui -c tmp/check_tabs_gui.c test/tabs_gui.til
 #+end_src
 
-Checks cover independent pane groups/points, hide versus kill, dirty close,
-overflow, v1 migration, process isolation, hidden output exceeding a PTY buffer,
-reaping, failed-start teardown, mouse/keyboard controls, ordering, visibility,
-and restoration of multiple tabs. Existing clipboard, prompt, font, full-screen
-application and session regressions also exercise the added tab-bar geometry.
+Model checks cover layout/focus sharing, independent points, inactive edits,
+kills and auto-revert, non-destructive close, names/order, visibility policies,
+older checkpoints and rechecksummed malformed metadata. GUI checks verify one
+frame-wide bar without pane bars, Emacs keys, mode/config/reload disabling,
+hidden navigation, saved layouts/order/names and the same shell PID/environment
+after closing its layout. Standalone terminal tests retain independent process,
+hidden-output, mouse/keyboard, teardown and restoration checks.

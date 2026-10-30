@@ -120,7 +120,7 @@ namespace:
         for index : USize in editor.views() {
             ref mut view : EditorView = editor.nodes[index].view
             if !view.image.showing(editor.buffers[view.buffer].filename) { continue }
-            rect := editor_content_rect(editor.nodes[index].rect, editor.tabs_visible, line_h + 8)
+            rect := editor.nodes[index].rect.clone()
             inside := mouse.x >= rect.x.to_f32() && mouse.x < (rect.x + rect.width).to_f32() && mouse.y >= rect.y.to_f32() && mouse.y < (rect.y + rect.height - line_h - 8).to_f32()
             if inside && IsMouseButtonPressed(0) { view.image.dragging = true; view.image.mouse_x = mouse.x; view.image.mouse_y = mouse.y }
             if view.image.dragging {
@@ -136,7 +136,7 @@ namespace:
         ref mut view : EditorView = editor.nodes[index].view
         ref buffer : EditorBuffer = editor.buffers[view.buffer]
         ref asset : ImageAsset = images.assets[view.buffer]
-        rect := editor_content_rect(editor.nodes[index].rect, editor.tabs_visible, line_h + 8)
+        rect := editor.nodes[index].rect.clone()
         body_h := rect.height - line_h - 8
         if body_h <= 0 || rect.width <= 0 { return }
         DrawRectangle(rect.x, rect.y, rect.width, rect.height, Color(r = 30, g = 30, b = 40, a = 255))

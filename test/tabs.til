@@ -2,34 +2,60 @@ mode cli
 import("../src/editor_session")
 import("../src/tilminal_tabs")
 
+corrupt_field := func(bytes: Str, at: USize, value: Str) returns Str {
+    opened := SessionReader.open(bytes); mut reader := SessionReader(data = opened.data.clone()); mut writer := SessionWriter(); mut index : USize = 0
+    while reader.position < reader.data.len() {
+        field := reader.take(); if index == at { writer.put(value) } else { writer.put(field) }; index++
+    }
+    return writer.finish(4)
+}
 main := proc() {
-    mut editor := EditorState.new("", "")
+    mut editor := EditorState.new("", "one")
     editor.arrange(0, EditorRect(width = 1200, height = 800))
-    editor.new_draft(); editor.insert("two")
-    assert(editor.buffer_name(1) == "*draft-2*")
-    editor.cycle_tab(-1); editor.insert("one")
-    editor.cycle_tab(1)
-    assert(editor.nodes[editor.focused].view.cursor == 3)
-    editor.hide_tab()
-    assert(editor.buffers[1].alive && editor.buffers[1].dirty)
-    assert(editor.nodes[editor.focused].tabs.items.len() == 1)
-    editor.switch_buffer(1)
-    assert(editor.nodes[editor.focused].view.cursor == 3 && editor.nodes[editor.focused].tabs.items.len() == 2)
+    assert(!editor.tab_bar_visible())
     assert(editor.split(true, 100, 100))
-    editor.move_tab(-1)
     leaves := editor.views()
-    assert(editor.nodes[leaves[0]].tabs.items[0] == 1)
-    assert(editor.nodes[leaves[1]].tabs.items[0] == 0)
+    { ref mut view : EditorView = editor.nodes[leaves[0]].view; view.cursor = 1 }
+    { ref mut view : EditorView = editor.nodes[leaves[1]].view; view.cursor = 2 }
+    editor.new_tab()
+    assert(editor.views().len() == 1 && editor.live_buffers().len() == 1 && editor.tab_bar_visible())
+    assert(editor.nodes[editor.focused].view.cursor == 1)
+    editor.insert("X")
+    assert(editor.buffers[0].text == "oXne" && editor.nodes[leaves[0]].view.cursor == 1 && editor.nodes[leaves[1]].view.cursor == 3)
+    editor.new_draft(); editor.insert("two")
+    assert(editor.tab_order.items.len() == 2 && editor.buffer_name(1) == "*draft-2*")
+    editor.new_tab(true)
+    assert(editor.views().len() == 1 && editor.live_buffers().len() == 2)
+    editor.select_tab(0); assert(editor.views().len() == 2 && editor.focused == leaves[0])
+    assert(!editor.kill_buffer(1)); assert(editor.kill_buffer(1, true))
+    for leaf : USize in editor.all_views() { assert(editor.nodes[leaf].view.buffer == 0 && editor.nodes[leaf].tabs.index(1) < 0) }
+    editor.select_tab(1); editor.move_tab(-1)
+    editor.rename_tab("Named layout")
     editor.tabs_visible = false
     bytes := EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())
     restored := EditorCheckpoint.decode(bytes)
-    assert(restored.error == "" && !restored.editor.tabs_visible)
-    assert(restored.editor.nodes[restored.editor.focused].tabs.items[0] == 1)
-    assert(!editor.kill_buffer(1))
-    assert(editor.kill_buffer(1, true))
-    for leaf : USize in editor.views() {
-        assert(editor.nodes[leaf].tabs.items.len() == 1 && editor.nodes[leaf].tabs.items[0] == 0)
+    assert(restored.error == "" && restored.version == 4 && !restored.editor.tabs_visible)
+    assert(restored.editor.tab_order.items.len() == 3 && restored.editor.all_views().len() == 4)
+    assert(restored.editor.current_tab == 0 && restored.editor.tab_name(0) == "Named layout")
+    mut reopened := restored.editor.clone(); reopened.select_tab(1); assert(reopened.views().len() == 2)
+    // Rechecksummed corruption must not sneak invalid tab identities/focus/counts through.
+    offset : USize = 10 + editor.live_buffers().len() * 9
+    for field : USize in array(USize, offset, offset + 1, offset + 2, offset + 6, offset + 7) {
+        mut value := "999999"; if field == offset { value = "0" }; if field == offset + 1 { value = "1" }
+        assert(EditorCheckpoint.decode(corrupt_field(bytes, field, value)).error.len() > 0)
     }
+    editor.select_tab(0); editor.only_view(); assert(editor.views().len() == 1 && editor.all_views().len() == 3)
+    editor.recent_tab(); assert(editor.current_tab == 1)
+    assert(editor.close_tab(0) && editor.current_tab == 1 && editor.buffers[0].alive && editor.buffers[0].dirty)
+    editor.close_other_tabs(); assert(editor.tab_order.items.len() == 1 && !editor.close_tab(editor.current_tab))
+    editor.tab_bar_show = -2; editor.tabs_visible = false; editor.new_tab(); assert(!editor.tab_bar_visible())
+    editor.cycle_tab(-1); assert(editor.current_tab == 1)
+    editor.tab_bar_show = 1; editor.tabs_visible = true; assert(editor.tab_bar_visible())
+    editor.close_other_tabs(); assert(!editor.tab_bar_visible())
+    mut watched := EditorState.new("watched.txt", "ab\ncd")
+    watched.move_buffer(true); watched.new_tab(); watched.new_draft()
+    watched.revert_file_buffer(0, "zzab\ncd")
+    watched.select_tab(0); assert(watched.nodes[watched.focused].view.cursor == 7)
     mut overflow := TabGroup()
     for id in 0..20 { overflow.add(id.to_usize()) }
     narrow := TabLayout.calculate(320, 42, overflow.items.len())
@@ -46,13 +72,23 @@ main := proc() {
     old.number(0); old.number(0); old.number(0); old.number(0); old.put("end")
     legacy := EditorCheckpoint.decode(old.finish())
     assert(legacy.error == "" && legacy.editor.nodes[0].tabs.items.len() == 1)
+    assert(legacy.editor.tab_order.items.len() == 1)
     assert(legacy.editor.nodes[0].view.cursor == 2)
+    mut zoomed := SessionWriter(); zoomed.put("editor"); SessionFrame().write(zoomed)
+    zoomed.number(1); zoomed.number(3); zoomed.number(2); zoomed.number(1)
+    zoomed.number(1); zoomed.put("text"); zoomed.put("old.svg"); zoomed.put("<svg/>"); zoomed.put("<svg/>"); zoomed.number(0); zoomed.put(""); zoomed.put(""); zoomed.number(3)
+    zoomed.number(2); zoomed.put("view"); zoomed.number(1); zoomed.number(2); zoomed.number(0); zoomed.number(0); zoomed.number(0)
+    zoomed.number(-1); zoomed.number(0); zoomed.number(0); zoomed.real(1.0); zoomed.real(2.5); zoomed.real(4.0)
+    zoomed.number(0); zoomed.number(1); zoomed.number(1); zoomed.put("end")
+    from_v3 := EditorCheckpoint.decode(zoomed.finish(3))
+    assert(from_v3.error == "" && from_v3.editor.tab_order.items.len() == 1 && from_v3.editor.buffers[0].text_scale.amount == 3)
+    assert(from_v3.editor.nodes[0].view.image.presentation == -1 && from_v3.editor.nodes[0].view.image.x == 2.5)
     mut old_terminal := SessionWriter()
     old_terminal.put("terminal-output"); SessionFrame().write(old_terminal)
     old_terminal.put("/tmp"); old_terminal.put("old output"); old_terminal.put("end")
     migrated := TerminalWorkspace.decode(old_terminal.finish())
     assert(migrated.loaded && migrated.records.len() == 1 && migrated.active_id == 1)
-    println("PASS: independent buffer tabs, reordering, dirty close, stable identities and v1 migration")
+    println("PASS: Emacs frame tabs retain layouts/focus over shared buffers, non-destructive close, ordering/names, hidden/automatic visibility, inactive edits/kills and validated checkpoints")
 
     if host_os() != "linux" { return }
     dir := format(get_cwd_str(), "/tmp/tabs-", process_id().to_str()); assert(mkdir_p(dir) == 0)

@@ -43,6 +43,11 @@ compatibility review.
 - Fresh GUI windows default to the left half of the work area, and fonts use
   an explicit pixel size (28 px by default). These are configurable presentation
   defaults, not a requirement to match Emacs's frame placement or point sizing.
+- Tiled now follows Emacs's frame tab-bar model (#43): one optional bar of
+  window layouts, disabled initially, with non-destructive tab close and the
+  C-x t prefix. There are no per-window buffer tab lines. The extra Tiled
+  terminal command uses C-x C-t; Emacs uses that key for transpose-lines.
+  Tab-bar visibility is configurable and applied on live config reload.
 - Text scale is buffer-local, matching Emacs. Image presentation, magnification
   and pan are per-view, so splits can compare the same image at different zooms.
   Emacs image-mode keeps transform scale/resize buffer-local and scrolling

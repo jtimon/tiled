@@ -140,7 +140,7 @@ main := proc(support_root: Str) {
     tap(display, 65477); tap(display, 65478); wait_text(app, pid, file, format(combined, Str.from_codepoint(0x300)))
     chord(display, 122); tap(display, 65478); wait_text(app, pid, file, combined)
     File.writefile(init_path, original_init)
-    chord(display, 120); tap(display, 116); wait_window(app, pid, "Tiled - *terminal-1*")
+    chord(display, 120); chord(display, 116); wait_window(app, pid, "Tiled - *terminal-1*")
     info := format(home, "/terminal-info")
     type_text(display, format("printf '%s\\n%s' \"$TERMINFO\" \"$PWD\" > '", info, "'"))
     wait_text(app, pid, info, format(relocated, "/lib/tiled/terminfo\n", work))

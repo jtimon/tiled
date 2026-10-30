@@ -82,7 +82,7 @@ main := proc() {
     assert(after[3] == "true" && after[4] == before[4] && after[5] == before[5] && after[6] == before[6])
     sleep_ms(200); require(app, pid, width_before > 0 && ink_width(display, window) > width_before, "reload did not update actual scaled document rendering")
     saved := state(app, pid, checkpoint, 3, 0)
-    assert(saved.editor.views().len() == 2 && saved.editor.tabs_visible && saved.frame.width == 1000 && saved.frame.height == 700)
+    assert(saved.editor.views().len() == 2 && !saved.editor.tabs_visible && saved.frame.width == 1000 && saved.frame.height == 700)
     assert(saved.editor.buffers[0].text_scale.amount == 1 && saved.editor.nodes[left].view.image.scale == 2.5 && saved.editor.nodes[left].view.image.x == 40.0)
     tap(display, 65477) // F8 was removed along with obsolete's registration.
     unchanged := probe(app, pid, display, report, "B", 2, "24"); assert(unchanged[6] == before[6] && unchanged[5] == before[5])

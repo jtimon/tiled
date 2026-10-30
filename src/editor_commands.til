@@ -15,6 +15,7 @@ namespace:
         discovery_keymaps(c.keys)
         tab_keymaps(c.keys)
         c.keys.declare("hide-tab")
+        for name : Str in array(Str, "tab-bar-mode", "tab-new", "tab-close", "tab-next", "tab-previous", "tab-duplicate", "tab-close-other", "tab-recent", "tab-last", "tab-rename", "tab-switch", "new-draft") { c.keys.declare(name) }
         for name : Str in array(Str, "undo", "redo", "undo-tree-visualize", "undo-branch-next", "undo-branch-previous") { c.keys.declare(name) }
         c.bind("text", "C-z", "undo", true)
         c.bind("text", "C-S-z", "redo", true)

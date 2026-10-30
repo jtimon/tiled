@@ -39,6 +39,8 @@ main := proc() {
         "mode lib\ninit := proc() { tiled_bind(\"missing-map\", \"F8\", \"newline\") }",
         "mode lib\ninit := proc() { tiled_bind(\"text\", \"C-x\", \"newline\") }",
         "mode lib\ninit := proc() { mut c := tiled_options(); c.font_size = 0; tiled_configure(c) }",
+        "mode lib\ninit := proc() { mut c := tiled_options(); c.tab_bar_show = -3; tiled_configure(c) }",
+        "mode lib\ninit := proc() { mut c := tiled_options(); c.tab_bar_show = 10001; tiled_configure(c) }",
         "mode lib\ninit := proc() { mut c := tiled_options(); c.auto_revert_interval_ms = 0; tiled_configure(c) }",
         "mode lib\ninit := proc() { tiled_buffer_insert(tiled_current_buffer()!, \"WRONG\")! }") {
         File.writefile(path, bad)

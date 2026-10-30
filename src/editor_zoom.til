@@ -11,7 +11,7 @@ editor_zoom_context := func(editor: EditorState, index: USize) returns Str {
 }
 editor_pointer_view := func(editor: EditorState, x: F32, y: F32, ui_line_h: I32) returns I64 {
     for index : USize in editor.views() {
-        rect := editor_content_rect(editor.nodes[index].rect, editor.tabs_visible, ui_line_h + 8)
+        rect := editor.nodes[index].rect.clone()
         if x >= rect.x.to_f32() && x < (rect.x + rect.width).to_f32() && y >= rect.y.to_f32() && y < (rect.y + rect.height - ui_line_h - 8).to_f32() { return index.to_i64() }
     }
     return -1

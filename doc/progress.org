@@ -4,10 +4,18 @@
 
 ** Implemented and exercised
 
+- [[file:tabs.org][Emacs-style frame tabs]] now use one optional bar of saved window layouts,
+  disabled by default, with =M-x tab-bar-mode= and live init/reload visibility.
+  New/duplicate/switch/rename/reorder/close commands preserve shared buffers and
+  processes; closing tabs does not kill resources. There are no per-view buffer
+  bars. Version-4 checkpoints retain all layouts/focus/history/zoom and read
+  earlier workspaces as one tab. =C-x t= is the tab prefix; new terminals use
+  =C-x C-t=. ASAN/model, GUI, session/recovery and relocated-install checks pass.
+
 - =M-x reload-config= validates a fresh init/helper VM and atomically adopts
   settings, keymaps and guest callbacks. Removed bindings/commands disappear;
   failed candidates retain the working generation. Fonts, watch policy and
-  checkpoint timing update live while buffers/selection/undo/layout/zoom,
+  checkpoint timing and frame-bar visibility update live while buffers/selection/undo/layout/zoom,
   session identity and terminal processes remain. Stable heap VM owners preserve
   callback addresses; font replacements are prepared before adoption. ASAN,
   real GUI and relocated-install tests pass. See [[file:configuration.org][configuration reload]].
@@ -18,8 +26,8 @@
   shared by visible pixel size with scaled layout/hit-testing. Both native and
   editable Emacs defaults include the bindings and transient adjustment map.
   Saved workspaces now retain text scale and per-view image presentation, fit,
-  manual zoom and pan, including hidden buffer history. Version-3 editor
-  checkpoints validate numeric bounds and preserve older workspaces; isolated
+  manual zoom and pan, including hidden buffer history. Zoom fields introduced
+  in version 3 retain numeric validation in current checkpoints; isolated
   model and real close/reopen tests cover the new state.
 
 - Installed Til =0.0.1-9bc23073e= builds both hosts. Its completed borrowed-container
@@ -136,9 +144,9 @@
 
 [[file:tabs.org][Tabs]] now work in both hosts, with configurable keyboard controls, mouse
 selection/creation/closing/reordering and Ctrl-Shift-B visibility. Tilminal owns
-independent sessions and pumps hidden output; Tiled panes have independent groups
-of shared buffers. Versioned checkpoints retain tabs and read older sessions;
-Tiled's version 3 also retains zoom, while tilminal continues writing version 2.
+independent sessions and pumps hidden output; Tiled's frame tabs retain independent
+layouts of shared buffers. Versioned checkpoints retain tabs and read older
+sessions; Tiled writes version 4, while tilminal continues writing version 2.
 
 Default [[file:sessions.org][workspace persistence]] now restores files, recoverable unsaved text,
 split/focus/history state and frame geometry. Both hosts use shared versioned
@@ -146,7 +154,7 @@ checkpoint I/O, writer locks and previous-generation recovery. Tiled has a Keep
 exit action; terminal resources restore honestly as output/new-shell state.
 Crash, corruption, concurrent-instance and discard tests pass on Linux.
 
-=C-x t= now opens a terminal buffer using the same component as standalone
+=C-x C-t= opens a terminal buffer using the same component as standalone
 tilminal. Terminals participate in buffer switching and splits; hidden
 sessions pump output and mirrored views share one resize owner. =C-x= remains
 the host prefix, =C-x C-x= sends literal Ctrl-X, and other terminal input goes

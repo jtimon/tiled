@@ -15,7 +15,8 @@ TiledConfig := struct {
     font_size : I32 = 28
     commands := EditorCommands.new()
     session := SessionConfig()
-    tabs_visible := true
+    tabs_visible := false
+    tab_bar_show : I64 = -1 // -1 automatic on tab creation; -2 never; >=0 count threshold.
     auto_revert := false
     auto_revert_interval_ms : I64 = 5000
 }

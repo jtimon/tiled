@@ -55,7 +55,7 @@ main := proc() {
     tap(display, 65474); saved(app, pid, display, file, "[[[[[é界:1]:2]:3]:4]:5]") // F5: typed buffer error, no panic or edit.
     mx(display, "checked-error"); saved(app, pid, display, file, "[[[[[é界:1]:2]:3]:4]:5]")
     // Explicitly global binding is consumed safely in a terminal, not executed.
-    chord(display, 120); tap(display, 116); wait_window(app, pid, "Tiled - *terminal-1*")
+    chord(display, 120); chord(display, 116); wait_window(app, pid, "Tiled - *terminal-1*")
     tap(display, 65477); mx(display, "tag-region"); tap(display, 65307)
     request_close(display, window); sleep_ms(200); type_text(display, "terminate")
     for _ in 0..100 { if app.poll() { break }; sleep_ms(50) }

@@ -5,7 +5,7 @@ import("minibuffer")
 import("editor_search")
 import("session_browser")
 
-BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine, Search, Sessions, SessionDetails }
+BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine, Search, Sessions, SessionDetails, TabRename, TabSwitch }
 
 editor_buffer_choices := func(editor: EditorState, preferred: USize) returns Vec(MinibufferChoice) {
     mut ids := Vec(USize).new()
@@ -86,6 +86,20 @@ namespace:
     }
     begin := func(mut self: EditorBufferPrompt, editor: EditorState, kind: BufferPromptKind) {
         self.kind = kind
+        if kind.is(BufferPromptKind.TabRename) {
+            self.mini.begin("Rename tab (empty restores buffer name): ", Vec(MinibufferChoice).new())
+            return
+        }
+        if kind.is(BufferPromptKind.TabSwitch) {
+            mut choices := Vec(MinibufferChoice).new()
+            for i in 0..editor.tab_order.items.len() {
+                id := editor.tab_order.items[i].clone()
+                mut marker := ""; if id == editor.current_tab { marker = "[current] " }
+                choices.push(own MinibufferChoice(id = id.clone(), name = editor.tab_name(id), marker = marker, detail = format("Tab ", (i + 1).to_str())))
+            }
+            self.mini.begin("Switch tab: ", choices)
+            return
+        }
         if kind.is(BufferPromptKind.GotoLine) {
             self.mini.begin("Go to line: ", Vec(MinibufferChoice).new())
             self.mini.help = "Enter a one-based line number; C-g cancels"
@@ -106,6 +120,16 @@ namespace:
     }
 
     accept := proc(mut self: EditorBufferPrompt, mut editor: EditorState) returns Str {
+        if self.kind.is(BufferPromptKind.TabRename) {
+            editor.rename_tab(self.mini.input)
+            self.cancel(); return "Tab renamed"
+        }
+        if self.kind.is(BufferPromptKind.TabSwitch) {
+            selected := self.mini.choice()
+            if selected < 0 { self.mini.hint = "No matching tab"; return "" }
+            editor.select_tab(self.mini.choices[selected.to_usize()].id)
+            self.cancel(); return "Tab selected"
+        }
         if self.kind.is(BufferPromptKind.Sessions) {
             chosen := self.mini.choice()
             if chosen < 0 { self.mini.hint = "No matching saved session; F5 refreshes, C-g closes"; return "" }

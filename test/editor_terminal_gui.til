@@ -87,7 +87,7 @@ main := proc(args: ..Str) {
     window := wait_window(app, pid, "Tiled - notes.txt")
     sleep_ms(250)
     XSetInputFocus(display, window, 2, 0); XFlush(display)
-    prefix(display, 116) // C-x t
+    prefix(display, 116, true) // C-x C-t
     wait_window(app, pid, "Tiled - *terminal-1*")
     type_text(display, format("ls ", marker_dir))
     check_pixels(app, pid, display, window, reference, (view.cell_width * marker.len().to_i64()).to_i32())
@@ -163,7 +163,7 @@ main := proc(args: ..Str) {
     type_text(display, "no")
     sleep_ms(100)
     require(app, pid, alive(child1), "cancelled kill terminated session")
-    prefix(display, 116)
+    prefix(display, 116, true)
     wait_window(app, pid, "Tiled - *terminal-2*")
     second_file := format(dir, "/pid2")
     type_text(display, format("echo $$ > ", second_file))
@@ -186,7 +186,7 @@ main := proc(args: ..Str) {
     require(app, pid, !app.poll(), "child exit closed Tiled")
     choose(display, 107, "") // Exited terminals need no termination confirmation.
     wait_window(app, pid, "Tiled - notes.txt")
-    prefix(display, 116) // Reuse released storage without reviving an old session.
+    prefix(display, 116, true) // Reuse released storage without reviving an old session.
     wait_window(app, pid, "Tiled - *terminal-3*")
     third_file := format(dir, "/pid3")
     type_text(display, format("echo $$ > ", third_file))
@@ -212,7 +212,7 @@ main := proc(args: ..Str) {
     broken_window := wait_window(broken, broken_pid, "Tiled - notes.txt")
     sleep_ms(200)
     XSetInputFocus(display, broken_window, 2, 0); XFlush(display)
-    prefix(display, 116)
+    prefix(display, 116, true)
     sleep_ms(150)
     type_keys(display, "z")
     prefix(display, 115, true)

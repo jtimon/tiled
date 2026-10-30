@@ -7,7 +7,7 @@ EditorCheckpoint := struct {
     editor := EditorState.new("", "")
     frame := SessionFrame()
     error := ""
-    version : I64 = 3
+    version : I64 = 4
 namespace:
     valid_zoom := func(view: EditorView) returns Bool {
         ref image : ImageViewport = view.image
@@ -43,8 +43,8 @@ namespace:
     encode := func(editor: EditorState, frame: SessionFrame, outputs: Vec(SessionTerminalOutput), discarded: Vec(USize)) returns Str {
         // Refuse states beyond the reader's documented bounds rather than
         // publishing a checkpoint that this version cannot reopen.
-        if editor.live_buffers().len() > 10000 || editor.views().len() > 5000 { return "" }
-        for index : USize in editor.views() {
+        if editor.live_buffers().len() > 10000 || editor.all_views().len() > 5000 || editor.tab_order.items.len() > 10000 { return "" }
+        for index : USize in editor.all_views() {
             ref node : EditorNode = editor.nodes[index]
             if node.history.len() > 10000 || !EditorCheckpoint.valid_zoom(node.view) { return "" }
             for view : EditorView in node.history { if !EditorCheckpoint.valid_zoom(view) { return "" } }
@@ -81,9 +81,17 @@ namespace:
             w.put(directory)
             w.number(buffer.text_scale.amount)
         }
-        EditorCheckpoint.write_node(w, editor, 0)
+        w.number(editor.tab_order.items.len().to_i64()); w.number(editor.next_tab_id)
+        w.number(editor.frame_tabs[editor.current_tab].id); w.number(editor.tab_visit)
+        for id : USize in editor.tab_order.items {
+            ref tab : EditorTab = editor.frame_tabs[id]
+            w.number(tab.id); w.put(tab.name); w.number(tab.visited)
+            mut focused := tab.focused; if id == editor.current_tab { focused = editor.focused }
+            w.number(editor.nodes[focused].session_id)
+            EditorCheckpoint.write_node(w, editor, tab.root)
+        }
         w.put("end")
-        return w.finish(3)
+        return w.finish(4)
     }
     claim := func(mut r: SessionReader, mut ids: Vec(I64), limit: I64) returns I64 {
         id := r.number()
@@ -182,10 +190,37 @@ namespace:
             out.editor.buffers.push(own buffer)
         }
         if r.error.len() == 0 {
-            EditorCheckpoint.read_node(r, out, ids, -1, focus, 0)
-            if r.error.len() == 0 {
-                if out.editor.nodes[out.editor.focused].session_id != focus || out.editor.nodes[out.editor.focused].first >= 0 {
-                    r.error = "invalid focused view"
+            if r.version >= 4 {
+                count := r.number(10000); out.editor.next_tab_id = r.number(9223372036854775806)
+                active := r.number(); out.editor.tab_visit = r.number(9223372036854775806)
+                if count == 0 || out.editor.next_tab_id < 2 { r.error = "workspace has no tabs or invalid tab counter" }
+                out.editor.frame_tabs.clear(); out.editor.tab_order = TabGroup()
+                mut tab_ids := Vec(I64).new(); mut active_focus : USize = 0; mut found := false
+                for _ in 0..count {
+                    if r.error.len() > 0 { break }
+                    id := EditorCheckpoint.claim(r, tab_ids, out.editor.next_tab_id)
+                    name := r.take(); visited := r.number(out.editor.tab_visit); tab_focus := r.number()
+                    root := out.editor.nodes.len(); out.editor.focused = root.clone()
+                    EditorCheckpoint.read_node(r, out, ids, -1, tab_focus, 0)
+                    if r.error.len() > 0 { break }
+                    if out.editor.nodes[out.editor.focused].session_id != tab_focus || out.editor.nodes[out.editor.focused].first >= 0 {
+                        r.error = "invalid tab focused view"; break
+                    }
+                    slot := out.editor.frame_tabs.len()
+                    out.editor.frame_tabs.push(own EditorTab(id = id.clone(), root = root.clone(), focused = out.editor.focused, name = name, visited = visited))
+                    out.editor.tab_order.add(slot)
+                    if id == active { out.editor.current_tab = slot.clone(); active_focus = out.editor.focused; found = true }
+                }
+                out.editor.focused = active_focus
+                if r.error.len() == 0 {
+                    if !found { r.error = "invalid active tab" }
+                    else if out.editor.nodes[active_focus].session_id != focus { r.error = "invalid active tab" }
+                }
+            } else {
+                EditorCheckpoint.read_node(r, out, ids, -1, focus, 0)
+                if r.error.len() == 0 {
+                    if out.editor.nodes[out.editor.focused].session_id != focus || out.editor.nodes[out.editor.focused].first >= 0 { r.error = "invalid focused view" }
+                    ref mut tab : EditorTab = out.editor.frame_tabs[0]; tab.focused = out.editor.focused
                 }
             }
         }
@@ -214,7 +249,7 @@ namespace:
             }
         }
         // Clamp after disk reload, including hidden buffer-history points.
-        for index : USize in out.editor.views() {
+        for index : USize in out.editor.all_views() {
             ref mut node : EditorNode = out.editor.nodes[index]
             EditorCheckpoint.clamp_view(node.view, out.editor)
             for i in 0..node.history.len() { EditorCheckpoint.clamp_view(node.history[i], out.editor) }
@@ -235,7 +270,7 @@ editor_restore_session := proc(mut store: SessionStore, mut editor: EditorState,
         mut loaded := EditorCheckpoint.decode(raw)
         if loaded.error.len() > 0 { broken = true; continue }
         warnings := loaded.recover_files()
-        if loaded.version == 1 { loaded.editor.tabs_visible = editor.tabs_visible }
+        loaded.editor.tabs_visible = editor.tabs_visible; loaded.editor.tab_bar_show = editor.tab_bar_show
         editor = loaded.editor; frame = loaded.frame
         store.restored(suffix)
         store.notice = format("Restored session ", store.display_name())

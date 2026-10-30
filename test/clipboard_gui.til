@@ -1,5 +1,6 @@
 mode gui
 import("terminal_gui_helpers")
+import("config_helpers")
 
 XMoveResizeWindow := ext_proc(display: Dynamic, shallow window: UPtr, shallow x: I32, shallow y: I32, shallow width: U32, shallow height: U32) returns shallow I32 {}
 XTestFakeMotionEvent := ext_proc(display: Dynamic, shallow screen: I32, shallow x: I32, shallow y: I32, shallow delay: UPtr) returns shallow I32 {}
@@ -12,7 +13,7 @@ chord := proc(display: Dynamic, key: UPtr, modifier: UPtr = 65507, shift: Bool =
     if shift { send(display, 65505, 0) }
     send(display, modifier, 0); sleep_ms(100)
 }
-prefix := proc(display: Dynamic, key: UPtr) { chord(display, 120); tap(display, key); sleep_ms(150) }
+prefix := proc(display: Dynamic, key: UPtr, control: Bool = false) { chord(display, 120); if control { chord(display, key) } else { tap(display, key) }; sleep_ms(150) }
 drag := proc(display: Dynamic, x: I32, end: I32, y: I32) {
     XTestFakeMotionEvent(display, 0, x, y, 0); XTestFakeButtonEvent(display, 1, 1, 0); XFlush(display); sleep_ms(100)
     XTestFakeMotionEvent(display, 0, end, y, 0); XFlush(display); sleep_ms(100)
@@ -44,6 +45,10 @@ main := proc() {
     name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(name.c_str)
     if is_null(display) { panic("run under xvfb-run") }
     for host : Str in array(Str, "tilminal", "tiled") {
+        if host == "tiled" {
+            fixture_tiled_init(format(root, "/", dir), format("config.tile_left = false; config.width = 960; config.height = 640; config.tabs_visible = false; config.font_path = ", fixture_quote(query.out())))
+        }
+        mut body_top : I32 = 42; if host == "tiled" { body_top = 0 }
         app := Cmd.new(format("./bin/", host))
         if host == "tiled" { app.arg(document) }
         app.env("HOME", format(root, "/", dir)).env("XDG_CONFIG_HOME", "").env("SHELL", "/bin/sh").env("ENV", "").env("PS1", "$ ")
@@ -53,7 +58,7 @@ main := proc() {
         window := wait_window(app, pid, title)
         sleep_ms(250)
         XMoveResizeWindow(display, window, 0, 0, 960, 640); XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(250)
-        if host == "tiled" { prefix(display, 116); wait_window(app, pid, "Tiled - *terminal-1*") }
+        if host == "tiled" { prefix(display, 116, true); wait_window(app, pid, "Tiled - *terminal-1*") }
         captured := format(dir, "/", host, "-paste")
         interrupt := format(dir, "/", host, "-interrupt")
         cancel := format(dir, "/", host, "-cancel")
@@ -65,24 +70,24 @@ main := proc() {
         check_pixels(app, pid, display, window, reference, (view.cell_width * 9).to_i32())
         if host == "tiled" {
             prefix(display, 51)
-            drag(display, 0, (view.cell_width * 9).to_i32(), 54)
+            drag(display, 0, (view.cell_width * 9).to_i32(), body_top + 12)
             SetClipboardText("unchanged".c_str)
             prefix(display, 111); chord(display, 99, 65507, true)
             require(app, pid, clipboard() == "unchanged", "a split copied another pane's selection")
             prefix(display, 111)
         }
-        drag(display, 0, (view.cell_width * 9).to_i32(), 54)
-        ref image : Dynamic = XGetImage(display, window, 0, 42, 1, 1, 0xFFFFFF, 2)
+        drag(display, 0, (view.cell_width * 9).to_i32(), body_top + 12)
+        ref image : Dynamic = XGetImage(display, window, 0, body_top, 1, 1, 0xFFFFFF, 2)
         highlighted := XGetPixel(image, 0, 0).band(0xFFFFFF) == 0x37557d
         XDestroyImage(image)
         require(app, pid, highlighted, "selection was not highlighted")
         chord(display, 99)
         require(app, pid, clipboard() == "SELECT_ME", "Ctrl-C did not copy selected terminal output")
         check_pixels(app, pid, display, window, reference, (view.cell_width * 9).to_i32())
-        drag(display, 0, (view.cell_width * 9).to_i32(), 54)
+        drag(display, 0, (view.cell_width * 9).to_i32(), body_top + 12)
         chord(display, 119, 65513)
         require(app, pid, clipboard() == "SELECT_ME", "M-w did not copy")
-        drag(display, 0, (view.cell_width * 9).to_i32(), 54)
+        drag(display, 0, (view.cell_width * 9).to_i32(), body_top + 12)
         chord(display, 103)
         check_pixels(app, pid, display, window, reference, (view.cell_width * 9).to_i32())
         SetClipboardText("paste\nline".c_str)
@@ -97,7 +102,7 @@ main := proc() {
             prefix(display, 98); type_text(display, "edit.txt"); wait_window(app, pid, "Tiled - edit.txt"); sleep_ms(150)
             gutter := MeasureTextEx(editor_font, "1".c_str, 28, 0).x.to_i64().to_i32() + 20
             text_width := MeasureTextEx(editor_font, "EDIT_ME".c_str, 28, 0).x.to_i64().to_i32()
-            drag(display, gutter, gutter + text_width, 58)
+            drag(display, gutter, gutter + text_width, 16)
             chord(display, 99); require(app, pid, clipboard() == "EDIT_ME", "text mouse selection/copy failed")
             chord(display, 65360, 65505) // Shift-Home selects backward from the end.
             chord(display, 120); require(app, pid, clipboard() == "EDIT_ME", "CUA cut failed")
