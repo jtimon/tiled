@@ -1,0 +1,58 @@
+# priority: medium
+# category: features
+** FIXED #42 Reload Tiled configuration without restarting the workspace
+
+Resolution: M-x reload-config loads the selected init/helper graph into a fresh
+candidate VM, validates command signatures, keymap declarations and settings,
+and adopts the replacement only on success. Shared startup declarations are
+snapshotted/restored while evaluating candidates. Removed overrides/commands
+disappear, native defaults are rebuilt, and guest captured state starts fresh.
+Invalid or missing init, init panic/checked write, bad bindings/settings and
+font loading failures leave the working generation intact with diagnostics.
+
+The VM has a stable heap owner: callbacks borrow its session address, so moving
+a loaded VM value was caught as stack-use-after-return by the initial ASAN test.
+Returning/swapping the owning pointer fixes that cause. Old/candidate callbacks
+are explicitly destroyed before their VM. Configuration types were separated
+from the GUI loop to keep loading/reload dependencies acyclic.
+
+Live settings include bindings/callbacks, UI/document/terminal font path/size,
+auto-revert policy/interval and checkpoint interval. GPU font replacements are
+prepared before adopting config; partial replacements are released on failure
+and old atlases after success. PTY processes and terminal screen ownership stay
+in place. Frame placement, initial files/drafts/tab visibility and session
+enabled/restore/profile remain startup-only, preserving the live workspace and
+current checkpoint writer. Documented these semantics and updated #5.
+
+Verification with installed Til 0.0.1-9bc23073e:
+- ./make.til built both Tiled and tilminal.
+- ASAN with empty runtime PATH: config_reload_model, keymap, command_discovery,
+  init_model, guest_commands_model, guest_throwing_model, guest_multiple_errors,
+  live_buffers_model, session_zoom and session_model passed.
+- New config_reload_gui passed under Xvfb with empty runtime PATH. It checks
+  helper reevaluation, fresh captures, removed bindings, rendered scaled font
+  changes, candidate syntax/keymap/init/font/missing-file failures and repair,
+  preserved selection/undo/buffer handles/image zoom/layout/tab visibility and
+  session identity, and the same shell PID/environment across reloads.
+- Existing Xvfb init_gui, guest_commands_gui, live_buffers_gui, keymap_gui,
+  session_startup_gui, session_zoom_gui, terminal_font_gui and zoom_render passed.
+- Relocated install_gui now reloads changed init code with private build inputs
+  removed and empty compiler PATH; callback behavior changes and undo still works.
+- All fixture files/configuration/session data are private under tmp/.
+- git diff --check passed.
+
+*** Original scope
+
+Add M-x reload-config using a fresh candidate TilVm. Validate settings,
+bindings and all retained command contracts before adoption. A failed reload
+keeps the working configuration and callbacks and reports source diagnostics.
+Successful reloads replace removed bindings/commands as well as changed ones.
+
+Preserve live buffers, selections, undo, splits/tabs, zoom, image view state,
+terminal processes and session identity. Apply live presentation/watching
+settings without recreating the workspace; document startup-only settings.
+Candidate init must not edit live buffers through the checked API. Keep VM,
+callback and GPU-resource ownership explicit and verify repeated success/failure
+and shutdown with private fixtures, ASAN and real GUI tests.
+
+Related: [[file:5.org][#5 configuration and commands]].

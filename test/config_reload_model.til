@@ -1,0 +1,70 @@
+mode gui
+import("../src/tiled_init")
+import("../src/editor_session")
+import("../gen/tiled_runtime")
+startup := import("../gen/tiled_startup_api")
+
+source := func(version: Str, name: Str) returns Str {
+    return format("mode lib\nAction := proc() throws TiledBufferError\nmake := func() returns Action { calls := 0; return proc() throws TiledBufferError [own mut calls] { calls = calls + 1; tiled_buffer_insert(tiled_current_buffer()?, format(\"", version, "\", calls.to_str()))? } }\nrun := make()\n",
+        "init := proc() { mut c := tiled_options(); c.session.enabled = false; c.font_size = 20; c.auto_revert = true; c.auto_revert_interval_ms = 300; tiled_configure(c); tiled_command(\"", name, "\", \"run\"); tiled_bind(\"text\", \"F8\", \"", name, "\") }\n")
+}
+select_previous := func(mut editor: EditorState) {
+    ref mut view : EditorView = editor.nodes[editor.focused].view
+    view.mark = view.cursor - 1; view.mark_active = true; view.mark_explicit = true
+}
+main := proc() {
+    root := format(get_cwd_str(), "/tmp/config-reload-model-", process_id().to_str()); assert(mkdir_p(root) == 0)
+    path := format(root, "/init.til")
+    mut loader := TiledConfiguration(path = path.clone(), sdk = TILED_SDK)
+    mut config := TiledConfig(); mut guests := EditorGuestCommands()
+    live_editor_begin("", "workspace")
+    ref mut editor : EditorState = live_editor_state()
+    editor.insert("dirty "); ref mut buffer : EditorBuffer = editor.buffers[0]; buffer.text_scale.amount = 3
+    editor.arrange(0, EditorRect(width = 900, height = 700)); assert(editor.split(true, 100, 100))
+    editor.select_move(262, true)
+    before := EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())
+    selection := editor.selected_text()
+    File.writefile(path, source("old", "old-command"))
+    mut initial := loader.prepare(); assert(initial.error.is_none()); loader.adopt(config, guests, own initial)
+    mut message := ""
+    assert(guests.invoke("old-command", editor, false, message)); assert(editor.undo_edit())
+    select_previous(editor)
+    assert(EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new()) == before)
+    for bad : Str in array(Str, "%%% invalid",
+        "mode lib\ninit := proc() { mut c := tiled_options(); c.font_size = 42; tiled_configure(c); tiled_bind(\"text\", \"F9\", \"newline\"); panic(\"reload panic\") }",
+        "mode lib\nwrong := proc(text: Str) { noop_proc(); assert(text.len() >= 0) }\ninit := proc() { tiled_command(\"bad\", \"wrong\") }",
+        "mode lib\ninit := proc() { tiled_bind(\"text\", \"F8\", \"missing-command\") }",
+        "mode lib\ninit := proc() { tiled_bind(\"text\", \"C-C-x\", \"newline\") }",
+        "mode lib\ninit := proc() { tiled_bind(\"text\", \"F999999999999999999999\", \"newline\") }",
+        "mode lib\ninit := proc() { tiled_bind(\"missing-map\", \"F8\", \"newline\") }",
+        "mode lib\ninit := proc() { tiled_bind(\"text\", \"C-x\", \"newline\") }",
+        "mode lib\ninit := proc() { mut c := tiled_options(); c.font_size = 0; tiled_configure(c) }",
+        "mode lib\ninit := proc() { mut c := tiled_options(); c.auto_revert_interval_ms = 0; tiled_configure(c) }",
+        "mode lib\ninit := proc() { tiled_buffer_insert(tiled_current_buffer()!, \"WRONG\")! }") {
+        File.writefile(path, bad)
+        candidate := loader.prepare(); assert(candidate.error.is_some())
+        assert(config.font_size == 20 && tiled_startup_config().font_size == 20 && startup.tiled_command_count() == 1)
+        mut keys := KeyState(); assert(keys.event(config.commands.keys, "text", false, true, 297, 0, 1).command == "old-command")
+        assert(EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new()) == before)
+        assert(editor.selected_text() == selection)
+    }
+    // A staged, successful candidate must not change the active declaration store.
+    for _ in 0..3 {
+        File.writefile(path, source("new", "new-command"))
+        active_name := startup.tiled_command_at(0).name.clone()
+        mut candidate := loader.prepare(); assert(candidate.error.is_none())
+        assert(startup.tiled_command_at(0).name == active_name && config.commands.keys.known("reload-config"))
+        loader.adopt(config, guests, own candidate)
+        assert(editor.selected_text() == selection)
+        assert(!config.commands.keys.known("old-command") && config.commands.keys.known("new-command"))
+        assert(!guests.invoke("old-command", editor, false, message))
+        assert(guests.invoke("new-command", editor, false, message))
+        assert(editor.buffers[0].text.contains("new1") && editor.undo_edit())
+        select_previous(editor)
+        assert(EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new()) == before)
+    }
+    File.remove(path); missing := loader.prepare(); assert(missing.error.is_some())
+    assert(guests.invoke("new-command", editor, false, message)); assert(editor.buffers[0].text.contains("new2") && editor.undo_edit())
+    own guests.delete(); own loader.delete(); live_editor_close()
+    println("PASS: candidate config adoption, removed commands, fresh captures, failed-load/settings/keymap rollback, blocked init edits, preserved workspace and repeated VM teardown")
+}

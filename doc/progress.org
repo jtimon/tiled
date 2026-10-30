@@ -4,6 +4,14 @@
 
 ** Implemented and exercised
 
+- =M-x reload-config= validates a fresh init/helper VM and atomically adopts
+  settings, keymaps and guest callbacks. Removed bindings/commands disappear;
+  failed candidates retain the working generation. Fonts, watch policy and
+  checkpoint timing update live while buffers/selection/undo/layout/zoom,
+  session identity and terminal processes remain. Stable heap VM owners preserve
+  callback addresses; font replacements are prepared before adoption. ASAN,
+  real GUI and relocated-install tests pass. See [[file:configuration.org][configuration reload]].
+
 - [[file:zoom.org][General zoom]] provides Ctrl-wheel and Emacs keyboard increase/decrease/reset
   for text and images. Text scale is buffer-local, image magnification is
   per-view, pointer targeting preserves keyboard focus, and font atlases are

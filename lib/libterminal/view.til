@@ -49,17 +49,26 @@ TerminalView := struct {
     bell_until : F64 = 0.0
 
 namespace:
-    new := proc(path: Str, size: I32 = 28) returns TerminalView {
-        if size <= 0 { panic("terminal font size must be positive") }
-        if FileExists(path.c_str).not() { panic("terminal font not found: ", path) }
+    try_new := proc(path: Str, size: I32, mut error: Str) returns TerminalView {
+        if size <= 0 { error = "terminal font size must be positive"; return TerminalView(font = GetFontDefault()) }
+        if FileExists(path.c_str).not() { error = format("terminal font not found: ", path); return TerminalView(font = GetFontDefault()) }
         font := LoadFontEx(path.c_str, size, Option(ref I32).None, 0)
-        if IsFontValid(font).not() || font.baseSize != size { panic("cannot load terminal font: ", path) }
-        if GetGlyphInfo(font, 63).value != 63 { panic("terminal font must contain a replacement '?' glyph") }
+        if IsFontValid(font).not() || font.baseSize != size || font.texture.id == GetFontDefault().texture.id {
+            error = format("cannot load terminal font: ", path)
+        } else if GetGlyphInfo(font, 63).value != 63 { error = "terminal font must contain a replacement '?' glyph" }
+        if error.len() > 0 {
+            if font.texture.id != GetFontDefault().texture.id { UnloadFont(font) }
+            return TerminalView(font = GetFontDefault())
+        }
         SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR)
         mut width := MeasureTextEx(font, "M".c_str, size.to_f32(), 0).x.to_i64()
         if width < 1 { width = 1 }
         height := MeasureTextEx(font, "Mg".c_str, size.to_f32(), 0).y.to_i64() + 6
         return TerminalView(font = font, path = path.clone(), font_size = size, cell_width = width, cell_height = height)
+    }
+    new := proc(path: Str, size: I32 = 28) returns TerminalView {
+        mut error := ""; result := TerminalView.try_new(path, size, error)
+        if error.len() > 0 { panic(error) }; return result
     }
     glyph_font := proc(mut v: TerminalView, c: I64) returns Font {
         if c >= 32 && c <= 126 { return v.font }

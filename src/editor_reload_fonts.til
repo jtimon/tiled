@@ -1,0 +1,91 @@
+mode lib
+import("editor_text_fonts")
+import("editor_terminal")
+import("tiled_init")
+
+ReloadTerminalFont := struct { slot : USize; view : TerminalView }
+// All replacement GPU owners are prepared before the configuration is adopted.
+// close releases whichever generation this object owns after swap/adoption.
+EditorReloadFonts := struct {
+    ui : TextFont
+    documents := EditorTextFonts()
+    terminals := Vec(ReloadTerminalFont).new()
+    error := ""
+namespace:
+    priv clone := func(_fonts: EditorReloadFonts) returns EditorReloadFonts { panic("GPU font owners cannot be cloned") }
+    prepare := proc(editor: EditorState, terminals: EditorTerminals, path: Str, size: I32) returns EditorReloadFonts {
+        mut error := ""
+        mut fonts := EditorReloadFonts(ui = TextFont.try_new(path, size, error))
+        fonts.error = error.clone(); if error.len() > 0 { return fonts }
+        for id : USize in editor.live_buffers() {
+            ref buffer : EditorBuffer = editor.buffers[id]
+            fonts.ui.include(buffer.filename); fonts.ui.include(editor_buffer_name(buffer)); fonts.ui.include(buffer.recovery_note)
+        }
+        fonts.error = fonts.ui.try_refresh(); if fonts.error.len() > 0 { return fonts }
+        for index : USize in editor.views() {
+            ref view : EditorView = editor.nodes[index].view
+            ref buffer : EditorBuffer = editor.buffers[view.buffer]
+            if buffer.terminal >= 0 || view.image.showing(buffer.filename) { continue }
+            pixels := buffer.text_scale.pixels(size.cast(I64))
+            found := fonts.documents.index(pixels)
+            if found >= 0 {
+                ref mut slot : EditorTextFont = fonts.documents.slots[found.to_usize()]
+                slot.text.include(buffer.text)
+            } else {
+                mut slot := EditorTextFont(text = TextFont.try_new(path, pixels, error))
+                if error.len() > 0 { slot.text.close(); fonts.error = error.clone(); return fonts }
+                slot.text.include(buffer.text); fonts.documents.slots.push(own slot)
+            }
+        }
+        for i in 0..fonts.documents.slots.len() {
+            ref mut slot : EditorTextFont = fonts.documents.slots[i]
+            fonts.error = slot.text.try_refresh(); if fonts.error.len() > 0 { return fonts }
+        }
+        for i in 0..terminals.slots.len() {
+            if !terminals.slots[i].active { continue }
+            mut replacement := ReloadTerminalFont(slot = i.clone(), view = TerminalView.try_new(path, size, error))
+            if error.len() > 0 { fonts.error = error.clone(); return fonts }
+            replacement.view.bells = terminals.slots[i].view.bells
+            replacement.view.bell_until = terminals.slots[i].view.bell_until
+            fonts.terminals.push(own replacement)
+        }
+        return fonts
+    }
+    adopt := func(mut fonts: EditorReloadFonts, mut ui: TextFont, mut documents: EditorTextFonts, mut terminals: EditorTerminals) {
+        assert(fonts.error.len() == 0)
+        swap(TextFont, ui, fonts.ui); swap(EditorTextFonts, documents, fonts.documents)
+        for i in 0..fonts.terminals.len() {
+            ref mut replacement : ReloadTerminalFont = fonts.terminals[i]
+            ref mut terminal : EditorTerminal = terminals.slots[replacement.slot]
+            swap(TerminalView, terminal.view, replacement.view)
+        }
+    }
+    close := proc(mut fonts: EditorReloadFonts) {
+        fonts.ui.close(); fonts.documents.close()
+        for i in 0..fonts.terminals.len() { ref replacement : ReloadTerminalFont = fonts.terminals[i]; replacement.view.close() }
+    }
+}
+
+editor_reload_configuration := proc(mut loader: TiledConfiguration, mut config: TiledConfig, mut guests: EditorGuestCommands,
+    editor: EditorState, mut ui: TextFont, mut documents: EditorTextFonts, mut terminals: EditorTerminals,
+    mut font_path: Str, mut message: Str) returns Bool {
+    mut candidate := loader.prepare()
+    if candidate.error.is_some() { message = guest_command_error("Reload failed", candidate.error.unwrap()); return false }
+    if candidate.config.font_size != config.font_size || candidate.config.font_path != config.font_path {
+        mut path := candidate.config.font_path.clone()
+        if path.len() == 0 {
+            query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out()
+            if query.run() != 0 || query.out().len() == 0 { message = "Reload failed: cannot resolve the default monospace font"; return false }
+            path = query.out().clone()
+        }
+        if !File.is_file(path) { message = format("Reload failed: font file not found: ", path); return false }
+        mut replacement := EditorReloadFonts.prepare(editor, terminals, path, candidate.config.font_size)
+        if replacement.error.len() > 0 { message = format("Reload failed: ", replacement.error); replacement.close(); return false }
+        loader.adopt(config, guests, own candidate)
+        replacement.adopt(ui, documents, terminals); replacement.close()
+        font_path = path.clone()
+    } else { loader.adopt(config, guests, own candidate) }
+    message = format("Reloaded configuration: ", loader.path)
+    println(message)
+    return true
+}

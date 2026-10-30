@@ -28,22 +28,19 @@ main := proc(args: ..Str) {
     }
     path := user_init_path("tiled")
     install_user_configuration(tiled_defaults_path(), path)
+    mut loader := TiledConfiguration(path = path.clone(), sdk = tiled_sdk_path())
+    mut guests := EditorGuestCommands()
+    mut config := tiled_startup_config()
     if path.len() > 0 {
         if File.exists(path) {
             println("Loading ", path)
-            mut vm := TilVm.new(tiled_sdk_path())
-            mut guests := EditorGuestCommands()
-            failure := tiled_load_init(vm, guests, path)
-            if failure.is_some() { err := failure.unwrap(); println(err.to_str()); exit(1) }
-            config := tiled_startup_config()
-            start_editor_with_guests(config, guests, ..args)
-            own guests.delete()
-            own vm.delete()
-            return
+            mut candidate := loader.prepare()
+            if candidate.error.is_some() { println(candidate.error.unwrap().to_str()); exit(1) }
+            loader.adopt(config, guests, own candidate)
+        } else {
+            println("No ", path, " file found; using defaults.")
         }
-    }
-    if path.len() > 0 { println("No ", path, " file found; using defaults.") }
-    else { println("No user config directory available; using defaults.") }
-    config := tiled_startup_config()
-    start_editor(config, ..args)
+    } else { println("No user config directory available; using defaults.") }
+    start_editor_configured(config, guests, loader, ..args)
+    own guests.delete(); own loader.delete()
 }

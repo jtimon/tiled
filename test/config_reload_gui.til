@@ -1,0 +1,115 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+import("../src/editor_session")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(90) }
+chord := proc(display: Dynamic, key: UPtr) { send(display, 65507, 1); tap(display, key); send(display, 65507, 0); sleep_ms(90) }
+mx := proc(display: Dynamic, name: Str) { send(display, 65513, 1); tap(display, 120); send(display, 65513, 0); type_text(display, name); sleep_ms(250) }
+wait_file := proc(app: Cmd, pid: I64, path: Str) {
+    for _ in 0..200 { if File.exists(path) { return }; if app.poll() { break }; sleep_ms(50) }
+    require(app, pid, false, format("missing reload fixture output: ", path))
+}
+probe := proc(app: Cmd, pid: I64, display: Dynamic, path: Str, version: Str, count: I64, size: Str) returns Vec(Str) {
+    File.remove(path); tap(display, 65481); wait_file(app, pid, path)
+    fields := File.readfile(path).split("\n")
+    require(app, pid, fields.len() >= 7 && fields[0] == version && fields[1] == count.to_str() && fields[2] == size, "reload did not retain/adopt the expected callbacks and settings")
+    return fields
+}
+state := proc(app: Cmd, pid: I64, path: Str, buffers: USize, active: USize) returns EditorCheckpoint {
+    for _ in 0..200 {
+        mut error : I32 = 0; bytes := workspace_read(path, error)
+        if error == 0 {
+            saved := EditorCheckpoint.decode(bytes)
+            if saved.error == "" && saved.editor.buffers.len() == buffers && saved.editor.nodes[saved.editor.focused].view.buffer == active { return saved }
+        }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, "reload workspace checkpoint did not reach expected state"); return EditorCheckpoint()
+}
+configure := proc(home: Str, font: Str, version: Str, size: I32, report: Str) {
+    helper := format("mode lib\nimport(\"std/file\")\nversion := ", fixture_quote(version), "\nAction := proc() throws TiledBufferError\n",
+        "make := func() returns Action { calls := 0; return proc() throws TiledBufferError [own mut calls] { calls = calls + 1; h := tiled_current_buffer()?; s := tiled_buffer_selection(h)?; c := tiled_options(); ",
+        "File.writefile(", fixture_quote(report), ", format(version, \"\\n\", calls.to_str(), \"\\n\", c.font_size.to_str(), \"\\n\", c.auto_revert.to_str(), \"\\n\", h.to_str(), \"\\n\", s.text, \"\\n\", tiled_buffer_text(h)?)) } }\nobserve := make()\n",
+        "stamp := proc() throws TiledBufferError { tiled_buffer_insert(tiled_current_buffer()?, version)? }\n",
+        "obsolete := proc() throws TiledBufferError { tiled_buffer_insert(tiled_current_buffer()?, \"OLD\")? }\n")
+    File.writefile(format(home, "/.config/tiled/reload_helper.til"), helper)
+    mut extra := "tiled_command(\"obsolete\", \"obsolete\"); tiled_bind(\"text\", \"F8\", \"obsolete\")"
+    if version != "A" { extra = "config.width = 1300; config.height = 900; config.tabs_visible = false; config.session.enabled = false; config.session.name = \"other\"; config.initial_file = \"should-not-open\"; config.auto_revert = true" }
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\nimport(\"reload_helper\")\ninit := proc() { mut config := tiled_options(); ",
+        "config.tile_left = false; config.width = 1000; config.height = 700; config.font_path = ", fixture_quote(font), "; config.font_size = ", size.to_str(),
+        "; config.session.enabled = true; config.session.restore = true; config.session.name = \"reload\"; config.session.interval_ms = 100; config.auto_revert_interval_ms = 100; ", extra,
+        "; tiled_configure(config); tiled_command(\"observe\", \"observe\"); tiled_command(\"stamp\", \"stamp\"); tiled_bind(\"global\", \"F12\", \"observe\"); tiled_bind(\"text\", \"F9\", \"stamp\"); tiled_unbind(\"text-selection\", \"C-x\") }\n"))
+}
+ink_width := proc(display: Dynamic, window: UPtr) returns I64 {
+    ref image : Dynamic = XGetImage(display, window, 550, 40, 440, 110, 16777215, 2)
+    assert(!is_null(image)); mut left : I64 = 440; mut right : I64 = -1
+    for y in 0..110 { for x in 0..440 {
+        if XGetPixel(image, x.to_i32(), y.to_i32()).band(16777215) == 14474460 { if x < left { left = x }; if x > right { right = x } }
+    } }
+    XDestroyImage(image); return right - left + 1
+}
+main := proc() {
+    home := format(get_cwd_str(), "/tmp/config-reload-gui-", process_id().to_str())
+    assert(mkdir_p(format(home, "/.config/tiled/sessions")) == 0)
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked(); font := query.out()
+    report := format(home, "/report"); path := format(home, "/.config/tiled/init.til")
+    checkpoint := format(home, "/.config/tiled/sessions/reload.session")
+    text := format(home, "/notes.txt"); original := "MMMMMMMM\nLAST"; File.writefile(text, original)
+    image := format(home, "/chart.svg"); svg := "<svg xmlns='http://www.w3.org/2000/svg' width='800' height='600'><rect width='800' height='600' fill='red'/></svg>"; File.writefile(image, svg)
+    mut editor := EditorState.new(text, original); editor.insert("dirty"); ref mut buffer : EditorBuffer = editor.buffers[0]; buffer.text_scale.amount = 1
+    editor.add_buffer(image, svg); editor.arrange(0, EditorRect(width = 1000, height = 700)); assert(editor.split(true, 100, 100))
+    left := editor.focused; editor.switch_buffer(1)
+    ref mut viewport : ImageViewport = editor.nodes[left].view.image; viewport.fit = false; viewport.scale = 2.5; viewport.x = 40.0; viewport.y = 40.0
+    editor.next_view()
+    File.writefile(checkpoint, EditorCheckpoint.encode(editor, SessionFrame(width = 1000, height = 700), Vec(SessionTerminalOutput).new(), Vec(USize).new()))
+    configure(home, font, "A", 20, report)
+    app := Cmd.new("./bin/tiled"); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").env("SHELL", "/bin/sh")
+    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout(); pid := app.start(); window := wait_window(app, pid, "Tiled - notes.txt")
+    display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
+    XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(300)
+    probe(app, pid, display, report, "A", 1, "20")
+    mx(display, "new-terminal"); state(app, pid, checkpoint, 3, 2)
+    shell_before := format(home, "/shell-before"); shell_after := format(home, "/shell-after")
+    type_text(display, format("KEEP_RELOAD=kept; printf '%s' $$ > '", shell_before, "'")); wait_file(app, pid, shell_before)
+    mx(display, "switch-buffer"); type_text(display, "notes.txt"); state(app, pid, checkpoint, 3, 0)
+    chord(display, 65360); type_keys(display, "X"); sleep_ms(200); chord(display, 65360)
+    send(display, 65505, 1); for _ in 0..6 { tap(display, 65363) }; send(display, 65505, 0); sleep_ms(100)
+    before := probe(app, pid, display, report, "A", 2, "20"); assert(before[5] == "Xdirty")
+    sleep_ms(200); width_before := ink_width(display, window)
+    configure(home, font, "B", 24, report); mx(display, "reload-config")
+    after := probe(app, pid, display, report, "B", 1, "24")
+    assert(after[3] == "true" && after[4] == before[4] && after[5] == before[5] && after[6] == before[6])
+    sleep_ms(200); require(app, pid, width_before > 0 && ink_width(display, window) > width_before, "reload did not update actual scaled document rendering")
+    saved := state(app, pid, checkpoint, 3, 0)
+    assert(saved.editor.views().len() == 2 && saved.editor.tabs_visible && saved.frame.width == 1000 && saved.frame.height == 700)
+    assert(saved.editor.buffers[0].text_scale.amount == 1 && saved.editor.nodes[left].view.image.scale == 2.5 && saved.editor.nodes[left].view.image.x == 40.0)
+    tap(display, 65477) // F8 was removed along with obsolete's registration.
+    unchanged := probe(app, pid, display, report, "B", 2, "24"); assert(unchanged[6] == before[6] && unchanged[5] == before[5])
+    mut count : I64 = 2
+    fake_font := format(home, "/invalid.ttf"); File.writefile(fake_font, "not a font")
+    for bad : Str in array(Str, "%%% invalid",
+        "mode lib\ninit := proc() { tiled_bind(\"text\", \"F8\", \"missing-command\") }",
+        "mode lib\ninit := proc() { mut c := tiled_options(); c.font_size = 42; tiled_configure(c); panic(\"candidate failed\") }",
+        "mode lib\ninit := proc() { tiled_buffer_insert(tiled_current_buffer()!, \"WRONG\")! }",
+        format("mode lib\ninit := proc() { mut c := tiled_options(); c.font_path = ", fixture_quote(fake_font), "; c.font_size = 32; tiled_configure(c) }")) {
+        File.writefile(path, bad); mx(display, "reload-config"); count++
+        kept := probe(app, pid, display, report, "B", count, "24")
+        assert(kept[3] == "true" && kept[4] == before[4] && kept[5] == before[5] && kept[6] == before[6])
+    }
+    File.remove(path); mx(display, "reload-config"); count++; probe(app, pid, display, report, "B", count, "24")
+    configure(home, font, "C", 20, report); mx(display, "reload-config")
+    repaired := probe(app, pid, display, report, "C", 1, "20"); assert(repaired[5] == before[5])
+    mx(display, "undo"); state(app, pid, checkpoint, 3, 0); final := probe(app, pid, display, report, "C", 2, "20"); assert(final[6] == "dirtyMMMMMMMM")
+    mx(display, "switch-buffer"); type_text(display, "*terminal-1*"); state(app, pid, checkpoint, 3, 2)
+    type_text(display, format("printf '%s:%s' $$ \"$KEEP_RELOAD\" > '", shell_after, "'")); wait_file(app, pid, shell_after)
+    assert(File.readfile(shell_after) == format(File.readfile(shell_before), ":kept"))
+    type_text(display, "exit"); sleep_ms(300)
+    request_close(display, window); sleep_ms(250); type_text(display, "keep")
+    for _ in 0..200 { if app.poll() { break }; sleep_ms(50) }
+    require(app, pid, app.poll(), "reload fixture failed to exit normally"); assert(app.wait() == 0); XCloseDisplay(display)
+    assert(File.readfile(text) == original && File.readfile(image) == svg)
+    log := File.readfile("tmp/terminal-gui-app.log")
+    assert(log.contains("candidate failed") && log.contains("missing-command") && log.contains(path))
+    println("PASS: live reload adopts fresh helper callbacks/settings/fonts, removes bindings, survives syntax/keymap/init/font/missing-file failures, preserves selection/undo/zoom/layout/session identity and the running shell with empty compiler PATH")
+}

@@ -1,10 +1,15 @@
 mode lib
 import("std/tilvm")
-import("editor")
+import("editor_config")
+import("guest_commands")
 import("runtime_paths")
 startup := import("../gen/tiled_startup_api")
+StartupSettings := startup.TiledSettings
+StartupSessionSettings := startup.TiledSessionSettings
+StartupBinding := startup.TiledBinding
+StartupCommand := startup.TiledCommand
 
-tiled_startup_config := proc() returns TiledConfig {
+tiled_read_config := proc(mut error: Str) returns TiledConfig {
     options := startup.tiled_options()
     mut config := TiledConfig(width = options.width, height = options.height,
         maximized = options.maximized, tile_left = options.tile_left,
@@ -20,10 +25,16 @@ tiled_startup_config := proc() returns TiledConfig {
     }
     for i in 0..startup.tiled_binding_count() {
         binding := startup.tiled_binding(i)
+        error = config.commands.keys.binding_error(binding.map, binding.keys, binding.command, binding.repeat, binding.remove)
+        if error.len() > 0 { return config }
         if binding.remove { config.commands.unbind(binding.map, binding.keys) }
         else { config.commands.bind(binding.map, binding.keys, binding.command, binding.repeat) }
     }
     return config
+}
+tiled_startup_config := proc() returns TiledConfig {
+    mut error := ""; config := tiled_read_config(error)
+    if error.len() > 0 { panic(error) }; return config
 }
 priv tiled_eval_init := proc(mut vm: TilVm, mut guests: EditorGuestCommands, path: Str) throws TilVmError {
     vm.load_file(path, prelude_source = "import(\"tiled_startup_api\")\n",
@@ -48,4 +59,94 @@ tiled_load_init := proc(mut vm: TilVm, mut guests: EditorGuestCommands, path: St
     tiled_eval_init(vm, guests, path)?
     catch (err: TilVmError) { guests.clear(); startup.tiled_reset(); return Option(TilVmError).Some(err) }
     return Option(TilVmError).None
+}
+
+// Snapshot the shared declaration store while evaluating a fresh candidate.
+// The active VM/registry are untouched until the host also accepts resources.
+TiledStartupSnapshot := struct {
+    settings := StartupSettings(session = StartupSessionSettings())
+    bindings := Vec(StartupBinding).new()
+    commands := Vec(StartupCommand).new()
+namespace:
+    capture := proc() returns TiledStartupSnapshot {
+        mut snapshot := TiledStartupSnapshot(settings = startup.tiled_options())
+        for i in 0..startup.tiled_binding_count() { snapshot.bindings.push(own startup.tiled_binding(i)) }
+        for i in 0..startup.tiled_command_count() { snapshot.commands.push(own startup.tiled_command_at(i)) }
+        return snapshot
+    }
+    restore := proc(snapshot: TiledStartupSnapshot) {
+        startup.tiled_reset(); startup.tiled_configure(snapshot.settings)
+        for command : StartupCommand in snapshot.commands {
+            if command.general { startup.tiled_command(command.name, command.symbol) }
+            else { startup.tiled_text_command(command.name, command.symbol) }
+        }
+        for binding : StartupBinding in snapshot.bindings {
+            if binding.remove { startup.tiled_unbind(binding.map, binding.keys) }
+            else { startup.tiled_bind(binding.map, binding.keys, binding.command, binding.repeat) }
+        }
+    }
+}
+// Callbacks borrow the VM's session address. Move this owning pointer, never
+// the loaded TilVm value itself, when returning/adopting a candidate.
+TiledVmOwner := struct {
+    own vm : TilVm
+namespace:
+    priv clone := func(_owner: TiledVmOwner) returns TiledVmOwner { panic("configuration VMs cannot be cloned") }
+}
+TiledConfigCandidate := struct {
+    vm : TiledVmOwner
+    guests := EditorGuestCommands()
+    config := TiledConfig()
+    snapshot := TiledStartupSnapshot()
+    error := Option(TilVmError).None
+namespace:
+    priv clone := func(_candidate: TiledConfigCandidate) returns TiledConfigCandidate { panic("configuration candidates cannot be cloned") }
+    reject := func(mut candidate: TiledConfigCandidate, path: Str, message: Str) {
+        mut error := TilVmError(phase = "configuration")
+        error.diagnostics.push(own TilVmDiagnostic(path = path.clone(), message = message.clone()))
+        candidate.error = Option(TilVmError).Some(error)
+    }
+    delete := func(own candidate: TiledConfigCandidate, call_free: Bool = true) {
+        own candidate.guests.delete(false); own candidate.vm.delete(false)
+        own candidate.config.delete(false); own candidate.snapshot.delete(false); own candidate.error.delete(false)
+        if call_free { free(own candidate) }
+    }
+}
+TiledConfiguration := struct {
+    path := ""
+    sdk := ""
+    vm := TiledVmOwner(vm = TilVm.new(""))
+namespace:
+    priv clone := func(_loader: TiledConfiguration) returns TiledConfiguration { panic("configuration VMs cannot be cloned") }
+    prepare := proc(loader: TiledConfiguration) returns TiledConfigCandidate {
+        mut candidate := TiledConfigCandidate(vm = TiledVmOwner(vm = TilVm.new(loader.sdk)))
+        if loader.path.len() == 0 { candidate.reject(loader.path, "No user configuration directory available"); return candidate }
+        previous := TiledStartupSnapshot.capture()
+        writable := live_editor_write_mode(false)
+        candidate.error = tiled_load_init(candidate.vm.vm, candidate.guests, loader.path)
+        if candidate.error.is_none() {
+            mut message := ""; candidate.config = tiled_read_config(message)
+            ref config : TiledConfig = candidate.config
+            if message.len() == 0 {
+                if config.font_size <= 0 { message = "config.font_size must be positive" }
+                else if config.width <= 0 || config.height <= 0 { message = "config.width and config.height must be positive" }
+                else if config.auto_revert_interval_ms < 100 { message = "auto-revert interval must be at least 100 ms" }
+                else if config.session.interval_ms < 100 { message = "session interval must be at least 100 ms" }
+                else if !session_name_valid(config.session.name) { message = "invalid session name" }
+                else if config.font_path.len() > 0 && !File.is_file(config.font_path) { message = format("font file not found: ", config.font_path) }
+            }
+            if message.len() > 0 { candidate.reject(loader.path, message) }
+            else { candidate.snapshot = TiledStartupSnapshot.capture() }
+        }
+        live_editor_write_mode(writable); previous.restore()
+        return candidate
+    }
+    adopt := proc(mut loader: TiledConfiguration, mut config: TiledConfig, mut guests: EditorGuestCommands, own mut candidate: TiledConfigCandidate) {
+        assert(candidate.error.is_none())
+        candidate.snapshot.restore()
+        guests.clear() // Release old callbacks before their VM.
+        swap(TiledVmOwner, loader.vm, candidate.vm)
+        swap(EditorGuestCommands, guests, candidate.guests)
+        swap(TiledConfig, config, candidate.config)
+    }
 }

@@ -26,7 +26,7 @@ namespace:
         c.bind("text", "C-a", "select-all")
         c.keys.declare("isearch-forward"); c.keys.declare("isearch-backward")
         c.keys.declare("auto-revert-mode"); c.keys.declare("global-auto-revert-mode")
-        c.keys.declare("list-sessions"); c.keys.declare("refresh-sessions")
+        c.keys.declare("list-sessions"); c.keys.declare("refresh-sessions"); c.keys.declare("reload-config")
         for name : Str in array(Str, "zoom-in", "zoom-out", "zoom-reset", "text-scale-increase", "text-scale-decrease", "text-scale-reset") { c.keys.declare(name) }
         for name : Str in array(Str, "image-mode", "image-text-mode", "image-toggle-display", "image-zoom-in", "image-zoom-out", "image-actual-size", "image-fit-window", "image-pan-left", "image-pan-right", "image-pan-up", "image-pan-down") { c.keys.declare(name) }
         c.bind("image-source", "F7", "image-toggle-display")

@@ -11,12 +11,18 @@ TextFont := struct {
     codes := Set(I32).new()
     dirty := false
 namespace:
-    new := proc(path: Str, size: I32) returns TextFont {
+    try_new := proc(path: Str, size: I32, mut error: Str) returns TextFont {
         mut result := TextFont(font = LoadFontEx(path.c_str, size, Option(ref I32).None, 0), path = path.clone(), size = size)
-        if !IsFontValid(result.font) || result.font.texture.id == GetFontDefault().texture.id { panic("cannot load text font: ", path) }
+        if !IsFontValid(result.font) || result.font.texture.id == GetFontDefault().texture.id {
+            error = format("cannot load text font: ", path); return result
+        }
         SetTextureFilter(result.font.texture, TEXTURE_FILTER_BILINEAR)
         for c in 32..127 { result.codes.add(own c.to_i32()) }
         return result
+    }
+    new := proc(path: Str, size: I32) returns TextFont {
+        mut error := ""; result := TextFont.try_new(path, size, error)
+        if error.len() > 0 { result.close(); panic(error) }; return result
     }
     include := func(mut f: TextFont, text: Str) {
         mut pos : USize = 0
@@ -32,16 +38,21 @@ namespace:
         f.include(mini.label); f.include(mini.input); f.include(mini.help); f.include(mini.hint)
         for choice : MinibufferChoice in mini.choices { f.include(choice.name); f.include(choice.marker); f.include(choice.detail) }
     }
-    refresh := proc(mut f: TextFont) {
-        if !f.dirty { return }
+    try_refresh := proc(mut f: TextFont) returns Str {
+        if !f.dirty { return "" }
         mut codes := Vec(I32).new()
         for code : I32 in f.codes { codes.push(own code.clone()) }
         font := LoadFontEx(f.path.c_str, f.size, Option(ref I32).Some(codes[0]), codes.len().to_i32())
-        if !IsFontValid(font) || font.texture.id == GetFontDefault().texture.id { panic("cannot load text glyphs: ", f.path) }
+        if !IsFontValid(font) || font.texture.id == GetFontDefault().texture.id {
+            if font.texture.id != GetFontDefault().texture.id { UnloadFont(font) }
+            return format("cannot load text glyphs: ", f.path)
+        }
         SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR)
         UnloadFont(f.font); f.font = font; f.dirty = false
+        return ""
     }
-    close := proc(f: TextFont) { UnloadFont(f.font) }
+    refresh := proc(mut f: TextFont) { error := f.try_refresh(); if error.len() > 0 { panic(error) } }
+    close := proc(f: TextFont) { if f.font.texture.id != GetFontDefault().texture.id { UnloadFont(f.font) } }
 }
 text_glyph_advance := func(font: Font, code: I64, size: I32) returns F32 {
     if code == 13 || unicode_ignorable(code) != 0 { return 0 }

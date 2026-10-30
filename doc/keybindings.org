@@ -9,6 +9,9 @@ keymaps. Tiled's interpreted =~/.config/tiled/init.til= records overrides throug
 =tiled_bind= and =tiled_unbind= in its shared startup library. Tilminal's
 compiled =~/.config/tilminal/init.til= uses =config.commands=. Overrides are applied to
 the native default maps before opening the GUI.
+Tiled's =M-x reload-config= rebuilds these maps and guest registrations from init
+and helpers while preserving the live workspace. Removed overrides disappear;
+invalid candidates leave the working maps intact. See [[file:configuration.org][configuration reload]].
 See [[file:configuration.org][startup configuration]] and [[file:../defaults/tilminal.til][the standalone terminal sample]].
 
 The built-in editor's Emacs-style binding set lives in

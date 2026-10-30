@@ -52,7 +52,7 @@ priv live_dispatch := proc(request: Request) returns Reply {
         ref view : EditorView = live_state.nodes[live_state.focused].view
         return Reply(start = view.selection_start(), count = view.selection_end() - view.selection_start(), text = live_state.selected_text())
     }
-    if !live_writable { return Reply(error = "Direct buffer edits require a general command, not a text transform") }
+    if !live_writable { return Reply(error = "Direct buffer edits require a general command; unavailable during init or text transforms") }
     if request.operation == api.TILED_BUFFER_INSERT { live_state.insert(request.text); return Reply() }
     if request.operation == api.TILED_BUFFER_REPLACE {
         ref text : Str = live_state.buffers[id].text

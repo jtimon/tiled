@@ -54,6 +54,49 @@ modifiers captured with each key press, including Control remapped with
 =xmodmap=. =C-g= cancels a recognized pending =C-x=; an unrecognized
 continuation is consumed and cancels the prefix.
 
+** Reloading configuration
+
+After saving =tiled/init.til= or an imported helper, run =M-x reload-config=.
+Tiled reads the same selected init path in a fresh interpreter VM, reevaluates
+helpers and validates settings, keymaps and every registered command before
+adopting the candidate. It uses the installed/bundled SDK directly; no compiler
+executable or application restart is needed.
+
+A successful reload replaces the previous configuration rather than layering
+another copy on it. Removed bindings and registrations disappear, native default
+bindings are rebuilt, and guest globals/captured counters start afresh. Prefix,
+transient zoom and command-discovery state are cleared after adoption.
+
+| Setting | Reload behavior |
+|---------+-----------------|
+| Keybindings and guest commands | Replace immediately |
+| =font_path= / =font_size= | Rebuild UI/document/terminal fonts and metrics live |
+| =auto_revert= / =auto_revert_interval_ms= | Apply live; buffer-local overrides remain |
+| =session.interval_ms= | Apply to the current checkpoint writer |
+| Width/height, maximized, tiling | Startup placement only; current window remains |
+| Initial file, draft text, initial tab visibility | Startup defaults only; current workspace remains |
+| Session enabled/restore/name | Startup policy only; current writer/profile remains |
+
+Buffers, unsaved text, selections, undo history, splits/tabs, text-scale amounts,
+image viewports and running terminal processes remain attached to the same live
+workspace. Text scales use the new base font size. Terminal fonts/PTY geometry
+update without restarting their shells.
+
+Syntax/type/init/registration/keymap/settings/font errors reject the candidate
+and keep the working settings, bindings and callbacks. Diagnostics appear in the
+status area and VM diagnostics are printed with their source locations. A missing
+init on reload is an error; restoring/fixing it allows another attempt. Candidate
+initializers may read the checked live buffer API, but may not edit buffers.
+
+To add a shortcut in =init()=, for example:
+
+#+begin_src til
+tiled_bind("global", "F5", "reload-config")
+#+end_src
+
+Reload is available from Tiled text, image and terminal contexts, outside prompts.
+Standalone tilminal retains its separate compiled startup loader.
+
 ** Exiting with unsaved edits
 
 =C-x C-c=, Escape in a text pane outside a prompt, and the window's close
@@ -484,7 +527,8 @@ unless =font_path= is set.
 
 The old Tiled =init(mut config: TiledConfig)= signature is no longer loaded.
 Guest selected-text and general commands run through normal keybindings and M-x.
-Further live editor operations and hot reload remain follow-ups in [[file:../issues/open/5.org][#5]].
+Live reload is implemented through =M-x reload-config= as described above.
+Further live editor operations remain follow-ups in [[file:../issues/open/5.org][#5]].
 =TiledConfig.commands= is the native host/developer API, not an interpreted
 init API. Tests of native callbacks compile their own explicit
 fixtures; startup tests exercise the real executable and interpreter.

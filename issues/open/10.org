@@ -25,7 +25,8 @@ become comfortable with keyboard commands, and easy to show again.
   bar must leave all actions and a way to restore the bar available by keyboard.
 - Expose actual implemented actions: opening the user configuration, documentation
   and version/About information are useful; do not imply that unimplemented
-  settings, live reload or other planned features already work.
+  settings or other planned features already work. Tiled's implemented
+  =reload-config= command (#42) can be exposed through the same command model.
 - Decide between host-drawn and platform-native menu adapters without moving
   command definitions or state policy into platform-specific UI code.
 

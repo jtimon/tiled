@@ -19,30 +19,14 @@ import("editor_autorevert")
 import("editor_images")
 import("editor_zoom")
 import("editor_text_fonts")
+import("editor_config")
+import("editor_reload_fonts")
 
 link_c("editor_save.c")
 editor_write_file := ext_proc(path: I8, text: I8, shallow length: UPtr) returns shallow I32 {}
 editor_write_error := ext_proc(shallow error: I32) returns ref I8 {}
 
 realpath_str := ext_proc(path: Str) returns Str {}
-
-TiledConfig := struct {
-    width : I32 = 800
-    height : I32 = 600
-    maximized := false
-    tile_left := true
-    initial_file := ""
-    draft_text := ""
-    // Legacy config spelling; used only when draft_text is empty.
-    scratch_text := ""
-    font_path := ""
-    font_size : I32 = 28
-    commands := EditorCommands.new()
-    session := SessionConfig()
-    tabs_visible := true
-    auto_revert := false
-    auto_revert_interval_ms : I64 = 5000
-}
 
 editor_font_path := proc(config: TiledConfig) returns Str {
     if config.font_path.len() > 0 { return config.font_path.clone() }
@@ -320,11 +304,16 @@ start_editor := proc(config: TiledConfig, args: ..Str) {
 }
 
 start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCommands, args: ..Str) {
+    mut active := config.clone(); mut loader := TiledConfiguration()
+    start_editor_configured(active, guests, loader, ..args)
+}
+
+start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuestCommands, mut loader: TiledConfiguration, args: ..Str) {
     options := SessionArgs.parse(..args)
     mut session := SessionStore.new("tiled", config.session, options)
-    font_size := config.font_size
+    mut font_size := config.font_size
     if font_size <= 0 { panic("config.font_size must be positive") }
-    font_path := editor_font_path(config)
+    mut font_path := editor_font_path(config)
     if !File.is_file(font_path) { panic("font file not found: ", font_path) }
     mut initial_text := config.draft_text.clone()
     if initial_text.len() == 0 { initial_text = config.scratch_text.clone() }
@@ -368,10 +357,10 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
     }
     text_font.refresh()
     mut font := text_font.font.clone()
-    line_h := MeasureTextEx(font, "Mg".c_str, font_size.to_f32(), 0).y.to_i64().to_i32() + 6
-    footer_h := line_h + 8
-    min_view_h := line_h * 2 + 16 + footer_h // Space for the optional tab bar too.
-    min_view_w := font_size * 8 + 40
+    mut line_h := MeasureTextEx(font, "Mg".c_str, font_size.to_f32(), 0).y.to_i64().to_i32() + 6
+    mut footer_h := line_h + 8
+    mut min_view_h := line_h * 2 + 16 + footer_h // Space for the optional tab bar too.
+    mut min_view_w := font_size * 8 + 40
     SetWindowMinSize(400, min_view_h + footer_h)
     if restored { session_restore_window(frame) }
     else if config.maximized {
@@ -638,6 +627,17 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                         else if exit_prompt.mini.active { exit_prompt.mini.key(mapped, command_mods.band(1) != 0) }
                         else { prompt.mini.key(mapped, command_mods.band(1) != 0); prompt.search_changed(editor) }
                     }
+                } else if command == "reload-config" {
+                    if editor_reload_configuration(loader, config, guests, editor, text_font, text_fonts, terminals, font_path, status_msg) {
+                        font_size = config.font_size; font = text_font.font.clone()
+                        line_h = text_line_height(font, font_size); footer_h = line_h + 8
+                        min_view_h = line_h * 2 + 16 + footer_h; min_view_w = font_size * 8 + 40
+                        SetWindowMinSize(400, min_view_h + footer_h)
+                        auto_revert.global_enabled = config.auto_revert; auto_revert.interval_ms = config.auto_revert_interval_ms; auto_revert.checked_at = -1
+                        checkpoint_at = GetTime() + config.session.interval_ms.to_f64() / 1000.0
+                        key_state.cancel(); discovery.cancel(); wheel_steps.owner = ""; wheel_left = 0
+                    }
+                    status_timer = 10000
                 } else if command == "save-buffer" { save = true }
                 else if command == "global-auto-revert-mode" { status_msg = auto_revert.toggle_global() }
                 else if command == "toggle-tabs" { editor.tabs_visible = !editor.tabs_visible }

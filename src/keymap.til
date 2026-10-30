@@ -13,7 +13,7 @@ KeyStroke := struct {
     key : I32 = 0
     mods : I32 = 0
 namespace:
-    parse := func(text: Str) returns KeyStroke {
+    try_parse := func(text: Str, mut error: Str) returns KeyStroke {
         mut key := text.clone()
         mut mods : I32 = 0
         while key.len() > 2 {
@@ -23,14 +23,14 @@ namespace:
             else if key.starts_with("S-") { bit = 1 }
             else if key.starts_with("s-") { bit = 8 }
             if bit == 0 { break }
-            if mods.band(bit) != 0 { panic("duplicate key modifier: ", text) }
+            if mods.band(bit) != 0 { error = format("duplicate key modifier: ", text); return KeyStroke() }
             mods = mods.bor(bit); key = key.substr(2, key.len() - 2).clone()
         }
         mut code : I32 = 0
         if key.len() == 1 {
             code = key.get(0).cast(I64).to_i32()
             if code >= 97 && code <= 122 { code = code - 32 }
-            if code < 32 || code > 126 { panic("use a named key or ASCII key: ", text) }
+            if code < 32 || code > 126 { error = format("use a named key or ASCII key: ", text); return KeyStroke() }
         } else {
             code = match key {
             case "Space": 32 case "Escape", "ESC": 256 case "Enter", "RET": 257
@@ -41,12 +41,19 @@ namespace:
             case: 0
             }
             if code == 0 && key.starts_with("F") {
-                n := key.substr(1, key.len() - 1).to_i64()
+                digits := key.substr(1, key.len() - 1)
+                for c in digits { if c < '0' || c > '9' { error = format("unknown key: ", text); return KeyStroke() } }
+                mut n : I64 = 0
+                if digits.len() <= 2 { n = digits.to_i64() }
                 if n >= 1 && n <= 25 { code = (289 + n).to_i32() }
             }
         }
-        if code == 0 { panic("unknown key: ", text) }
+        if code == 0 { error = format("unknown key: ", text); return KeyStroke() }
         return KeyStroke(key = code, mods = mods)
+    }
+    parse := func(text: Str) returns KeyStroke {
+        mut error := ""; result := KeyStroke.try_parse(text, error)
+        if error.len() > 0 { panic(error) }; return result
     }
     tag := func(k: KeyStroke) returns Str { return format(k.key.to_str(), ":", k.mods.to_str(), "/") }
     label := func(k: KeyStroke) returns Str {
@@ -74,14 +81,20 @@ namespace:
     }
 }
 
-key_sequence := func(text: Str) returns Str {
+try_key_sequence := func(text: Str, mut error: Str) returns Str {
     mut result := ""
     for token : Str in text.split(" ") {
         if token.len() == 0 { continue }
-        result = format(result, KeyStroke.parse(token).tag())
+        stroke := KeyStroke.try_parse(token, error)
+        if error.len() > 0 { return "" }
+        result = format(result, stroke.tag())
     }
-    if result.len() == 0 { panic("empty key sequence") }
+    if result.len() == 0 { error = "empty key sequence" }
     return result
+}
+key_sequence := func(text: Str) returns Str {
+    mut error := ""; result := try_key_sequence(text, error)
+    if error.len() > 0 { panic(error) }; return result
 }
 
 KeyBinding := struct {
@@ -105,33 +118,42 @@ namespace:
         for existing : Str in k.names { if existing == name { return true } }
         return false
     }
-    bind := func(mut k: Keymaps, map: Str, keys: Str, command: Str, repeat: Bool = false) {
+    binding_error := func(k: Keymaps, map: Str, keys: Str, command: Str = "", repeat: Bool = false, remove: Bool = false) returns Str {
         if map != "global" && map != "text" && map != "text-selection" && map != "terminal" &&
             map != "terminal-selection" && map != "terminal-primary" && map != "minibuffer" && map != "isearch" && map != "sessions" && map != "image" && map != "image-source" && map != "zoom-adjust" && map != "prefix" {
-            panic("unknown keymap: ", map)
+            return format("unknown keymap: ", map)
         }
-        if !k.known(command) { panic("unknown command: ", command) }
-        sequence := key_sequence(keys)
+        if !remove && !k.known(command) { return format("unknown command: ", command) }
+        mut error := ""; sequence := try_key_sequence(keys, error)
+        if error.len() > 0 { return error }
+        if remove { return "" }
         if sequence.find("/") != sequence.len().to_i64() - 1 {
-            if keys.contains("Wheel") { panic("wheel bindings must be single strokes: ", keys) }
-            if map == "prefix" || map == "zoom-adjust" || repeat { panic("prefix controls and repeat bindings must be single strokes: ", keys) }
+            if keys.contains("Wheel") { return format("wheel bindings must be single strokes: ", keys) }
+            if map == "prefix" || map == "zoom-adjust" || repeat { return format("prefix controls and repeat bindings must be single strokes: ", keys) }
         }
+        for old : KeyBinding in k.bindings {
+            if old.map != map || old.sequence == sequence { continue }
+            if old.sequence.starts_with(sequence) || sequence.starts_with(old.sequence) {
+                return format("key is both a command and prefix in ", map, ": ", keys, " / ", old.label)
+            }
+        }
+        return ""
+    }
+    bind := func(mut k: Keymaps, map: Str, keys: Str, command: Str, repeat: Bool = false) {
+        error := k.binding_error(map, keys, command, repeat)
+        if error.len() > 0 { panic(error) }
+        sequence := key_sequence(keys)
         value := KeyBinding(map = map.clone(), sequence = sequence, label = keys.clone(), command = command.clone(), repeat = repeat)
         for index in 0..k.bindings.len() {
             ref old : KeyBinding = k.bindings[index]
             if old.map != map { continue }
             if old.sequence == value.sequence { k.bindings.set(index, own value)!; return }
-            if old.sequence.starts_with(value.sequence) || value.sequence.starts_with(old.sequence) {
-                panic("key is both a command and prefix in ", map, ": ", keys, " / ", old.label)
-            }
         }
         k.bindings.push(own value)
     }
     unbind := func(mut k: Keymaps, map: Str, keys: Str) {
-        if map != "global" && map != "text" && map != "text-selection" && map != "terminal" &&
-            map != "terminal-selection" && map != "terminal-primary" && map != "minibuffer" && map != "image" && map != "image-source" && map != "zoom-adjust" && map != "prefix" {
-            panic("unknown keymap: ", map)
-        }
+        error := k.binding_error(map, keys, remove = true)
+        if error.len() > 0 { panic(error) }
         sequence := key_sequence(keys)
         mut kept := Vec(KeyBinding).new()
         for binding : KeyBinding in k.bindings {

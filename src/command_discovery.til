@@ -39,7 +39,7 @@ namespace:
         if d.editor_host {
             for common : Str in array(Str, "find-file", "switch-buffer", "list-buffers", "kill-buffer", "new-terminal", "hide-tab",
                 "global-auto-revert-mode",
-                "list-sessions",
+                "list-sessions", "reload-config",
                 "split-below", "split-right", "other-view", "close-view", "only-view") { if common == name { return true } }
         }
         if d.context == "terminal" {

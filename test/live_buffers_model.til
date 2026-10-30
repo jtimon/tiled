@@ -1,5 +1,6 @@
 mode gui
 import("../src/tiled_init")
+import("../src/command_discovery")
 import("../gen/tiled_runtime")
 live := import("../gen/tiled_startup_api")
 
