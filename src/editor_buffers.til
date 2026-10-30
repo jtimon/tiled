@@ -5,7 +5,7 @@ import("minibuffer")
 import("editor_search")
 import("session_browser")
 
-BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine, Search, Sessions, SessionDetails, TabRename, TabSwitch }
+BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine, Search, Sessions, SessionDetails, TabRename, TabSwitch, OtherFrame }
 
 editor_buffer_choices := func(editor: EditorState, preferred: USize) returns Vec(MinibufferChoice) {
     mut ids := Vec(USize).new()
@@ -37,6 +37,7 @@ EditorBufferPrompt := struct {
     mini := Minibuffer()
     kind := BufferPromptKind.None
     target : USize = 0
+    frame_buffer : I64 = -1 // Accepted other-frame request, consumed by the GUI host.
     search := EditorSearch()
     sessions := SessionBrowser()
 
@@ -85,6 +86,7 @@ namespace:
         self.cancel()
     }
     begin := func(mut self: EditorBufferPrompt, editor: EditorState, kind: BufferPromptKind) {
+        self.frame_buffer = -1
         self.kind = kind
         if kind.is(BufferPromptKind.TabRename) {
             self.mini.begin("Rename tab (empty restores buffer name): ", Vec(MinibufferChoice).new())
@@ -108,12 +110,14 @@ namespace:
         mut preferred := editor.nodes[editor.focused].view.buffer
         mut label := "Switch buffer: "
         if kind.is(BufferPromptKind.Switch) { preferred = editor.other_buffer(editor.focused) }
+        if kind.is(BufferPromptKind.OtherFrame) { preferred = editor.other_buffer(editor.focused); label = "Switch to buffer in other frame: " }
         if kind.is(BufferPromptKind.List) { label = "Buffers: " }
         if kind.is(BufferPromptKind.Kill) { label = "Kill buffer: " }
         self.mini.begin(label, editor_buffer_choices(editor, preferred))
     }
 
     cancel := func(mut self: EditorBufferPrompt) {
+        self.frame_buffer = -1
         self.search.active = false
         self.mini.active = false
         self.kind = BufferPromptKind.None
@@ -170,6 +174,15 @@ namespace:
             return format("Killed ", name)
         }
         selected := self.mini.choice()
+        if self.kind.is(BufferPromptKind.OtherFrame) {
+            mut id : USize = 0
+            if selected >= 0 { id = self.mini.choices[selected.to_usize()].id }
+            else {
+                if self.mini.input.len() == 0 { self.mini.hint = "Choose or name a buffer"; return "" }
+                id = editor.add_buffer("", ""); ref mut buffer : EditorBuffer = editor.buffers[id]; buffer.label = self.mini.input.clone()
+            }
+            self.cancel(); self.frame_buffer = id.to_i64(); return ""
+        }
         if selected < 0 {
             self.mini.hint = "No matching buffer"
             return ""

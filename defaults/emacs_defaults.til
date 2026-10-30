@@ -4,6 +4,10 @@ mode lib
 // are already available; these remove conflicting desktop conveniences.
 apply_editor_defaults := proc() {
     tiled_bind("global", "C-x C-t", "new-terminal")
+    tiled_bind("global", "C-x 5 b", "switch-to-buffer-other-frame")
+    tiled_bind("global", "C-x 5 2", "make-frame-command")
+    tiled_bind("global", "C-x 5 0", "delete-frame")
+    tiled_bind("global", "C-x 5 o", "other-frame")
     tiled_bind("global", "C-x t 2", "tab-new")
     tiled_bind("global", "C-x t 0", "tab-close")
     tiled_bind("global", "C-x t 1", "tab-close-other")

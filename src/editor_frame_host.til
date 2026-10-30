@@ -1,0 +1,132 @@
+mode lib
+import("editor_model")
+import("window_input")
+import("editor_buffers")
+import("editor_exit")
+import("command_discovery")
+import("undo_prompt")
+
+// Public GLFW/rlgl ABI from the same installed raylib archive used by mode gui.
+glfwGetCurrentContext := ext_proc() returns ref Dynamic {}
+glfwCreateWindow := ext_proc(shallow width: I32, shallow height: I32, title: I8, shallow monitor: Option(ref Dynamic), share: Dynamic) returns ref Dynamic {}
+glfwMakeContextCurrent := ext_proc(window: Dynamic) {}
+glfwSwapBuffers := ext_proc(window: Dynamic) {}
+glfwDestroyWindow := ext_proc(window: Dynamic) {}
+glfwSetWindowPos := ext_proc(window: Dynamic, shallow x: I32, shallow y: I32) {}
+glfwSetWindowSize := ext_proc(window: Dynamic, shallow width: I32, shallow height: I32) {}
+glfwGetWindowPos := ext_proc(window: Dynamic, mut x: I32, mut y: I32) {}
+glfwGetWindowSize := ext_proc(window: Dynamic, mut width: I32, mut height: I32) {}
+glfwGetFramebufferSize := ext_proc(window: Dynamic, mut width: I32, mut height: I32) {}
+glfwGetWindowAttrib := ext_proc(window: Dynamic, shallow attribute: I32) returns shallow I32 {}
+glfwSetWindowSizeLimits := ext_proc(window: Dynamic, shallow min_width: I32, shallow min_height: I32, shallow max_width: I32, shallow max_height: I32) {}
+glfwSetWindowTitle := ext_proc(window: Dynamic, title: I8) {}
+glfwShowWindow := ext_proc(window: Dynamic) {}
+glfwHideWindow := ext_proc(window: Dynamic) {}
+glfwFocusWindow := ext_proc(window: Dynamic) {}
+glfwMaximizeWindow := ext_proc(window: Dynamic) {}
+rlLoadFramebuffer := ext_proc() returns shallow U32 {}
+rlFramebufferAttach := ext_proc(shallow framebuffer: U32, shallow texture: U32, shallow attachment: I32, shallow kind: I32, shallow level: I32) {}
+rlBindFramebuffer := ext_proc(shallow target: U32, shallow framebuffer: U32) {}
+rlBlitFramebuffer := ext_proc(shallow sx: I32, shallow sy: I32, shallow sw: I32, shallow sh: I32, shallow dx: I32, shallow dy: I32, shallow dw: I32, shallow dh: I32, shallow mask: I32) {}
+rlUnloadFramebuffer := ext_proc(shallow framebuffer: U32) {}
+rlDisableColorBlend := ext_proc() {}
+rlEnableColorBlend := ext_proc() {}
+rlDrawRenderBatchActive := ext_proc() {}
+
+priv mut primary_context := Option(ref Dynamic).None
+frame_host_begin := proc() { primary_context = Option(ref Dynamic).Some(glfwGetCurrentContext()) }
+frame_host_current := proc() { glfwMakeContextCurrent(primary_context.unwrap()) }
+frame_host_rect := proc(rect: EditorRect) returns EditorRect {
+    mut x : I32 = 0; mut y : I32 = 0; mut width : I32 = 0; mut height : I32 = 0
+    mut left : I32 = 0; mut top : I32 = 0; mut right : I32 = 0; mut bottom : I32 = 0
+    window_placement_data(GetCurrentMonitor(), x, y, width, height, left, top, right, bottom)
+    w := terminal_bound(rect.width.cast(I64), 1, (width - left - right).cast(I64)).to_i32()
+    h := terminal_bound(rect.height.cast(I64), 1, (height - top - bottom).cast(I64)).to_i32()
+    px := terminal_bound(rect.x.cast(I64), (x + left).cast(I64), (x + width - right - w).cast(I64)).to_i32()
+    py := terminal_bound(rect.y.cast(I64), (y + top).cast(I64), (y + height - bottom - h).cast(I64)).to_i32()
+    return EditorRect(x = px, y = py, width = w, height = h)
+}
+
+FrameSurface := struct {
+    ref window : Dynamic
+    active := true
+    primary := false
+    target := RenderTexture2D()
+    read_fbo : U32 = 0
+namespace:
+    attach_primary := func() returns FrameSurface {
+        return FrameSurface(window = primary_context.unwrap(), primary = true)
+    }
+    create := proc(rect: EditorRect) returns FrameSurface {
+        frame_host_current()
+        placed := frame_host_rect(rect)
+        ref window : Dynamic = glfwCreateWindow(placed.width, placed.height, "Tiled".c_str, Option(ref Dynamic).None, primary_context.unwrap())
+        if is_null(window) { return FrameSurface(window = primary_context.unwrap(), active = false) }
+        glfwSetWindowPos(window, placed.x, placed.y); window_attach_input(window)
+        glfwMakeContextCurrent(window); read_fbo := rlLoadFramebuffer(); frame_host_current()
+        if read_fbo == 0 { window_detach_input(window); glfwDestroyWindow(window); return FrameSurface(window = primary_context.unwrap(), active = false) }
+        glfwShowWindow(window)
+        return FrameSurface(window = window, read_fbo = read_fbo)
+    }
+    geometry := proc(surface: FrameSurface) returns EditorRect {
+        mut x : I32 = 0; mut y : I32 = 0; mut width : I32 = 0; mut height : I32 = 0
+        glfwGetWindowPos(surface.window, x, y); glfwGetWindowSize(surface.window, width, height)
+        return EditorRect(x = x, y = y, width = width, height = height)
+    }
+    ensure := proc(mut surface: FrameSurface, width: I32, height: I32) returns Bool {
+        if width <= 0 || height <= 0 { return false }
+        if surface.target.id != 0 && surface.target.texture.width == width && surface.target.texture.height == height { return true }
+        frame_host_current(); replacement := LoadRenderTexture(width, height)
+        if !IsRenderTextureValid(replacement) { if replacement.id != 0 { UnloadRenderTexture(replacement) }; return false }
+        if surface.target.id != 0 { UnloadRenderTexture(surface.target) }
+        surface.target = replacement; return true
+    }
+    present := proc(surface: FrameSurface) {
+        if surface.primary { return }
+        mut width : I32 = 0; mut height : I32 = 0; glfwGetFramebufferSize(surface.window, width, height)
+        if width <= 0 || height <= 0 { return }
+        window_finish_surface(); glfwMakeContextCurrent(surface.window)
+        rlFramebufferAttach(surface.read_fbo, surface.target.texture.id, 0, 100, 0)
+        rlBindFramebuffer(0x8CA8, surface.read_fbo); rlBindFramebuffer(0x8CA9, 0)
+        rlBlitFramebuffer(0, 0, surface.target.texture.width, surface.target.texture.height, 0, 0, width, height, 0x4000)
+        glfwSwapBuffers(surface.window); frame_host_current()
+    }
+    close := proc(mut surface: FrameSurface) {
+        if !surface.active { return }
+        frame_host_current(); window_drop_input(surface.window)
+        if surface.primary { window_suspend_input(surface.window); glfwHideWindow(surface.window) }
+        else {
+            glfwMakeContextCurrent(surface.window)
+            rlFramebufferAttach(surface.read_fbo, 0, 0, 100, 0); rlUnloadFramebuffer(surface.read_fbo)
+            frame_host_current(); window_detach_input(surface.window); glfwDestroyWindow(surface.window)
+        }
+        if surface.target.id != 0 { UnloadRenderTexture(surface.target); surface.target = RenderTexture2D() }
+        surface.active = false
+    }
+}
+
+EditorFrameUI := struct {
+    surface : FrameSurface
+    status := ""
+    status_timer : I64 = 10000
+    input_cycle : I64 = -1
+    keys := KeyState()
+    discovery := CommandDiscovery()
+    prompt := EditorBufferPrompt()
+    exit_prompt := EditorExitPrompt()
+    undo_prompt := UndoPrompt()
+    wheel := WheelSteps()
+}
+
+frame_snapshot := proc(surface: FrameSurface) returns SessionFrame {
+    rect := surface.geometry()
+    return SessionFrame(x = rect.x.cast(I64), y = rect.y.cast(I64), width = rect.width.cast(I64), height = rect.height.cast(I64),
+        maximized = glfwGetWindowAttrib(surface.window, 0x20008) != 0)
+}
+
+frame_ui_swap := func(mut ui: EditorFrameUI, mut status: Str, mut timer: I64, mut keys: KeyState,
+    mut discovery: CommandDiscovery, mut prompt: EditorBufferPrompt, mut exit_prompt: EditorExitPrompt, mut undo_prompt: UndoPrompt, mut wheel: WheelSteps) {
+    swap(Str, status, ui.status); swap(I64, timer, ui.status_timer); swap(KeyState, keys, ui.keys)
+    swap(CommandDiscovery, discovery, ui.discovery); swap(EditorBufferPrompt, prompt, ui.prompt)
+    swap(EditorExitPrompt, exit_prompt, ui.exit_prompt); swap(UndoPrompt, undo_prompt, ui.undo_prompt); swap(WheelSteps, wheel, ui.wheel)
+}

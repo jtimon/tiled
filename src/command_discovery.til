@@ -37,6 +37,7 @@ namespace:
         if name == "session-save" { return true }
         if d.context != "image" && (name == "copy" || name == "paste") { return true }
         if d.editor_host {
+            for frame : Str in array(Str, "switch-to-buffer-other-frame", "make-frame-command", "delete-frame", "other-frame") { if frame == name { return true } }
             for tab : Str in array(Str, "tab-bar-mode", "tab-new", "tab-close", "tab-next", "tab-previous", "tab-duplicate", "tab-close-other", "tab-recent", "tab-last", "tab-rename", "tab-switch", "new-draft") { if tab == name { return true } }
             for common : Str in array(Str, "find-file", "switch-buffer", "list-buffers", "kill-buffer", "new-terminal", "hide-tab",
                 "global-auto-revert-mode",

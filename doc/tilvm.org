@@ -129,7 +129,7 @@ compiled init loader.
 
 *** Throwing retained callbacks
 
-Installed Til =0.0.1-9bc23073e= supports both =call_throwing(E)= for one shared
+Installed Til =0.0.1-6eed1697a= supports both =call_throwing(E)= for one shared
 declared error schema and =call_throwing(Signature)= for a named callback
 signature with multiple declared errors. The SDK checks the signature, error
 order, type names, fields and layout, then raises an owned host error through
@@ -167,9 +167,13 @@ catch (err: PolicyError) { println(err.message) }
 catch (err: TilVmError) { println(err.to_str()) }
 #+end_src
 
-Each declared error must have a shared supported schema: scalar/Str or an inline
-record with scalar/Str fields. Nested/reference-field errors remain outside that
-boundary. Tiled's command registry checks its specific shared =TiledBufferError=
+Each declared error must have a shared supported schema: scalar/Str, an inline
+record with scalar/Str fields, or a validated enum. Enums are also supported as
+ordinary arguments/results and mutable copy-back values. Their tag type,
+variant names/order/explicit tag values and payload layouts must match; payloads
+may be scalar/Str or a supported flat record. Nested/reference-field records and
+reference/function enum payloads remain outside that boundary.
+Tiled's command registry checks its specific shared =TiledBufferError=
 contract; arbitrary additional error types are not part of =tiled_command=
 registration. The native buffer dispatcher continues to return reply values so
 its checked wrappers raise errors local to each caller.
@@ -185,6 +189,18 @@ on the runtime PATH:
 #+begin_src sh
 til build --usize=64 --asan -o tmp/check_guest_multiple_errors -c tmp/check_guest_multiple_errors.c test/guest_multiple_errors.til
 env PATH= ./tmp/check_guest_multiple_errors
+#+end_src
+
+=test/guest_enum_callbacks.til= verifies explicit U8 enum tags, empty/Str/record
+variants, argument/result ownership after VM teardown, mutable copy-back on
+success and failure, declared enum/native errors and tag/record schema rejection.
+The throwing callback reads the actual live buffer through Tiled's checked API.
+This verifies the SDK boundary; the production command registration contracts
+above remain explicit.
+
+#+begin_src sh
+til build --usize=64 --asan -o tmp/guest_enum_callbacks -c tmp/guest_enum_callbacks.c test/guest_enum_callbacks.til
+env PATH= ./tmp/guest_enum_callbacks
 #+end_src
 
 ** Interpreted startup

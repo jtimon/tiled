@@ -100,8 +100,13 @@ Standalone tilminal retains its separate compiled startup loader.
 
 ** Exiting with unsaved edits
 
-=C-x C-c=, Escape in a text pane outside a prompt, and the window's close
-button check every loaded buffer, including hidden ones. Tiled exits
+Tiled supports multiple native [[file:frames.org][frames]] over shared buffers. =C-x 5 b= chooses
+a buffer in an eligible existing window or a new frame; =C-x 5 2= explicitly
+creates a frame, =C-x 5 0= deletes one, and =C-x 5 o= selects the next.
+Closing a nonfinal frame keeps buffers, unsaved edits and jobs alive.
+
+=C-x C-c=, Escape in a text pane outside a prompt, and closing the final frame
+check every loaded buffer, including hidden ones across all frames. Tiled exits
 immediately if there are no modified text buffers or live terminal sessions.
 Otherwise the minibuffer asks about each once, showing its name and progress.
 Modified text buffers offer:

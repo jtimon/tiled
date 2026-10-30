@@ -27,7 +27,7 @@ namespace:
     }
     sync := proc(mut fonts: EditorTextFonts, editor: EditorState, path: Str, base: I32) {
         for i in 0..fonts.slots.len() { ref mut slot : EditorTextFont = fonts.slots[i]; slot.needed = false }
-        for index : USize in editor.views() {
+        for index : USize in editor.visible_views() {
             ref view : EditorView = editor.nodes[index].view
             ref buffer : EditorBuffer = editor.buffers[view.buffer]
             if buffer.terminal >= 0 || view.image.showing(buffer.filename) { continue }

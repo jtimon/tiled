@@ -2,9 +2,10 @@ mode lib
 import("editor_model")
 import("text_view")
 import("image_svg")
+import("window_input")
 
 image_source_visible := func(editor: EditorState, id: USize) returns Bool {
-    for index : USize in editor.views() {
+    for index : USize in editor.visible_views() {
         ref view : EditorView = editor.nodes[index].view
         if view.buffer == id && !view.image.showing(editor.buffers[id].filename) { return true }
     }
@@ -56,7 +57,7 @@ EditorImages := struct {
     svg := SvgBackend()
 namespace:
     visible := func(_images: EditorImages, editor: EditorState, id: USize) returns Bool {
-        for index : USize in editor.views() {
+        for index : USize in editor.visible_views() {
             ref view : EditorView = editor.nodes[index].view
             if view.buffer == id && view.image.showing(editor.buffers[id].filename) { return true }
         }
@@ -116,18 +117,18 @@ namespace:
         return true
     }
     mouse := proc(_images: EditorImages, mut editor: EditorState, line_h: I32, wheel: F32) {
-        mouse := GetMousePosition()
+        mouse := frame_mouse_position()
         for index : USize in editor.views() {
             ref mut view : EditorView = editor.nodes[index].view
             if !view.image.showing(editor.buffers[view.buffer].filename) { continue }
             rect := editor.nodes[index].rect.clone()
             inside := mouse.x >= rect.x.to_f32() && mouse.x < (rect.x + rect.width).to_f32() && mouse.y >= rect.y.to_f32() && mouse.y < (rect.y + rect.height - line_h - 8).to_f32()
-            if inside && IsMouseButtonPressed(0) { view.image.dragging = true; view.image.mouse_x = mouse.x; view.image.mouse_y = mouse.y }
+            if inside && frame_mouse_pressed(0) { view.image.dragging = true; view.image.mouse_x = mouse.x; view.image.mouse_y = mouse.y }
             if view.image.dragging {
                 view.image.x = view.image.x + view.image.mouse_x - mouse.x
                 view.image.y = view.image.y + view.image.mouse_y - mouse.y
                 view.image.mouse_x = mouse.x; view.image.mouse_y = mouse.y
-                if !IsMouseButtonDown(0) { view.image.dragging = false }
+                if !frame_mouse_down(0) { view.image.dragging = false }
             }
             if inside && wheel != 0 { view.image.y = view.image.y - wheel * 40.0 }
         }

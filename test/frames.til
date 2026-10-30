@@ -1,0 +1,67 @@
+mode cli
+import("../src/editor_buffers")
+import("../src/editor_session")
+
+snapshot := func(editor: EditorState) returns Str {
+    ref frame : EditorFrame = editor.frames[editor.current_frame]
+    return EditorCheckpoint.encode(editor, SessionFrame(x = frame.rect.x.cast(I64), y = frame.rect.y.cast(I64), width = frame.rect.width.cast(I64), height = frame.rect.height.cast(I64)), Vec(SessionTerminalOutput).new(), Vec(USize).new())
+}
+bad_field := func(bytes: Str, at: USize, value: Str) returns Str {
+    opened := SessionReader.open(bytes); mut reader := SessionReader(data = opened.data.clone()); mut writer := SessionWriter(); mut index : USize = 0
+    while reader.position < reader.data.len() { field := reader.take(); if index == at { writer.put(value) } else { writer.put(field) }; index++ }
+    return writer.finish(5)
+}
+main := proc() {
+    mut editor := EditorState.new("shared.txt", "abc")
+    editor.arrange(editor.root(), EditorRect(width = 1000, height = 700)); assert(editor.split(true, 100, 100))
+    source := editor.focused
+    assert(editor.switch_buffer_other_frame(0) == 0 && editor.focused != source && editor.live_frames().len() == 1)
+    editor.only_view(); editor.move_cursor(262)
+    second := editor.switch_buffer_other_frame(0)
+    assert(second == 1 && editor.live_frames().len() == 2 && editor.buffers.len() == 1 && editor.visible_views().len() == 2)
+    editor.insert("X"); assert(editor.buffers[0].text == "aXbc")
+    editor.select_frame(0); assert(editor.nodes[editor.focused].view.cursor == 1)
+    assert(editor.undo_edit() && editor.buffers[0].text == "abc")
+    editor.select_frame(second); assert(editor.nodes[editor.focused].view.cursor == 1)
+    editor.new_tab(); editor.new_draft(); editor.insert("NOTE"); notes := editor.nodes[editor.focused].view.buffer
+    editor.rename_tab("Notes layout")
+    assert(editor.frame_tab_order(0).len() == 1 && editor.frame_tab_order(1).len() == 2)
+    editor.select_frame(0)
+    assert(editor.switch_buffer_other_frame(notes) == second && editor.live_frames().len() == 2)
+    // Rendering/activation must not change the selected frame or serialize only
+    // that temporary frame's layout tabs.
+    editor.activate_frame(0); assert(editor.selected_frame == second)
+    bytes := snapshot(editor); restored := EditorCheckpoint.decode(bytes)
+    assert(restored.error == "" && restored.version == 5 && restored.editor.live_frames().len() == 2)
+    assert(restored.editor.selected_frame == 1 && restored.editor.current_frame == 1)
+    assert(restored.editor.frame_tab_order(0).len() == 1 && restored.editor.frame_tab_order(1).len() == 2)
+    assert(restored.editor.tab_name(restored.editor.current_tab) == "Notes layout" && restored.editor.buffers[notes].text == "NOTE")
+    mut check := restored.editor.clone(); check.select_frame(0); assert(check.nodes[check.focused].view.buffer == 0)
+    // Frame trailer: counter, selected ID, count; each frame has 8 fixed fields
+    // followed by its layout-tab identities.
+    opened := SessionReader.open(bytes); mut reader := SessionReader(data = opened.data.clone()); mut fields : USize = 0
+    while reader.position < reader.data.len() { reader.take(); fields++ }
+    mut trailer := fields - 4
+    for frame : USize in editor.live_frames() { trailer = trailer - 8 - editor.frame_tab_order(frame).len() }
+    mut old_reader := SessionReader(data = opened.data.clone()); mut old_writer := SessionWriter(); mut index : USize = 0
+    while index < trailer { old_writer.put(old_reader.take()); index++ }; old_writer.put("end")
+    old := EditorCheckpoint.decode(old_writer.finish(4))
+    assert(old.error == "" && old.version == 4 && old.editor.live_frames().len() == 1 && old.editor.tab_order.items.len() == 3)
+    assert(EditorCheckpoint.decode(bad_field(bytes, trailer + 2, "0")).error.len() > 0)
+    assert(EditorCheckpoint.decode(bad_field(bytes, trailer + 1, "999999")).error.len() > 0)
+    assert(EditorCheckpoint.decode(bad_field(bytes, trailer + 3, "0")).error.len() > 0)
+    assert(EditorCheckpoint.decode(bad_field(bytes, trailer + 6, "-1")).error.len() > 0)
+    editor.select_frame(second); assert(editor.close_frame(0))
+    assert(editor.buffers[notes].alive && editor.buffers[notes].dirty && editor.live_frames().len() == 1)
+    replacement := editor.new_frame(0); assert(replacement == 0 && editor.frames[replacement].id == 3)
+    assert(editor.close_frame(second) && editor.buffers[notes].alive && editor.buffers[notes].dirty)
+    assert(!editor.close_frame(replacement))
+    mut prompt := EditorBufferPrompt()
+    prompt.begin(editor, BufferPromptKind.OtherFrame); prompt.mini.insert("fresh named buffer")
+    prompt.accept(editor); assert(prompt.frame_buffer >= 0 && editor.live_frames().len() == 1)
+    named := prompt.frame_buffer.to_usize(); assert(editor.buffer_name(named) == "fresh named buffer")
+    prompt.begin(editor, BufferPromptKind.OtherFrame); prompt.cancel(); assert(prompt.frame_buffer == -1)
+    assert(editor.kill_buffer(0))
+    for view : USize in editor.all_views() { assert(editor.nodes[view].view.buffer != 0) }
+    println("PASS: Emacs other-frame reuse/new selection, shared edits/undo, per-frame layouts, selected-frame snapshots, frame-close ownership, slot reuse, prompt cancellation/named buffers and malformed frame metadata")
+}

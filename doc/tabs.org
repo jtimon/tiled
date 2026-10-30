@@ -81,10 +81,12 @@ Reload changes visibility without replacing layouts, buffers or processes.
 
 *** Persistence and implementation
 
-Version-4 editor checkpoints store ordered layout tabs, names, selected tab,
+Version-5 editor checkpoints store frame membership/geometry and ordered layout
+tabs, names, selected tab,
 per-tab focus/recent-selection state, every tab's split tree and view/history
 state, over one shared buffer table. Versions 1–3 restore as a single frame tab
-containing the saved layout. Numeric/identity/reference/tree limits are validated
+containing the saved layout; version 4 retains its layout tabs within one frame.
+Each native frame has its own tab group. Numeric/identity/reference/tree limits are validated
 before adoption. Modes/visibility policy are controlled by current configuration.
 Native process/font/texture handles never enter layout snapshots.
 

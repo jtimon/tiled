@@ -1,0 +1,94 @@
+* Multiple editor frames
+
+[[file:../README.org][Tiled]] | [[file:configuration.org][Configuration]] | [[file:tabs.org][Layout tabs]] | [[file:sessions.org][Saved workspaces]]
+
+A frame is a native OS window. Tiled frames in one application share the same
+live buffers, undo histories, guest configuration/commands and terminal owners.
+Each frame retains its own windows/layout tabs, selected window, points,
+scroll positions, input prefixes, prompts and status area.
+
+| Binding | Command | Action |
+|---------+---------+--------|
+| C-x 5 b | switch-to-buffer-other-frame | Choose a buffer in an eligible existing window, or a new frame |
+| C-x 5 2 | make-frame-command | Always create a frame displaying the current buffer |
+| C-x 5 0 | delete-frame | Delete this frame, keeping buffers and processes |
+| C-x 5 o | other-frame | Select the next frame |
+| C-x C-c | quit | Exit the whole application with the existing recovery prompts |
+
+The buffer picker has the same completion/filtering as =C-x b=. Enter chooses
+the matching buffer; a new unmatched name creates an empty named buffer. =C-g=
+or Escape cancels without creating a frame.
+
+** Emacs display behavior
+
+=C-x 5 b= follows Emacs's =switch-to-buffer-other-frame= and
+=display-buffer--other-frame-action= in =.inspirations/emacs/lisp/window.el=.
+The default action first reuses a visible window showing that buffer, excluding
+the originating selected window. This can select another window in the same
+frame. If no eligible window exists, it creates a frame. Use =C-x 5 2= when
+you explicitly want a new frame for an already displayed buffer.
+
+Editing or saving a buffer in one frame updates that same buffer in every other
+frame. Undo/redo operate on its shared history, with independent per-window
+points adjusted for shared edits. =C-x k= kills the buffer across all frames
+using the existing dirty-buffer/terminal confirmation rules.
+
+Layout tabs belong to their frame. Creating a frame does not create a new
+buffer or duplicate a shell, and does not automatically enable the tab bar.
+The application-wide =tab-bar-mode= and visibility policy still control the
+optional bar in each frame. There are no per-view buffer tab lines.
+
+** Closing and restoring
+
+Deleting a nonfinal frame or using its window-manager close button removes its
+windows/layouts. Its buffers, unsaved edits and jobs remain available through
+the other frames. =C-x 5 0= refuses to delete the only frame. Closing the final
+native window requests application exit instead, checking every dirty buffer
+and running terminal, including hidden resources. =C-x C-c= requests that same
+application-wide exit from any frame. Other frames cannot edit while an exit
+confirmation is pending.
+
+All frames share one checkpoint writer/session identity. Version-5 checkpoints
+retain frame geometries, selected frame, per-frame selected/ordered layout tabs
+and every layout's focus/view/history/zoom state over one shared buffer table.
+Versions 1–4 restore as one frame. Geometry is clamped to the monitor work area.
+The current bound is 64 live frames, within the existing total view/node limits.
+Embedded terminals restore as saved output, not reattached jobs; see
+[[file:../issues/open/7.org][detach/reattach]] for process continuity across application exit.
+
+** Implementation and verification
+
+=EditorFrame= in =src/editor_model.til= stores model references/geometry only.
+The GUI temporarily activates a frame for dispatch/rendering while preserving
+the separately selected frame. Shared model operations include visible windows
+across all frames and inactive tab histories. A terminal is pumped/resized once
+per application cycle; the selected frame's focused window wins size ownership.
+
+=src/editor_frame_host.til= creates GLFW surfaces using the installed raylib
+archive's public GLFW/rlgl ABI. All document/font/image rendering stays in one
+renderer context, into per-frame render textures. Shared-context presentation
+copies those surfaces without cloning fonts, textures, buffers or terminals.
+The primary surface copy is opaque, avoiding a second alpha blend of glyph edges.
+Closing the initial visible frame hides its renderer-context owner until final
+cleanup; the remaining native frames continue normally.
+
+The existing =window_input.c= ABI bridge captures window-tagged key/text/wheel/
+focus events in order and tracks per-window mouse state. Scheduling preserves
+event order across frames. Frame/model/lifecycle policy remains in Til. Native
+resources and callback state are never part of saved layouts.
+
+#+begin_src sh
+./make.til
+til run --usize=64 --asan -o tmp/frames -c tmp/frames.c test/frames.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/frames_gui -c tmp/frames_gui.c test/frames_gui.til
+#+end_src
+
+The ASAN model check covers reuse versus creation, shared edits/undo, frame-local
+layouts, selected-frame serialization, close/slot reuse, named buffers/cancel,
+v4 compatibility and malformed frame metadata. The Linux/X11 GUI check uses
+private fixtures and empty runtime compiler PATH. It checks two real windows,
+shared rendered edits/undo/save and one retained configuration VM, secondary
+mouse/wheel input, prompt isolation, existing-frame focus, a live shell surviving
+closure of the original frame, new frames after that closure, application exit
+and multi-frame session restoration. Existing pixel tests cover unchanged
+terminal glyph rendering through the surface adapter.

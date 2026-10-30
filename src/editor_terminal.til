@@ -7,6 +7,7 @@ import("../lib/libterminal/view")
 import("terminal_clipboard")
 import("editor_session")
 import("terminal_snapshot")
+import("window_input")
 
 EditorTerminal := struct {
     owner : USize = 0
@@ -89,9 +90,9 @@ namespace:
             // Focused view wins; otherwise the first visible view owns size.
             // Hidden sessions retain their last size and still pump output.
             mut sized_by : I64 = -1
-            for index : USize in editor.all_views() {
+            for index : USize in editor.visible_views() {
                 if editor.nodes[index].view.buffer == slot.owner {
-                    if sized_by < 0 || index == editor.focused { sized_by = index.to_i64() }
+                    if sized_by < 0 || index == editor.frame_focus(editor.selected_frame) { sized_by = index.to_i64() }
                 }
             }
             if sized_by >= 0 {
@@ -100,7 +101,7 @@ namespace:
                     (rect.height - mode_h).cast(I64) / slot.view.cell_height)
             }
             slot.terminal.pump()
-            for index : USize in editor.views() {
+            for index : USize in editor.all_views() {
                 if editor.nodes[index].view.buffer == slot.owner {
                     editor.nodes[index].view.terminal_viewport.sync(slot.terminal.screen)
                 }
@@ -128,8 +129,8 @@ namespace:
             if id < 0 { continue }
             ref slot : EditorTerminal = self.slots[id.to_usize()]
             rect := node.rect.clone()
-            terminal_mouse(node.view.terminal_viewport, slot.terminal.screen, slot.view.cell_width, slot.view.cell_height,
-                rect.x.cast(I64), rect.y.cast(I64), rect.width.cast(I64), (rect.height - mode_h).cast(I64))
+            terminal_mouse_at(node.view.terminal_viewport, slot.terminal.screen, slot.view.cell_width, slot.view.cell_height,
+                rect.x.cast(I64), rect.y.cast(I64), rect.width.cast(I64), (rect.height - mode_h).cast(I64), frame_mouse_position(), frame_mouse_pressed(0), frame_mouse_down(0))
         }
     }
 

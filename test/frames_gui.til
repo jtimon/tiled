@@ -1,0 +1,159 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+import("../src/editor_session")
+
+XMoveResizeWindow := ext_proc(display: Dynamic, shallow window: UPtr, shallow x: I32, shallow y: I32, shallow width: U32, shallow height: U32) returns shallow I32 {}
+XRaiseWindow := ext_proc(display: Dynamic, shallow window: UPtr) returns shallow I32 {}
+XGetInputFocus := ext_proc(display: Dynamic, mut window: UPtr, mut revert: I32) returns shallow I32 {}
+XTestFakeMotionEvent := ext_proc(display: Dynamic, shallow screen: I32, shallow x: I32, shallow y: I32, shallow delay: UPtr) returns shallow I32 {}
+XTestFakeButtonEvent := ext_proc(display: Dynamic, shallow button: U32, shallow pressed: I32, shallow delay: UPtr) returns shallow I32 {}
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(90) }
+chord := proc(display: Dynamic, key: UPtr) { send(display, 65507, 1); tap(display, key); send(display, 65507, 0); sleep_ms(90) }
+frame_key := proc(display: Dynamic, key: UPtr) { chord(display, 120); tap(display, 53); tap(display, key) }
+mx := proc(display: Dynamic, name: Str) { send(display, 65513, 1); tap(display, 120); send(display, 65513, 0); type_text(display, name); sleep_ms(200) }
+focus := proc(display: Dynamic, window: UPtr) { XRaiseWindow(display, window); XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(150) }
+mapped := proc(window: UPtr) returns Bool {
+    query := Cmd.new("xwininfo", "-id", window.to_str()); query.capture_out()
+    return query.run() == 0 && query.out().contains("Map State: IsViewable")
+}
+named_windows := proc(title: Str) returns Vec(UPtr) {
+    query := Cmd.new("xwininfo", "-root", "-tree", "-int"); query.capture_out(); query.run_checked()
+    mut windows := Vec(UPtr).new()
+    for line : Str in query.out().split("\n") {
+        if line.contains(format("\"", title, "\"")) {
+            fields := line.trim().split(" "); id := fields[0].to_i64().cast(UPtr)
+            if mapped(id) { windows.push(own id.clone()) }
+        }
+    }
+    return windows
+}
+another := proc(app: Cmd, pid: I64, title: Str, old: UPtr) returns UPtr {
+    for _ in 0..200 {
+        for window : UPtr in named_windows(title) { if window != old { return window.clone() } }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, format("no second native frame for ", title)); return 0
+}
+wait_focus := proc(app: Cmd, pid: I64, display: Dynamic, expected: UPtr) {
+    for _ in 0..100 {
+        mut window : UPtr = 0; mut revert : I32 = 0; XGetInputFocus(display, window, revert)
+        if window == expected { return }; sleep_ms(50)
+    }
+    require(app, pid, false, "other-frame command did not select the existing native window")
+}
+state := proc(app: Cmd, pid: I64, path: Str, frames: USize, text: Str, buffers: USize = 1) returns EditorCheckpoint {
+    for _ in 0..200 {
+        mut error : I32 = 0; bytes := workspace_read(path, error)
+        if error == 0 {
+            saved := EditorCheckpoint.decode(bytes)
+            if saved.error == "" {
+                if saved.editor.live_frames().len() == frames && saved.editor.buffers.len() == buffers && saved.editor.buffers[0].text == text { return saved }
+            }
+        }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, format("shared frame state did not reach ", frames.to_str(), " frames / ", text)); return EditorCheckpoint()
+}
+wait_text := proc(app: Cmd, pid: I64, path: Str, text: Str) {
+    for _ in 0..200 { if File.exists(path) { if File.readfile(path) == text { return } }; if app.poll() { break }; sleep_ms(50) }
+    require(app, pid, false, format("missing frame fixture output: ", path))
+}
+probe := proc(app: Cmd, pid: I64, display: Dynamic, report: Str, calls: I64) {
+    File.remove(report); tap(display, 65481); wait_text(app, pid, report, format(pid.to_str(), ":", calls.to_str()))
+}
+ink_width := proc(display: Dynamic, window: UPtr) returns I64 {
+    // Exclude the two different per-frame caret positions at the start.
+    ref image : Dynamic = XGetImage(display, window, 55, 0, 450, 30, 0xFFFFFF, 2)
+    assert(!is_null(image)); mut left : I64 = 450; mut right : I64 = -1
+    for y in 0..30 { for x in 0..450 {
+        if XGetPixel(image, x.to_i32(), y.to_i32()).band(0xFFFFFF) == 0xDCDCDC { if x < left { left = x }; if x > right { right = x } }
+    } }
+    XDestroyImage(image); return right - left + 1
+}
+finish := proc(app: Cmd, pid: I64) {
+    for _ in 0..200 { if app.poll() { break }; sleep_ms(50) }
+    require(app, pid, app.poll(), "multi-frame application did not exit"); assert(app.wait() == 0)
+}
+main := proc() {
+    home := format(get_cwd_str(), "/tmp/frames-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    report := format(home, "/probe"); init_log := format(home, "/init-log")
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\nimport(\"std/sys\")\nimport(\"std/file\")\n",
+        "Action := proc()\nmake := func() returns Action { calls := 0; return proc() [own mut calls] { calls = calls + 1; File.writefile(", fixture_quote(report), ", format(process_id().to_str(), \":\", calls.to_str())) } }\nprobe := make()\n",
+        "init := proc() { File.appendfile(", fixture_quote(init_log), ", \"init\\n\"); mut c := tiled_options(); c.tile_left = false; c.width = 600; c.height = 420; c.font_size = 20; c.font_path = ", fixture_quote(query.out()),
+        "; c.session.enabled = true; c.session.restore = true; c.session.name = \"frames\"; c.session.interval_ms = 100; tiled_configure(c); tiled_command(\"probe\", \"probe\"); tiled_bind(\"global\", \"F12\", \"probe\"); tiled_unbind(\"text-selection\", \"C-x\") }\n"))
+    file := format(home, "/shared.txt"); original := "SHARED\nSECOND"; File.writefile(file, original)
+    path := format(home, "/.config/tiled/sessions/frames.session")
+    app := Cmd.new("./bin/tiled", file); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").env("SHELL", "/bin/sh")
+    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout(); pid := app.start(); first := wait_window(app, pid, "Tiled - shared.txt")
+    display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
+    focus(display, first); XMoveResizeWindow(display, first, 0, 0, 600, 420); XFlush(display); state(app, pid, path, 1, original)
+    probe(app, pid, display, report, 1)
+    frame_key(display, 98); type_text(display, "shared.txt")
+    second := another(app, pid, "Tiled - shared.txt", first)
+    XMoveResizeWindow(display, second, 650, 0, 600, 420); XFlush(display); focus(display, second)
+    state(app, pid, path, 2, original); probe(app, pid, display, report, 2)
+    assert(File.readfile(init_log) == "init\n")
+    type_keys(display, "X"); shared := state(app, pid, path, 2, "XSHARED\nSECOND")
+    assert(shared.editor.nodes[shared.editor.frame_focus(0)].view.cursor == 0 && shared.editor.nodes[shared.editor.frame_focus(1)].view.cursor == 1)
+    sleep_ms(200); width_second := ink_width(display, second); width_first := ink_width(display, first)
+    require(app, pid, width_first > 0 && width_first == width_second, "both native frames did not render the shared edit identically")
+    focus(display, first); chord(display, 122); state(app, pid, path, 2, original); probe(app, pid, display, report, 3)
+    frame_key(display, 98); type_text(display, "shared.txt"); wait_focus(app, pid, display, second)
+    state(app, pid, path, 2, original); assert(named_windows("Tiled - shared.txt").len() == 2)
+    XTestFakeMotionEvent(display, 0, 730, 16, 0); XTestFakeButtonEvent(display, 1, 1, 0); XFlush(display); sleep_ms(80)
+    XTestFakeButtonEvent(display, 1, 0, 0); XFlush(display)
+    mut mouse_ok := false
+    for _ in 0..100 {
+        current := state(app, pid, path, 2, original)
+        point := current.editor.nodes[current.editor.frame_focus(1)].view.cursor
+        if point >= 3 && point <= 6 && current.editor.nodes[current.editor.frame_focus(0)].view.cursor == 0 { mouse_ok = true; break }
+        sleep_ms(50)
+    }
+    require(app, pid, mouse_ok, "secondary frame mouse coordinates changed the wrong view")
+    send(display, 65507, 1); XTestFakeButtonEvent(display, 4, 1, 0); XTestFakeButtonEvent(display, 4, 0, 0); send(display, 65507, 0); XFlush(display); sleep_ms(250)
+    zoomed := state(app, pid, path, 2, original); assert(zoomed.editor.buffers[0].text_scale.amount == 1)
+    mx(display, "zoom-reset")
+    // A buffer prompt in one frame must not consume another frame's typing.
+    chord(display, 120); tap(display, 98); type_keys(display, "sha")
+    focus(display, first); type_keys(display, "Q"); state(app, pid, path, 2, "QSHARED\nSECOND")
+    focus(display, second); chord(display, 103)
+    focus(display, first); chord(display, 122); state(app, pid, path, 2, original)
+    focus(display, second)
+    mx(display, "split-right"); sleep_ms(200)
+    split := state(app, pid, path, 2, original); assert(split.editor.visible_views().len() == 3)
+    focus(display, first); frame_key(display, 98); chord(display, 103); state(app, pid, path, 2, original)
+    chord(display, 120); chord(display, 116)
+    shell_before := format(home, "/shell-before"); shell_after := format(home, "/shell-after")
+    sleep_ms(300); type_text(display, format("KEEP_FRAME=kept; printf '%s' $$ > '", shell_before, "'"))
+    for _ in 0..200 { if File.exists(shell_before) { break }; sleep_ms(50) }; require(app, pid, File.exists(shell_before), "frame terminal did not start")
+    state(app, pid, path, 2, original, 2)
+    request_close(display, first)
+    state(app, pid, path, 1, original, 2); require(app, pid, !mapped(first), "closing the original frame left its GUI visible")
+    focus(display, second); mx(display, "switch-buffer"); type_text(display, "*terminal-1*"); sleep_ms(250)
+    type_text(display, format("printf '%s:%s' $$ \"$KEEP_FRAME\" > '", shell_after, "'"))
+    wait_text(app, pid, shell_after, format(File.readfile(shell_before), ":kept"))
+    mx(display, "switch-buffer"); type_text(display, "shared.txt"); sleep_ms(200)
+    chord(display, 65360); type_keys(display, "Y"); state(app, pid, path, 1, "YSHARED\nSECOND", 2)
+    chord(display, 120); chord(display, 115); wait_text(app, pid, file, "YSHARED\nSECOND")
+    probe(app, pid, display, report, 4)
+    frame_key(display, 50) // Explicit make-frame-command, even for an already displayed buffer.
+    third := another(app, pid, "Tiled - shared.txt", second)
+    XMoveResizeWindow(display, third, 0, 500, 600, 420); XFlush(display); focus(display, third)
+    state(app, pid, path, 2, "YSHARED\nSECOND", 2); probe(app, pid, display, report, 5)
+    type_keys(display, "Z"); state(app, pid, path, 2, "YZSHARED\nSECOND", 2)
+    chord(display, 120); chord(display, 99); sleep_ms(200); type_text(display, "keep"); sleep_ms(150); type_text(display, "terminate"); finish(app, pid)
+    saved := EditorCheckpoint.decode(File.readfile(path)); assert(saved.error == "" && saved.editor.live_frames().len() == 2 && saved.editor.visible_views().len() == 3)
+    assert(File.readfile(file) == "YSHARED\nSECOND")
+    again := Cmd.new("./bin/tiled"); again.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").env("SHELL", "/bin/sh")
+    again.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout(); again_pid := again.start(); again_window := wait_window(again, again_pid, "Tiled - shared.txt")
+    restored := state(again, again_pid, path, 2, "YZSHARED\nSECOND", 2)
+    assert(restored.editor.buffers[1].restored_terminal && restored.editor.visible_views().len() == 3)
+    assert(named_windows("Tiled - shared.txt").len() == 2 && File.readfile(init_log) == "init\ninit\n")
+    focus(display, again_window); frame_key(display, 48); state(again, again_pid, path, 1, "YZSHARED\nSECOND", 2)
+    windows := named_windows("Tiled - shared.txt"); assert(windows.len() == 1); focus(display, windows[0])
+    chord(display, 120); chord(display, 99); sleep_ms(200); type_text(display, "keep"); finish(again, again_pid)
+    XCloseDisplay(display)
+    println("PASS: real shared-buffer frames, Emacs C-x 5 b reuse/create/cancel and C-x 5 2/0, cross-frame undo/save/rendering, one VM, original-frame close with live shell, independent layouts and multi-frame session restoration with empty compiler PATH")
+}

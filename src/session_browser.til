@@ -101,7 +101,9 @@ namespace:
             if generation == "previous" { rows.push(own MinibufferChoice(name = "Fallback", detail = format("Primary ", session_display(primary_error), "; inspecting previous generation"))) }
             mut dirty : USize = 0; mut terminals : USize = 0
             for b : EditorBuffer in saved.editor.buffers { if b.dirty { dirty++ }; if b.restored_terminal { terminals++ } }
-            rows.push(own MinibufferChoice(name = "Summary", detail = format(saved.editor.buffers.len().to_str(), " buffers; ", dirty.to_str(), " modified; ", terminals.to_str(), " saved terminal outputs; ", saved.editor.all_views().len().to_str(), " views; ", saved.editor.tab_order.items.len().to_str(), " layout tabs")))
+            mut layouts : USize = 0
+            for frame : USize in saved.editor.live_frames() { layouts = layouts + saved.editor.frame_tab_order(frame).len() }
+            rows.push(own MinibufferChoice(name = "Summary", detail = format(saved.editor.buffers.len().to_str(), " buffers; ", dirty.to_str(), " modified; ", terminals.to_str(), " saved terminal outputs; ", saved.editor.all_views().len().to_str(), " views; ", layouts.to_str(), " layout tabs; ", saved.editor.live_frames().len().to_str(), " frames")))
             rows.push(own MinibufferChoice(name = "Frame", detail = format(saved.frame.width.to_str(), "x", saved.frame.height.to_str(), " at ", saved.frame.x.to_str(), ",", saved.frame.y.to_str(), " (saved geometry)")))
             for b : EditorBuffer in saved.editor.buffers {
                 mut flags := "text"
@@ -113,7 +115,15 @@ namespace:
                 rows.push(own MinibufferChoice(name = session_display(editor_buffer_name(b)), marker = format("[", flags, "] "),
                     detail = format("id ", b.session_id.to_str(), "; ", b.text.len().to_str(), " saved bytes; text zoom ", b.text_scale.amount.to_str(), " steps; ", session_display(location))))
             }
-            for id : USize in saved.editor.tab_order.items {
+            mut tabs := Vec(USize).new()
+            for frame : USize in saved.editor.live_frames() {
+                ref info : EditorFrame = saved.editor.frames[frame]
+                mut marker := ""; if frame == saved.editor.selected_frame { marker = "[selected] " }
+                rows.push(own MinibufferChoice(name = format("Native frame ", info.id.to_str()), marker = marker,
+                    detail = format(info.rect.width.to_str(), "x", info.rect.height.to_str(), " at ", info.rect.x.to_str(), ",", info.rect.y.to_str(), "; current tab ", saved.editor.frame_tabs[saved.editor.frame_tab(frame)].id.to_str())))
+                for id : USize in saved.editor.frame_tab_order(frame) { tabs.push(own id.clone()) }
+            }
+            for id : USize in tabs {
                 ref tab : EditorTab = saved.editor.frame_tabs[id]
                 mut marker := ""; if id == saved.editor.current_tab { marker = "[current] " }
                 rows.push(own MinibufferChoice(name = format("Tab ", tab.id.to_str(), ": ", session_display(saved.editor.tab_name(id))), marker = marker,

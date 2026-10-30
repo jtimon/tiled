@@ -1,0 +1,67 @@
+# priority: medium
+# category: features
+** FIXED #44 Add shared-buffer editor frames and C-x 5 b
+
+Resolution: C-x 5 b now uses a buffer picker and the Emacs default other-frame
+display action: reuse a visible window other than the originating selected
+window, otherwise create a native frame. Unmatched names create named buffers;
+cancellation creates no frame. C-x 5 2 explicitly creates a frame, C-x 5 0
+deletes one (refusing the last), and C-x 5 o selects the next.
+
+Frames share one canonical live buffer/undo owner, configuration VM/registry,
+font/image resources and terminal pool. Each frame retains its layouts/tabs,
+focus, input/prefix/discovery state, prompts and status. Closing a nonfinal
+frame preserves buffers/edits/jobs; final OS close and C-x C-c use application-wide
+exit confirmation. Terminal resizing/pumping runs once per cycle over visible
+windows; the selected frame's focused window owns size when mirrored.
+
+The Til frame host uses the installed raylib archive's public GLFW/rlgl ABI,
+per-frame render textures and shared-context presentation. Native resources are
+constructed in their final owners rather than copied out of resource wrappers.
+The initial renderer context remains hidden after its visible frame is deleted,
+so remaining/new frames continue normally. The existing C callback ABI bridge
+now captures window-tagged ordered key/text/wheel/focus events and local mouse
+state; frame/model policy remains in Til. Primary presentation copies opaque
+surface RGB instead of blending glyph-edge alpha twice, preserving pixel output.
+
+Version-5 checkpoints store frame geometry/selection and per-frame layout-tab
+membership/selection over shared buffers and layout trees. Versions 1–4 restore
+as one frame. Validation rejects bad identities, membership, counts and geometry.
+Session inspection reports every frame and its tabs.
+
+Verification on installed Til 0.0.1-6eed1697a (also initially checked on 9bc23073e):
+- ./make.til built both hosts.
+- ASAN: frames, tabs, buffers, layout, undo_tree, unicode_editing, session_model,
+  session_zoom, session_store, session_resume, session_browser,
+  config_reload_model, init_model, guest_throwing_model, guest_multiple_errors,
+  live_buffers_model and editor_terminal_model passed.
+- frames_gui passed under Xvfb with empty runtime compiler PATH: actual separate
+  native windows, shared rendered edits/undo/save and one retained VM, Emacs
+  reuse/create/cancel and explicit create/delete, secondary mouse/wheel input,
+  prompt isolation, independent layouts, original-frame close with the same
+  shell PID/environment, creation after that close and multi-frame restoration.
+- New-SDK Xvfb regressions: editor_terminal_gui (including exact glyph pixels),
+  config_reload_gui, tabs_gui, zoom_gui, session_zoom_gui, clipboard_gui and
+  session_resume_gui passed. Earlier verification also covered init_gui,
+  session_gui and standalone terminal_gui before the SDK upgrade.
+- Relocated install_gui passed with build inputs removed and empty compiler
+  PATH against the newly installed SDK.
+- All fixtures use private tmp/ configuration/documents/sessions.
+- git diff --check passed.
+
+*** Original scope
+
+Implement switch-to-buffer-other-frame (C-x 5 b) using Emacs window.el's
+other-frame display action: reuse an eligible displayed window, otherwise create
+a native frame. Support explicit new/delete/other-frame commands as needed for
+the frame lifecycle. Frames share live buffers, edits/undo, configuration and
+terminal owners while retaining independent layouts, focus and input/prompts.
+
+The current raylib host has one core window/context. Investigate a minimal GLFW
+surface/input adapter over the installed rendering library, with model/lifecycle
+policy in Til. Verify real separate windows, shared edits, frame-local input,
+closing without losing buffers/jobs, normal final exit and session handling.
+
+Emacs references: .inspirations/emacs/lisp/window.el,
+switch-to-buffer-other-frame and display-buffer--other-frame-action;
+frame.el/files.el for C-x 5 bindings and frame creation/deletion.

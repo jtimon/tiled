@@ -21,6 +21,7 @@ import("editor_zoom")
 import("editor_text_fonts")
 import("editor_config")
 import("editor_reload_fonts")
+import("editor_frame_host")
 
 link_c("editor_save.c")
 editor_write_file := ext_proc(path: I8, text: I8, shallow length: UPtr) returns shallow I32 {}
@@ -125,7 +126,7 @@ editor_clipboard := proc(mut editor: EditorState, command: Str) returns Bool {
 }
 
 editor_mouse_text := proc(mut editor: EditorState, fonts: EditorTextFonts, base: I32, ui_line_h: I32) {
-    mouse := GetMousePosition()
+    mouse := frame_mouse_position()
     for index : USize in editor.views() {
         ref mut node : EditorNode = editor.nodes[index]
         ref mut view : EditorView = node.view
@@ -138,7 +139,7 @@ editor_mouse_text := proc(mut editor: EditorState, fonts: EditorTextFonts, base:
         rect := node.rect.clone()
         inside := mouse.x >= rect.x.to_f32() && mouse.x < (rect.x + rect.width).to_f32() &&
             mouse.y >= rect.y.to_f32() && mouse.y < (rect.y + rect.height - ui_line_h - 8).to_f32()
-        if !view.dragging && !(inside && IsMouseButtonPressed(0)) { continue }
+        if !view.dragging && !(inside && frame_mouse_pressed(0)) { continue }
         editor.edit_boundary()
         lines := buffer.text.split("\n")
         gutter := editor_text_width(font, lines.len().to_str(), size) + 20
@@ -154,23 +155,23 @@ editor_mouse_text := proc(mut editor: EditorState, fonts: EditorTextFonts, base:
             if px < (a + b) / 2 { break }
             pos = next
         }
-        if inside && IsMouseButtonPressed(0) {
+        if inside && frame_mouse_pressed(0) {
             view.mark = pos; view.mark_active = true; view.mark_explicit = false; view.dragging = true
         }
         view.cursor = pos
-        if !IsMouseButtonDown(0) { view.dragging = false }
+        if !frame_mouse_down(0) { view.dragging = false }
     }
 }
 
 editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size: I32, line_h: I32,
-                        ui_font: Font, ui_size: I32, ui_line_h: I32) {
+                        ui_font: Font, ui_size: I32, ui_line_h: I32, input_active: Bool = true) {
     ref mut node : EditorNode = editor.nodes[index]
     ref mut view : EditorView = node.view
     ref buffer : EditorBuffer = editor.buffers[view.buffer]
     rect := node.rect.clone()
     if rect.width <= 0 || rect.height <= 0 { return }
     DrawRectangle(rect.x, rect.y, rect.width, rect.height, Color(r = 30, g = 30, b = 40, a = 255))
-    active := index == editor.focused
+    active := index == editor.focused && input_active
     mode_h := ui_line_h + 8
     mut text_h := rect.height - mode_h
     if text_h < 0 { text_h = 0 }
@@ -352,6 +353,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
     InitWindow(config.width, config.height, "Tiled".c_str)
     images.sync(editor, 0)
     window_init_input()
+    frame_host_begin()
     // Escape cancels an active prompt; outside prompts it retains quit behavior.
     SetExitKey(0)
     mut text_font := TextFont.new(font_path, font_size)
@@ -389,23 +391,69 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
     mut undo_prompt := UndoPrompt()
     text_fonts.sync(editor, font_path, font_size)
 
+    mut frame_ui := Vec(EditorFrameUI).new()
+    for id in 0..editor.frames.len() {
+        if id == editor.current_frame {
+            frame_ui.push(own EditorFrameUI(surface = FrameSurface.attach_primary(), status = session.notice.clone(), exit_prompt = EditorExitPrompt(keep_allowed = session.enabled)))
+        } else {
+            frame_ui.push(own EditorFrameUI(surface = FrameSurface.create(editor.frames[id].rect), exit_prompt = EditorExitPrompt(keep_allowed = session.enabled)))
+            if !frame_ui[id].surface.active { panic("cannot restore editor frame") }
+            if editor.frames[id].maximized { glfwMaximizeWindow(frame_ui[id].surface.window) }
+        }
+    }
+    glfwFocusWindow(frame_ui[editor.selected_frame].surface.window)
+    mut exit_frame : I64 = -1
+    mut close_application := false
+    mut input_cycle : I64 = 0
+    mut work := Vec(USize).new(); mut work_at : USize = 0
+
     while true {
-        editor.edit_time_ms = (GetTime() * 1000).to_i64()
-        if status_timer > 0 {
+        if work_at >= work.len() {
+            input_cycle++
+            editor.edit_time_ms = (GetTime() * 1000).to_i64()
+            mut focused_frame := editor.selected_frame
+            for id : USize in editor.live_frames() {
+                if glfwGetWindowAttrib(frame_ui[id].surface.window, 0x20001) != 0 { focused_frame = id.clone() }
+            }
+            if exit_frame >= 0 { focused_frame = exit_frame.to_usize(); glfwFocusWindow(frame_ui[focused_frame].surface.window) }
+            editor.select_frame(focused_frame)
+            // Arrange every frame before the single terminal resize/pump pass.
+            for id : USize in editor.live_frames() {
+                editor.activate_frame(id)
+                geometry := frame_ui[id].surface.geometry()
+                ref mut saved : EditorFrame = editor.frames[id]; saved.rect = geometry.clone(); saved.maximized = glfwGetWindowAttrib(frame_ui[id].surface.window, 0x20008) != 0
+                mut top : I32 = 0; if editor.tab_bar_visible() { top = line_h + 8 }
+                editor.arrange(editor.root(), EditorRect(y = top, width = geometry.width, height = geometry.height - footer_h - top))
+            }
+            editor.activate_frame(editor.selected_frame)
+            terminals.update(editor, line_h + 8)
+            work = editor.live_frames(); work_at = 0
+        }
+        frame_id := work[work_at].clone(); work_at++
+        if !editor.frames[frame_id].alive { continue }
+        editor.activate_frame(frame_id)
+        mut create_buffer : I64 = -1; mut reuse_frame := false; mut delete_frame := false; mut select_frame : I64 = -1; mut reloaded := false
+        ref mut ui : EditorFrameUI = frame_ui[frame_id]
+        mouse_input := ui.input_cycle != input_cycle; ui.input_cycle = input_cycle
+        window_select_input(ui.surface.window)
+        frame_ui_swap(ui, status_msg, status_timer, key_state, discovery, prompt, exit_prompt, undo_prompt, wheel_steps)
+        mut input_allowed := true; if exit_frame >= 0 { input_allowed = exit_frame.to_usize() == frame_id }
+        if !input_allowed { window_drop_input(ui.surface.window) }
+        if mouse_input && status_timer > 0 {
             status_timer = status_timer - (GetFrameTime() * 1000).to_i64()
             if status_timer <= 0 { status_msg = "" }
         }
-        width := GetScreenWidth()
-        height := GetScreenHeight()
+        geometry := ui.surface.geometry(); width := geometry.width; height := geometry.height
+        glfwSetWindowSizeLimits(ui.surface.window, 400, min_view_h + footer_h, -1, -1)
         mut top : I32 = 0; if editor.tab_bar_visible() { top = line_h + 8 }
         mut area := EditorRect(y = top, width = width, height = height - footer_h - top)
         editor.arrange(editor.root(), area)
         mut mouse_command := ""
-        if !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active {
-            mouse := GetMousePosition()
+        if mouse_input && input_allowed && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active {
+            mouse := frame_mouse_position()
             if editor.tab_bar_visible() {
                 hit := tab_bar_event(editor.tab_order, editor.current_tab, 0, 0, width, line_h + 8,
-                    mouse.x, mouse.y, IsMouseButtonPressed(0), IsMouseButtonDown(0))
+                    mouse.x, mouse.y, frame_mouse_pressed(0), frame_mouse_down(0))
                 if hit.id >= 0 {
                     if hit.command == "close-tab" {
                         if !editor.close_tab(hit.id.to_usize()) { status_msg = "Cannot close the only tab"; status_timer = 2000 }
@@ -418,20 +466,19 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 ref rect : EditorRect = editor.nodes[index].rect
                 if mouse.x >= rect.x.to_f32() && mouse.x < (rect.x + rect.width).to_f32() &&
                    mouse.y >= rect.y.to_f32() && mouse.y < (rect.y + rect.height).to_f32() {
-                    if IsMouseButtonPressed(0) { editor.edit_boundary(); editor.focused = index; editor.edit_boundary() }
+                    if frame_mouse_pressed(0) { editor.edit_boundary(); editor.focused = index; editor.edit_boundary() }
                 }
             }
         }
 
-        terminals.update(editor, line_h + 8)
-        if !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && key_state.pending.len() == 0 && !IsMouseButtonDown(0) {
+        if frame_id == editor.selected_frame && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && key_state.pending.len() == 0 && !frame_mouse_down(0) {
             notice := auto_revert.tick(editor, editor.edit_time_ms)
             if notice.len() > 0 { status_msg = notice.clone(); status_timer = 5000 }
         }
-        if session.enabled && (checkpoint_now || GetTime() >= checkpoint_at) {
+        if frame_id == editor.selected_frame && session.enabled && (checkpoint_now || GetTime() >= checkpoint_at) {
             checkpoint_at = GetTime() + config.session.interval_ms.to_f64() / 1000.0
             checkpoint_now = false
-            data := EditorCheckpoint.encode(editor, session_window_frame(), terminals.snapshot(editor), Vec(USize).new())
+            data := EditorCheckpoint.encode(editor, frame_snapshot(ui.surface), terminals.snapshot(editor), Vec(USize).new())
             if !session.save(data) { status_msg = session.notice.clone(); status_timer = 10000; println(status_msg) }
         }
         had_prefix := key_state.pending.len() > 0
@@ -440,12 +487,12 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
         key_state.context(key_owner)
         if had_prefix && key_state.pending.len() == 0 { status_msg = ""; status_timer = 0 }
         text_fonts.sync(editor, font_path, font_size)
-        if !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && key_state.pending.len() == 0 {
+        if mouse_input && input_allowed && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && key_state.pending.len() == 0 {
             terminals.mouse(editor, line_h + 8)
             editor_mouse_text(editor, text_fonts, font_size, line_h)
         }
-        if IsMouseButtonPressed(0) { session.activity(); key_state.adjusting = false }
-        if !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && key_state.pending.len() == 0 {
+        if mouse_input && frame_mouse_pressed(0) { session.activity(); key_state.adjusting = false }
+        if mouse_input && input_allowed && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && key_state.pending.len() == 0 {
             images.mouse(editor, line_h, 0)
         }
         mut wheel_left : I64 = 0
@@ -459,10 +506,16 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
         mut key : I32 = 1
         if mouse_command.len() > 0 { action = 5 } else { key = window_next_event(mods, action) }
         while key > 0 {
+            if action == 8 {
+                if mods == 0 { key_state.cancel(); wheel_steps.owner = "" }
+                else { editor.select_frame(frame_id) }
+                key = window_next_event(mods, action); continue
+            }
             session.activity()
             if action != 6 && action != 7 && (key < 340 || key > 347) { wheel_steps.owner = "" }
             pointer := action == 6 || action == 7
             original_focus := editor.focused
+            original_frame := editor.current_frame
             original_node := editor.nodes[original_focus].session_id
             if action == 6 {
                 key_state.adjusting = false
@@ -558,7 +611,8 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 discovery.message = ""
             }
             if action == 4 {
-                quit = true
+                if editor.live_frames().len() > 1 { delete_frame = true }
+                else { quit = true }
             } else if dispatch.kind == 2 {
                 editor.edit_boundary()
                 status_msg = "Prefix..."; status_timer = 0
@@ -642,11 +696,12 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                         font_size = config.font_size; font = text_font.font.clone()
                         line_h = text_line_height(font, font_size); footer_h = line_h + 8
                         min_view_h = line_h * 2 + 16 + footer_h; min_view_w = font_size * 8 + 40
-                        SetWindowMinSize(400, min_view_h + footer_h)
+                        glfwSetWindowSizeLimits(ui.surface.window, 400, min_view_h + footer_h, -1, -1)
                         auto_revert.global_enabled = config.auto_revert; auto_revert.interval_ms = config.auto_revert_interval_ms; auto_revert.checked_at = -1
                         editor.tabs_visible = config.tabs_visible; editor.tab_bar_show = config.tab_bar_show
                         checkpoint_at = GetTime() + config.session.interval_ms.to_f64() / 1000.0
                         key_state.cancel(); discovery.cancel(); wheel_steps.owner = ""; wheel_left = 0
+                        reloaded = true
                     }
                     status_timer = 10000
                 } else if command == "save-buffer" { save = true }
@@ -657,6 +712,15 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 }
                 else if command == "show-tabs" { editor.tabs_visible = true; status_msg = "Tab bar mode enabled" }
                 else if command == "hide-tabs" { editor.tabs_visible = false; status_msg = "Tab bar mode disabled" }
+                else if command == "switch-to-buffer-other-frame" { prompt.begin(editor, BufferPromptKind.OtherFrame) }
+                else if command == "make-frame-command" { create_buffer = current.to_i64() }
+                else if command == "delete-frame" {
+                    if editor.live_frames().len() > 1 { delete_frame = true } else { status_msg = "Cannot delete the only frame" }
+                }
+                else if command == "other-frame" {
+                    order := editor.live_frames()
+                    for i in 0..order.len() { if order[i] == frame_id { select_frame = order[(i + 1).mod(order.len())].to_i64(); break } }
+                }
                 else if command == "new-tab" || command == "tab-new" { editor.new_tab() }
                 else if command == "tab-duplicate" { editor.new_tab(true) }
                 else if command == "new-draft" { editor.new_draft() }
@@ -740,8 +804,11 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 key_state.cancel()
                 prompt.cancel_with_editor(editor)
                 exit_prompt.begin(editor)
+                exit_frame = frame_id.to_i64()
                 quit = false
             }
+            if prompt.frame_buffer >= 0 { create_buffer = prompt.frame_buffer; prompt.frame_buffer = -1; reuse_frame = true }
+            if delete_frame || create_buffer >= 0 || select_frame >= 0 { break }
             if exit_prompt.ready { break }
             if save {
                 id := editor.nodes[editor.focused].view.buffer
@@ -752,80 +819,145 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 status_msg = "Opened!"
                 status_timer = 2000
             }
-            if pointer && editor.focused == wheel_target && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && original_focus < editor.nodes.len() {
+            if pointer && editor.current_frame == original_frame && editor.focused == wheel_target && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && original_focus < editor.nodes.len() {
                 ref node : EditorNode = editor.nodes[original_focus]
                 if node.alive && node.first < 0 && node.session_id == original_node { editor.focused = original_focus }
             }
             if wheel_left > 0 { wheel_left--; action = 7; key = 1 }
             else { key = window_next_event(mods, action) }
         }
-        // The ordered bridge owns keyboard dispatch. Drain raylib's copies.
-        window_drain_input()
         if exit_prompt.ready {
             if session.enabled {
-                data := EditorCheckpoint.encode(editor, session_window_frame(), terminals.snapshot(editor), exit_prompt.discarded)
+                data := EditorCheckpoint.encode(editor, frame_snapshot(ui.surface), terminals.snapshot(editor), exit_prompt.discarded)
                 if !session.seal(data) {
                     println(session.notice)
                     if exit_prompt.kept {
                         exit_prompt.cancel(); status_msg = format(session.notice, "; still open. Save/discard files or retry Keep."); status_timer = 10000
-                        continue
+                        exit_frame = -1
                     }
                 }
             }
-            break
+            if exit_prompt.ready { close_application = true }
         }
+        if exit_frame == frame_id.to_i64() && !exit_prompt.mini.active && !exit_prompt.ready { exit_frame = -1 }
 
-        images.sync(editor, editor.edit_time_ms)
-        text_fonts.sync(editor, font_path, font_size)
-        for id : USize in editor.live_buffers() {
-            ref buffer : EditorBuffer = editor.buffers[id]
-            text_font.include(buffer.filename); text_font.include(editor_buffer_name(buffer)); text_font.include(buffer.recovery_note)
-            if id < images.assets.len() { text_font.include(images.assets[id].note) }
-            text_font.include(buffer.auto_revert_note)
+        if !delete_frame && !close_application && ui.surface.ensure(width, height) {
+            images.sync(editor, editor.edit_time_ms)
+            text_fonts.sync(editor, font_path, font_size)
+            for id : USize in editor.live_buffers() {
+                ref buffer : EditorBuffer = editor.buffers[id]
+                text_font.include(buffer.filename); text_font.include(editor_buffer_name(buffer)); text_font.include(buffer.recovery_note)
+                if id < images.assets.len() { text_font.include(images.assets[id].note) }
+                text_font.include(buffer.auto_revert_note)
+            }
+            text_font.prompt(prompt.mini); text_font.prompt(exit_prompt.mini); text_font.prompt(discovery.mini); text_font.prompt(undo_prompt.mini)
+            text_font.include(status_msg); text_font.refresh(); font = text_font.font.clone()
+            BeginTextureMode(ui.surface.target)
+            ClearBackground(Color(r = 70, g = 70, b = 90, a = 255))
+            for index : USize in editor.views() {
+                id := editor.nodes[index].view.buffer
+                if editor.buffers[id].terminal >= 0 {
+                    editor_draw_terminal(terminals, editor, index, font, font_size, line_h,
+                        frame_id == editor.selected_frame && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active)
+                } else if editor.nodes[index].view.image.showing(editor.buffers[id].filename) { images.draw(editor, index, font, font_size, line_h) }
+                else {
+                    size := editor.buffers[id].text_scale.pixels(font_size.cast(I64))
+                    slot_index := text_fonts.index(size); assert(slot_index >= 0)
+                    ref content_font : Font = text_fonts.slots[slot_index.to_usize()].text.font
+                    editor_draw_view(editor, index, content_font, size, text_line_height(content_font, size), font, font_size, line_h, frame_id == editor.selected_frame)
+                }
+            }
+            if editor.tab_bar_visible() {
+                mut captions := Vec(TabCaption).new()
+                for id : USize in editor.tab_order.items { captions.push(own TabCaption(name = editor.tab_name(id))) }
+                draw_tab_bar(editor.tab_order, editor.current_tab, captions, font, font_size, 0, 0, width, line_h + 8)
+            }
+            active_buffer := editor.nodes[editor.focused].view.buffer
+            window_title := format("Tiled - ", editor_buffer_name(editor.buffers[active_buffer]))
+            glfwSetWindowTitle(ui.surface.window, window_title.c_str)
+            DrawRectangle(0, height - footer_h, width, footer_h, Color(r = 38, g = 38, b = 52, a = 255))
+            BeginScissorMode(8, height - footer_h, width - 16, footer_h)
+            mut message := "C-x C-t Terminal  C-x b Buffers  C-x t 2 New layout tab"
+            if status_msg.len() > 0 { message = status_msg.clone() }
+            editor_draw_text(font, message, 8, height - footer_h + 4, font_size,
+                Color(r = 160, g = 160, b = 180, a = 255))
+            EndScissorMode()
+            if prompt.mini.active { draw_minibuffer(prompt.mini, font, font_size, line_h, width, height, footer_h) }
+            if exit_prompt.mini.active { draw_minibuffer(exit_prompt.mini, font, font_size, line_h, width, height, footer_h) }
+            if undo_prompt.mini.active { draw_minibuffer(undo_prompt.mini, font, font_size, line_h, width, height, footer_h) }
+            if discovery.active() { draw_minibuffer(discovery.mini, font, font_size, line_h, width, height, footer_h) }
+            EndTextureMode(); ui.surface.present()
         }
-        text_font.prompt(prompt.mini); text_font.prompt(exit_prompt.mini); text_font.prompt(discovery.mini); text_font.prompt(undo_prompt.mini)
-        text_font.include(status_msg); text_font.refresh(); font = text_font.font.clone()
-        BeginDrawing()
-        ClearBackground(Color(r = 70, g = 70, b = 90, a = 255))
-        for index : USize in editor.views() {
-            id := editor.nodes[index].view.buffer
-            if editor.buffers[id].terminal >= 0 {
-                editor_draw_terminal(terminals, editor, index, font, font_size, line_h,
-                    !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active)
-            } else if editor.nodes[index].view.image.showing(editor.buffers[id].filename) { images.draw(editor, index, font, font_size, line_h) }
-            else {
-                size := editor.buffers[id].text_scale.pixels(font_size.cast(I64))
-                slot_index := text_fonts.index(size); assert(slot_index >= 0)
-                ref content_font : Font = text_fonts.slots[slot_index.to_usize()].text.font
-                editor_draw_view(editor, index, content_font, size, text_line_height(content_font, size), font, font_size, line_h)
+        frame_ui_swap(ui, status_msg, status_timer, key_state, discovery, prompt, exit_prompt, undo_prompt, wheel_steps)
+        if close_application { break }
+        if reloaded {
+            for i in 0..frame_ui.len() { ref mut saved : EditorFrameUI = frame_ui[i]; saved.keys.cancel(); saved.discovery.cancel(); saved.wheel.owner = "" }
+        }
+        if delete_frame {
+            frame_ui[frame_id].surface.close(); assert(editor.close_frame(frame_id))
+            select_frame = editor.selected_frame.to_i64()
+        }
+        if create_buffer >= 0 {
+            before := editor.live_frames().len()
+            mut target : USize = 0
+            if reuse_frame { target = editor.switch_buffer_other_frame(create_buffer.to_usize()) }
+            else { target = editor.new_frame(create_buffer.to_usize()) }
+            mut failed := false
+            if editor.live_frames().len() > before {
+                if editor.live_frames().len() > 64 { failed = true }
+                else {
+                    if target == frame_ui.len() {
+                        frame_ui.push(own EditorFrameUI(surface = FrameSurface.create(editor.frames[target].rect), status = "Frame created", exit_prompt = EditorExitPrompt(keep_allowed = session.enabled)))
+                    } else {
+                        frame_ui.set(target, own EditorFrameUI(surface = FrameSurface.create(editor.frames[target].rect), status = "Frame created", exit_prompt = EditorExitPrompt(keep_allowed = session.enabled)))!
+                    }
+                    if !frame_ui[target].surface.active { failed = true }
+                }
+                if failed {
+                    assert(editor.close_frame(target)); editor.select_frame(frame_id)
+                    ref mut source : EditorFrameUI = frame_ui[frame_id]; source.status = "Cannot create another native frame"; source.status_timer = 10000
+                }
+            }
+            if !failed { select_frame = target.to_i64() }
+        }
+        if select_frame >= 0 {
+            target := select_frame.to_usize(); editor.select_frame(target); glfwFocusWindow(frame_ui[target].surface.window)
+            mut queued := false; for i in work_at..work.len() { if work[i] == target { queued = true } }
+            if !queued { work.push(own target.clone()) }
+        }
+        ref pending : Dynamic = window_pending_input()
+        if !is_null(pending) {
+            for id : USize in editor.live_frames() {
+                if ptr_eq(frame_ui[id].surface.window, pending) {
+                    mut queued := false; for i in work_at..work.len() { if work[i] == id { queued = true } }
+                    if !queued { work.push(own id.clone()) }; break
+                }
             }
         }
-        if editor.tab_bar_visible() {
-            mut captions := Vec(TabCaption).new()
-            for id : USize in editor.tab_order.items { captions.push(own TabCaption(name = editor.tab_name(id))) }
-            draw_tab_bar(editor.tab_order, editor.current_tab, captions, font, font_size, 0, 0, width, line_h + 8)
+        if work_at >= work.len() {
+            editor.activate_frame(editor.selected_frame)
+            frame_host_current(); window_finish_input_cycle(); window_drain_input()
+            BeginDrawing(); ClearBackground(Color(r = 30, g = 30, b = 40, a = 255))
+            // The surface already contains the opaque composited UI. Copy its RGB;
+            // blending its glyph-edge alpha again would change antialiased pixels.
+            rlDrawRenderBatchActive(); rlDisableColorBlend()
+            for id : USize in editor.live_frames() {
+                ref surface : FrameSurface = frame_ui[id].surface
+                if surface.primary && surface.target.id != 0 {
+                    DrawTexturePro(surface.target.texture, Rectangle(width = surface.target.texture.width.to_f32(), height = surface.target.texture.height.to_f32().mul(-1.0)),
+                        Rectangle(width = GetScreenWidth().to_f32(), height = GetScreenHeight().to_f32()), Vector2(), 0.0, Color(r = 255, g = 255, b = 255, a = 255))
+                }
+            }
+            rlDrawRenderBatchActive(); rlEnableColorBlend()
+            EndDrawing()
         }
-        active_buffer := editor.nodes[editor.focused].view.buffer
-        window_title := format("Tiled - ", editor_buffer_name(editor.buffers[active_buffer]))
-        SetWindowTitle(window_title.c_str)
-        DrawRectangle(0, height - footer_h, width, footer_h, Color(r = 38, g = 38, b = 52, a = 255))
-        BeginScissorMode(8, height - footer_h, width - 16, footer_h)
-        mut message := "C-x C-t Terminal  C-x b Buffers  C-x t 2 New layout tab"
-        if status_msg.len() > 0 { message = status_msg.clone() }
-        editor_draw_text(font, message, 8, height - footer_h + 4, font_size,
-            Color(r = 160, g = 160, b = 180, a = 255))
-        EndScissorMode()
-        if prompt.mini.active { draw_minibuffer(prompt.mini, font, font_size, line_h, width, height, footer_h) }
-        if exit_prompt.mini.active { draw_minibuffer(exit_prompt.mini, font, font_size, line_h, width, height, footer_h) }
-        if undo_prompt.mini.active { draw_minibuffer(undo_prompt.mini, font, font_size, line_h, width, height, footer_h) }
-        if discovery.active() { draw_minibuffer(discovery.mini, font, font_size, line_h, width, height, footer_h) }
-        EndDrawing()
     }
     terminals.close()
     images.close()
     live_editor_close()
     text_font.close()
     text_fonts.close()
+    for i in 0..frame_ui.len() { ref mut ui : EditorFrameUI = frame_ui[i]; ui.surface.close() }
     window_close_input()
     CloseWindow()
 }

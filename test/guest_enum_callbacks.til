@@ -1,0 +1,58 @@
+mode gui
+import("../src/tiled_init")
+import("../gen/tiled_runtime")
+
+FrameInfo := struct { handle: I64 = 0; label := "" }
+FrameReply := enum(U8) { Empty = 3, Name: Str = 7, Info: FrameInfo = 11 }
+FrameRoundtrip := func(FrameReply) returns FrameReply
+FrameQuery := proc(mut FrameReply, I64) returns FrameReply throws FrameReply, TiledBufferError
+
+main := proc() {
+    home := format(get_cwd_str(), "/tmp/guest-enum-", process_id().to_str()); assert(mkdir_p(home) == 0)
+    path := format(home, "/init.til")
+    declarations := "FrameInfo := struct { handle: I64 = 0; label := \"\" }\nFrameReply := enum(U8) { Empty = 3, Name: Str = 7, Info: FrameInfo = 11 }\n"
+    roundtrip := "roundtrip := func(value: FrameReply) returns FrameReply { return value.clone() }\n"
+    File.writefile(path, format("mode lib\n", declarations, roundtrip,
+        "message := format(\"guest \", \"enum payload\")\n",
+        "query := proc(mut value: FrameReply, action: I64) returns FrameReply throws FrameReply, TiledBufferError { h := tiled_current_buffer()?; text := tiled_buffer_text(h)?; value = FrameReply.Name(format(\"seen \", text)); ",
+        "if action == 1 { throw FrameReply.Name(message.substr(6, 12)) }; if action == 2 { tiled_buffer_replace(h, 999, 0, \"bad\")? }; return FrameReply.Info(FrameInfo(handle = h, label = text)) }\ninit := proc() { noop_proc() }\n"))
+    mut vm := TilVm.new(TILED_SDK); mut guests := EditorGuestCommands()
+    failure := tiled_load_init(vm, guests, path); if failure.is_some() { panic(failure.unwrap().to_str()) }
+    mut echo := vm.lookup("roundtrip", FrameRoundtrip)!
+    mut saved := Vec(Tuple).new()
+    for value : FrameReply in array(FrameReply, FrameReply.Empty, FrameReply.Name(format("host ", "name")), FrameReply.Info(FrameInfo(handle = 42, label = "host record"))) {
+        mut args := Tuple.new(); args.push(FrameReply, own value.clone())
+        result := echo.call(args)!; ref actual : FrameReply = result.get(0); assert(actual == value)
+        saved.push(own result)
+    }
+    live_editor_begin("", "native buffer")
+    mut callback := vm.lookup("query", FrameQuery)!
+    mut kept := FrameReply.Empty; mut kept_native := TiledBufferError(); mut returned := FrameReply.Empty
+    for action in 0..3 {
+        mut args := Tuple.new(); args.push(FrameReply, own FrameReply.Empty); args.push(I64, own action.clone())
+        mut caught : I64 = 0
+        result := call_throwing(FrameQuery)(callback, args)?
+        catch (err: FrameReply) { kept = err.clone(); caught = 1 }
+        catch (err: TiledBufferError) { kept_native = err.clone(); caught = 2 }
+        catch (err: TilVmError) { panic(err.to_str()) }
+        assert(caught == action)
+        ref copied_back : FrameReply = args.get(0); assert(copied_back == FrameReply.Name("seen native buffer"))
+        if action == 0 { ref value : FrameReply = result.get(0); returned = value.clone() }
+    }
+    own callback.delete(); own echo.delete(); own guests.delete(); own vm.delete(); live_editor_close()
+    ref empty : FrameReply = saved[0].get(0); assert(empty == FrameReply.Empty)
+    ref name : FrameReply = saved[1].get(0); assert(name == FrameReply.Name("host name"))
+    ref record : FrameReply = saved[2].get(0); assert(record == FrameReply.Info(FrameInfo(handle = 42, label = "host record")))
+    assert(kept == FrameReply.Name("enum payload") && kept_native.message.contains("outside"))
+    switch returned { case .Info(info): assert(info.handle > 0 && info.label == "native buffer") case: panic("wrong enum return variant") }
+    for invalid : Str in array(Str, declarations.replace("enum(U8)", "enum(U16)"), declarations.replace("Empty = 3", "Empty = 4"), declarations.replace("handle: I64", "handle: I32")) {
+        File.writefile(path, format("mode lib\n", invalid, roundtrip, "init := proc() { noop_proc() }\n"))
+        mut bad_vm := TilVm.new(TILED_SDK); mut bad_guests := EditorGuestCommands()
+        bad_load := tiled_load_init(bad_vm, bad_guests, path); if bad_load.is_some() { panic(bad_load.unwrap().to_str()) }
+        mut rejected := false
+        bad_vm.lookup("roundtrip", FrameRoundtrip)?
+        catch (err: TilVmError) { rejected = err.to_str().contains("shared callback argument schema") }
+        assert(rejected); own bad_guests.delete(); own bad_vm.delete()
+    }
+    println("PASS: shared tagged enum arguments/results, Str/record payload ownership, mut copy-back on success/errors, typed enum/native errors and schema validation with real live-buffer calls")
+}

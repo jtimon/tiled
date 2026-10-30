@@ -162,6 +162,10 @@ Text editing includes [[file:undo.org][branching undo and a tree browser]]: =und
   =tab-next=, =tab-previous=, =tab-recent=, =tab-last=, =tab-rename= and =tab-switch=.
   =C-x t= is their prefix; =C-x C-t= creates an embedded terminal. =new-draft=
   creates a buffer independently of layout tabs.
+- Frame commands in Tiled: =switch-to-buffer-other-frame= (=C-x 5 b=),
+  =make-frame-command= (=C-x 5 2=), =delete-frame= (=C-x 5 0=) and =other-frame=
+  (=C-x 5 o=). Frames share buffers/undo/jobs while retaining their own layouts
+  and input state; see [[file:frames.org][multiple frames]].
 - Tiled: =save-buffer=, =find-file=, =switch-buffer=, =list-buffers=,
   =kill-buffer=, =new-terminal=, =split-below=, =split-right=, =other-view=,
   =close-view=, =only-view=, =send-prefix= (literal Ctrl-X), =set-mark=, =cut=,

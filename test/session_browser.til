@@ -45,7 +45,7 @@ main := proc() {
     File.writefile(format(directory, "/fallback.session.previous"), valid)
     File.writefile(format(directory, "/orphan.session.previous"), valid)
     File.writefile(format(directory, "/invalid.session"), "not a checkpoint")
-    File.writefile(format(directory, "/future.session"), valid.replace("tiled-session-4", "tiled-session-9"))
+    File.writefile(format(directory, "/future.session"), valid.replace("tiled-session-5", "tiled-session-9"))
     File.writefile(format(directory, "/legacy.session"), legacy())
     File.writefile(format(directory, "/idle.session"), valid)
     File.writefile(format(directory, "/idle.session.lock"), "leftover lock filename")

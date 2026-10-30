@@ -3,8 +3,9 @@
 [[file:../README.org][Tiled]] | [[file:progress.org][Progress]] | [[file:keybindings.org][Commands and keybindings]]
 
 The editor now has separate buffers, views and a binary split-layout tree,
-implemented in [[file:../src/editor_model.til][src/editor_model.til]]. It displays them inside one GUI window.
-Desktop window management and multiple OS-level frames remain future work.
+implemented in [[file:../src/editor_model.til][src/editor_model.til]]. Multiple native [[file:frames.org][frames]] share
+that live workspace while retaining independent layouts/input. Desktop window
+management remains future work.
 
 The live workspace now has a single native owner in =src/live_editor.til=;
 the GUI borrows that state. A small [[file:live-buffers.org][shared live-buffer API]] routes native and
@@ -63,7 +64,10 @@ This includes inactive layout tabs. Their trees live in the same reusable node
 arena; switching changes the active root/focus. Closing a layout tab releases
 its windows without killing buffers or terminal processes. Layout snapshots
 contain references/model state, never native resource owners.
-=C-x 5= is deferred until Tiled supports multiple OS-level frames.
+=C-x 5 b= selects a buffer in an eligible existing window or a new frame;
+=C-x 5 2= always creates a frame, =C-x 5 0= deletes one, and =C-x 5 o= cycles.
+Deleting frames preserves buffers/jobs; final-window close and =C-x C-c= use
+application-wide exit confirmation. See [[file:frames.org][frame behavior and ownership]].
 
 [[file:../src/minibuffer.til][The minibuffer model]] handles prompt text, filtering, selection and completion.
 [[file:../src/editor_buffers.til][Buffer commands]] supply candidates and interpret acceptance/confirmation.
@@ -99,7 +103,7 @@ visible pane), so mirrored panes cannot fight over PTY dimensions. Input is
 routed once by the host. See [[file:terminal.org][terminal architecture and follow-ups]].
 
 Both hosts use the headless =TabGroup= for ordering non-owning resource references
-and the same tab-bar adapter. Editor groups belong to pane nodes, not buffers.
+and the same tab-bar adapter. Editor layout-tab groups belong to frames, not buffers.
 Session records translate their references to stable IDs, while native process
 handles remain host-owned. See [[file:tabs.org][tabs and their lifecycle]].
 

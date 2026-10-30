@@ -89,6 +89,14 @@ EditorTab := struct {
     name := "" // Empty follows the selected buffer name.
     visited : I64 = 0
 }
+EditorFrame := struct {
+    id : I64 = 1
+    alive := true
+    tabs := TabGroup() // The active frame's order lives in EditorState.tab_order.
+    current_tab : USize = 0
+    rect := EditorRect(width = 800, height = 600)
+    maximized := false
+}
 
 editor_buffer_name := func(buffer: EditorBuffer) returns Str {
     if buffer.terminal >= 0 { return buffer.terminal_name.clone() }
@@ -181,6 +189,10 @@ EditorState := struct {
     current_tab : USize = 0
     next_tab_id : I64 = 2
     tab_visit : I64 = 0
+    frames := Vec(EditorFrame).new()
+    current_frame : USize = 0
+    selected_frame : USize = 0
+    next_frame_id : I64 = 2
     edit_time_ms : I64 = 0
     undo_serial : I64 = 0
     undo_token : I64 = 0
@@ -194,7 +206,85 @@ namespace:
         nodes.push(own EditorNode(session_id = 2, tabs = TabGroup.single(0)))
         mut state := EditorState(buffers = buffers, nodes = nodes)
         state.frame_tabs.push(own EditorTab())
+        state.frames.push(own EditorFrame())
         return state
+    }
+
+    live_frames := func(self: EditorState) returns Vec(USize) {
+        mut ids := Vec(USize).new()
+        for i in 0..self.frames.len() { if self.frames[i].alive { ids.push(own i) } }
+        return ids
+    }
+    frame_tab := func(self: EditorState, frame: USize) returns USize {
+        if frame == self.current_frame { return self.current_tab }
+        return self.frames[frame].current_tab
+    }
+    frame_tab_order := func(self: EditorState, frame: USize) returns Vec(USize) {
+        if frame == self.current_frame { return self.tab_order.items.clone() }
+        return self.frames[frame].tabs.items.clone()
+    }
+    frame_focus := func(self: EditorState, frame: USize) returns USize {
+        if frame == self.current_frame { return self.focused }
+        return self.frame_tabs[self.frames[frame].current_tab].focused
+    }
+    activate_frame := func(mut self: EditorState, frame: USize) {
+        assert(self.frames[frame].alive)
+        if frame == self.current_frame { return }
+        ref mut tab : EditorTab = self.frame_tabs[self.current_tab]; tab.focused = self.focused
+        ref mut old : EditorFrame = self.frames[self.current_frame]
+        old.current_tab = self.current_tab; swap(TabGroup, self.tab_order, old.tabs)
+        ref mut next : EditorFrame = self.frames[frame]
+        self.current_tab = next.current_tab; swap(TabGroup, self.tab_order, next.tabs)
+        self.current_frame = frame.clone(); self.focused = self.frame_tabs[self.current_tab].focused
+    }
+    select_frame := func(mut self: EditorState, frame: USize) {
+        if frame != self.selected_frame { self.edit_boundary() }
+        self.activate_frame(frame); self.selected_frame = frame.clone()
+    }
+    new_frame := func(mut self: EditorState, buffer: USize) returns USize {
+        assert(self.buffers[buffer].alive)
+        self.edit_boundary()
+        mut view := EditorView(buffer = buffer.clone())
+        if self.nodes[self.focused].view.buffer == buffer { view = self.nodes[self.focused].view.clone() }
+        else { for previous : EditorView in self.nodes[self.focused].history { if previous.buffer == buffer { view = previous.clone(); break } } }
+        view.dragging = false; view.image.dragging = false
+        root := self.add_node(EditorNode(view = view, tabs = TabGroup.single(buffer)))
+        tab := self.frame_tabs.len(); self.frame_tabs.push(own EditorTab(id = self.next_tab_id, root = root.clone(), focused = root.clone()))
+        self.next_tab_id++
+        mut id : USize = 0; while id < self.frames.len() { if !self.frames[id].alive { break }; id++ }
+        mut rect := self.frames[self.current_frame].rect.clone(); rect.x = rect.x + 40; rect.y = rect.y + 40
+        frame := EditorFrame(id = self.next_frame_id, current_tab = tab.clone(), tabs = TabGroup.single(tab), rect = rect)
+        self.next_frame_id++
+        if id == self.frames.len() { self.frames.push(own frame) } else { self.frames.set(id, own frame)! }
+        self.select_frame(id); return id
+    }
+    // Emacs's reuse-window action excludes the originating selected window.
+    switch_buffer_other_frame := func(mut self: EditorState, buffer: USize) returns USize {
+        origin := self.focused
+        for frame : USize in self.live_frames() {
+            mut windows := Vec(USize).new(); self.collect_views(self.frame_tabs[self.frame_tab(frame)].root, windows)
+            for window : USize in windows {
+                if window == origin { continue }
+                if self.nodes[window].view.buffer == buffer {
+                    self.select_frame(frame); self.focused = window.clone(); return frame.clone()
+                }
+            }
+        }
+        return self.new_frame(buffer)
+    }
+    close_frame := func(mut self: EditorState, frame: USize) returns Bool {
+        if self.live_frames().len() == 1 { return false }
+        order := self.frame_tab_order(frame)
+        if self.current_frame == frame {
+            for other : USize in self.live_frames() { if other != frame { self.activate_frame(other); break } }
+        }
+        for id : USize in order {
+            self.discard_layout(self.frame_tabs[id].root)
+            ref mut tab : EditorTab = self.frame_tabs[id]; tab.alive = false
+        }
+        ref mut removed : EditorFrame = self.frames[frame]; removed.alive = false; removed.tabs = TabGroup()
+        if self.selected_frame == frame { self.selected_frame = self.current_frame }
+        return true
     }
 
     root := func(self: EditorState) returns USize { return self.frame_tabs[self.current_tab].root }
@@ -372,6 +462,11 @@ namespace:
     all_views := func(self: EditorState) returns Vec(USize) {
         mut out := Vec(USize).new()
         for index in 0..self.nodes.len() { if self.nodes[index].alive && self.nodes[index].first < 0 { out.push(own index) } }
+        return out
+    }
+    visible_views := func(self: EditorState) returns Vec(USize) {
+        mut out := Vec(USize).new()
+        for frame : USize in self.live_frames() { self.collect_views(self.frame_tabs[self.frame_tab(frame)].root, out) }
         return out
     }
 

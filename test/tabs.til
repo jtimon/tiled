@@ -7,7 +7,7 @@ corrupt_field := func(bytes: Str, at: USize, value: Str) returns Str {
     while reader.position < reader.data.len() {
         field := reader.take(); if index == at { writer.put(value) } else { writer.put(field) }; index++
     }
-    return writer.finish(4)
+    return writer.finish(5)
 }
 main := proc() {
     mut editor := EditorState.new("", "one")
@@ -34,7 +34,7 @@ main := proc() {
     editor.tabs_visible = false
     bytes := EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())
     restored := EditorCheckpoint.decode(bytes)
-    assert(restored.error == "" && restored.version == 4 && !restored.editor.tabs_visible)
+    assert(restored.error == "" && restored.version == 5 && !restored.editor.tabs_visible)
     assert(restored.editor.tab_order.items.len() == 3 && restored.editor.all_views().len() == 4)
     assert(restored.editor.current_tab == 0 && restored.editor.tab_name(0) == "Named layout")
     mut reopened := restored.editor.clone(); reopened.select_tab(1); assert(reopened.views().len() == 2)

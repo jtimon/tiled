@@ -13,6 +13,8 @@ typedef void (*EditorKeyCallback)(GLFWwindow *, int, int, int, int);
 typedef void (*WindowCharModsCallback)(GLFWwindow *, unsigned int, int);
 typedef void (*EditorCloseCallback)(GLFWwindow *);
 typedef void (*EditorScrollCallback)(GLFWwindow *, double, double);
+typedef void (*EditorMouseCallback)(GLFWwindow *, int, int, int);
+typedef void (*EditorFocusCallback)(GLFWwindow *, int);
 extern GLFWwindow *glfwGetCurrentContext(void);
 extern EditorKeyCallback glfwSetKeyCallback(GLFWwindow *, EditorKeyCallback);
 extern WindowCharModsCallback glfwSetCharModsCallback(GLFWwindow *, WindowCharModsCallback);
@@ -26,6 +28,18 @@ extern int glfwGetKey(GLFWwindow *, int);
 extern int glfwGetKeyScancode(int);
 extern int glfwGetPlatform(void);
 extern void glfwGetCursorPos(GLFWwindow *, double *, double *);
+extern EditorMouseCallback glfwSetMouseButtonCallback(GLFWwindow *, EditorMouseCallback);
+extern EditorFocusCallback glfwSetWindowFocusCallback(GLFWwindow *, EditorFocusCallback);
+typedef void (*EditorGLProc)(void);
+extern EditorGLProc glfwGetProcAddress(const char *);
+
+// A shared texture must finish its producer-context work before another
+// context presents it. The editor's rendering/lifecycle policy remains in Til.
+void window_finish_surface(void)
+{
+    EditorGLProc finish = glfwGetProcAddress("glFinish");
+    if (finish) finish();
+}
 
 // Window-system facts for host placement; the sizing policy lives in Til.
 void window_placement_data(int32_t monitor, int32_t *x, int32_t *y,
@@ -42,7 +56,7 @@ void window_placement_data(int32_t monitor, int32_t *x, int32_t *y,
     glfwGetWindowFrameSize(glfwGetCurrentContext(), left, top, right, bottom);
 }
 
-typedef struct { int key, mods, action; float x, y, dx, dy; } EditorKeyEvent;
+typedef struct { GLFWwindow *window; int key, mods, action; float x, y, dx, dy; } EditorKeyEvent;
 static EditorKeyCallback raylib_key_callback;
 static WindowCharModsCallback previous_char_mods_callback;
 static EditorCloseCallback previous_close_callback;
@@ -50,6 +64,23 @@ static EditorScrollCallback previous_scroll_callback;
 static EditorKeyEvent current_event;
 static EditorKeyEvent *events;
 static size_t count, capacity, cursor;
+typedef struct EditorWindowInput {
+    GLFWwindow *window;
+    int enabled;
+    unsigned char pressed[8], down[8];
+    struct EditorWindowInput *next;
+} EditorWindowInput;
+static GLFWwindow *primary_window, *input_window;
+static EditorWindowInput *window_inputs;
+static EditorMouseCallback previous_mouse_callback;
+static EditorFocusCallback previous_focus_callback;
+static int multi_frame_input;
+static EditorWindowInput *editor_window_input(GLFWwindow *window)
+{
+    for (EditorWindowInput *p = window_inputs; p; p = p->next)
+        if (p->window == window) return p;
+    return NULL;
+}
 
 #if defined(__linux__)
 typedef struct { int max_keypermod; unsigned char *modifiermap; } EditorModifierMap;
@@ -116,8 +147,10 @@ static int editor_wheel_modifiers(GLFWwindow *window)
     return mods;
 }
 
-static void editor_push_event(int key, int mods, int action)
+static int editor_push_event(GLFWwindow *window, int key, int mods, int action)
 {
+    EditorWindowInput *input = editor_window_input(window);
+    if (!input || !input->enabled) return 0;
     if (count == capacity) {
         size_t next_capacity = capacity ? capacity * 2 : 32;
         EditorKeyEvent *next = realloc(events, next_capacity * sizeof(*events));
@@ -125,15 +158,16 @@ static void editor_push_event(int key, int mods, int action)
         events = next;
         capacity = next_capacity;
     }
-    events[count++] = (EditorKeyEvent){.key = key, .mods = mods, .action = action};
+    events[count++] = (EditorKeyEvent){.window = window, .key = key, .mods = mods, .action = action};
+    return 1;
 }
 
 static void editor_scroll_callback(GLFWwindow *window, double dx, double dy)
 {
-    if (previous_scroll_callback) previous_scroll_callback(window, dx, dy);
+    if (window == primary_window && previous_scroll_callback) previous_scroll_callback(window, dx, dy);
     double x, y;
     glfwGetCursorPos(window, &x, &y);
-    editor_push_event(1, editor_wheel_modifiers(window), 6);
+    if (!editor_push_event(window, 1, editor_wheel_modifiers(window), 6)) return;
     events[count - 1].x = (float)x; events[count - 1].y = (float)y;
     events[count - 1].dx = (float)dx; events[count - 1].dy = (float)dy;
 }
@@ -141,44 +175,124 @@ static void editor_scroll_callback(GLFWwindow *window, double dx, double dy)
 static void editor_key_callback(GLFWwindow *window, int key, int scancode,
                                 int action, int mods)
 {
-    raylib_key_callback(window, key, scancode, action, mods);
+    if (window == primary_window) raylib_key_callback(window, key, scancode, action, mods);
     if (action == 0 || key <= 0) return;
-    editor_push_event(key, mods, action);
+    editor_push_event(window, key, mods, action);
 }
 
 static void window_char_callback(GLFWwindow *window, unsigned int codepoint, int mods)
 {
-    if (previous_char_mods_callback) previous_char_mods_callback(window, codepoint, mods);
+    if (window == primary_window && previous_char_mods_callback) previous_char_mods_callback(window, codepoint, mods);
     // Action 3 distinguishes text from GLFW press/repeat. Retaining callback
     // order keeps a prompt's opening key, typed text and Enter unambiguous.
     // Unlike the plain char callback, this also delivers Alt-modified text.
     // Raylib's original plain callback remains installed for its own queue.
-    editor_push_event((int)codepoint, mods, 3);
+    editor_push_event(window, (int)codepoint, mods, 3);
 }
 
 static void editor_window_close_callback(GLFWwindow *window)
 {
     // GLFW allows no close callback. Its close flag is set before this call;
     // defer that decision until earlier queued text has reached the buffers.
-    if (previous_close_callback) previous_close_callback(window);
+    if (window == primary_window && previous_close_callback) previous_close_callback(window);
     glfwSetWindowShouldClose(window, 0);
-    editor_push_event(1, 0, 4);
+    editor_push_event(window, 1, 0, 4);
+}
+
+static void editor_mouse_callback(GLFWwindow *window, int button, int action, int mods)
+{
+    if (window == primary_window && previous_mouse_callback) previous_mouse_callback(window, button, action, mods);
+    EditorWindowInput *p = editor_window_input(window);
+    if (!p || !p->enabled || button < 0 || button >= 8) return;
+    p->down[button] = action != 0;
+    if (action == 1) p->pressed[button] = 1;
+}
+static void editor_focus_callback(GLFWwindow *window, int focused)
+{
+    if (window == primary_window && previous_focus_callback) previous_focus_callback(window, focused);
+    if (multi_frame_input) editor_push_event(window, 1, focused, 8);
+}
+void window_attach_input(GLFWwindow *window)
+{
+    if (editor_window_input(window)) return;
+    EditorWindowInput *p = calloc(1, sizeof(*p));
+    if (!p) abort();
+    p->window = window; p->enabled = 1; p->next = window_inputs; window_inputs = p;
+    if (window != primary_window) {
+        multi_frame_input = 1;
+        glfwSetKeyCallback(window, editor_key_callback);
+        glfwSetCharModsCallback(window, window_char_callback);
+        glfwSetWindowCloseCallback(window, editor_window_close_callback);
+        glfwSetScrollCallback(window, editor_scroll_callback);
+        glfwSetMouseButtonCallback(window, editor_mouse_callback);
+        glfwSetWindowFocusCallback(window, editor_focus_callback);
+    }
+}
+void window_select_input(GLFWwindow *window) { input_window = window; }
+void window_drop_input(GLFWwindow *window)
+{
+    for (size_t i = cursor; i < count; ++i) if (events[i].window == window) events[i].key = 0;
+}
+void window_suspend_input(GLFWwindow *window)
+{
+    window_drop_input(window);
+    EditorWindowInput *p = editor_window_input(window);
+    if (p) p->enabled = 0;
+}
+void window_detach_input(GLFWwindow *window)
+{
+    window_drop_input(window);
+    EditorWindowInput **at = &window_inputs;
+    while (*at) {
+        EditorWindowInput *p = *at;
+        if (p->window == window) { *at = p->next; free(p); break; }
+        at = &p->next;
+    }
+    if (input_window == window) input_window = primary_window;
+}
+void *window_pending_input(void)
+{
+    while (cursor < count && events[cursor].key == 0) ++cursor;
+    return cursor < count ? events[cursor].window : NULL;
+}
+void window_finish_input_cycle(void)
+{
+    for (EditorWindowInput *p = window_inputs; p; p = p->next)
+        for (int i = 0; i < 8; ++i) p->pressed[i] = 0;
+}
+void window_mouse_position(float *x, float *y)
+{
+    double px = 0, py = 0;
+    GLFWwindow *window = input_window ? input_window : glfwGetCurrentContext();
+    if (window) glfwGetCursorPos(window, &px, &py);
+    *x = (float)px; *y = (float)py;
+}
+int32_t window_mouse_button(int32_t button, int32_t pressed)
+{
+    EditorWindowInput *p = editor_window_input(input_window);
+    if (!p || button < 0 || button >= 8) return -1;
+    return pressed ? p->pressed[button] : p->down[button];
 }
 
 void window_init_input(void)
 {
     GLFWwindow *window = glfwGetCurrentContext();
     if (!window) { fputs("Tiled: no GLFW window\n", stderr); abort(); }
+    primary_window = input_window = window;
     raylib_key_callback = glfwSetKeyCallback(window, editor_key_callback);
     if (!raylib_key_callback) { fputs("Tiled: no raylib key callback\n", stderr); abort(); }
     previous_char_mods_callback = glfwSetCharModsCallback(window, window_char_callback);
     previous_close_callback = glfwSetWindowCloseCallback(window, editor_window_close_callback);
     previous_scroll_callback = glfwSetScrollCallback(window, editor_scroll_callback);
+    previous_mouse_callback = glfwSetMouseButtonCallback(window, editor_mouse_callback);
+    previous_focus_callback = glfwSetWindowFocusCallback(window, editor_focus_callback);
+    window_attach_input(window);
 }
 
 int32_t window_next_event(int32_t *mods, int32_t *action)
 {
-    if (cursor == count) { cursor = count = 0; *mods = *action = 0; return 0; }
+    if (!window_pending_input()) { cursor = count = 0; *mods = *action = 0; return 0; }
+    if (events[cursor].window != input_window) { *mods = *action = 0; return 0; }
     EditorKeyEvent event = events[cursor++];
     current_event = event;
     *mods = event.mods;
@@ -194,10 +308,15 @@ void window_event_pointer(float *x, float *y, float *dx, float *dy)
 
 void window_close_input(void)
 {
-    glfwSetKeyCallback(glfwGetCurrentContext(), raylib_key_callback);
-    glfwSetCharModsCallback(glfwGetCurrentContext(), previous_char_mods_callback);
-    glfwSetWindowCloseCallback(glfwGetCurrentContext(), previous_close_callback);
-    glfwSetScrollCallback(glfwGetCurrentContext(), previous_scroll_callback);
+    glfwSetKeyCallback(primary_window, raylib_key_callback);
+    glfwSetCharModsCallback(primary_window, previous_char_mods_callback);
+    glfwSetWindowCloseCallback(primary_window, previous_close_callback);
+    glfwSetScrollCallback(primary_window, previous_scroll_callback);
+    glfwSetMouseButtonCallback(primary_window, previous_mouse_callback);
+    glfwSetWindowFocusCallback(primary_window, previous_focus_callback);
+    while (window_inputs) { EditorWindowInput *next = window_inputs->next; free(window_inputs); window_inputs = next; }
+    primary_window = input_window = NULL;
+    multi_frame_input = 0;
     free(events);
 #if defined(__linux__)
     if (modifier_display) modifier_display_close(modifier_display);

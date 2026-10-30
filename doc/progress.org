@@ -4,11 +4,18 @@
 
 ** Implemented and exercised
 
+- [[file:frames.org][Native editor frames]] share live buffers/undo, one configuration VM and
+  terminal owners. =C-x 5 b= reuses an eligible displayed buffer window or opens
+  a frame, =C-x 5 2= explicitly creates, =C-x 5 0= deletes, and =C-x 5 o= cycles.
+  Frame-local layouts/input/prompts survive independent use; closing a frame
+  preserves buffers/jobs. Version-5 checkpoints restore all frames and per-frame
+  tabs/geometry/selection. Real multi-frame GUI and ASAN model checks pass.
+
 - [[file:tabs.org][Emacs-style frame tabs]] now use one optional bar of saved window layouts,
   disabled by default, with =M-x tab-bar-mode= and live init/reload visibility.
   New/duplicate/switch/rename/reorder/close commands preserve shared buffers and
   processes; closing tabs does not kill resources. There are no per-view buffer
-  bars. Version-4 checkpoints retain all layouts/focus/history/zoom and read
+  bars. Current checkpoints retain all layouts/focus/history/zoom and read
   earlier workspaces as one tab. =C-x t= is the tab prefix; new terminals use
   =C-x C-t=. ASAN/model, GUI, session/recovery and relocated-install checks pass.
 
@@ -30,12 +37,15 @@
   in version 3 retain numeric validation in current checkpoints; isolated
   model and real close/reopen tests cover the new state.
 
-- Installed Til =0.0.1-9bc23073e= builds both hosts. Its completed borrowed-container
+- Installed Til =0.0.1-6eed1697a= builds both hosts. Shared enum callback arguments,
+  results, mutable copy-back and declared errors pass ASAN with real live-buffer
+  calls and owned payloads after VM teardown. Its completed borrowed-container
   support passes application ownership/session regressions without source changes.
   The SDK's named-signature multiple-error callback adapter passes ASAN with real
   live-buffer calls, checked schemas, owned errors and panic/exit recovery.
-  Startup, Unicode, zoom/session/terminal GUI paths, shared-library consumers,
-  relocated installation and build-cache invalidation also pass. See [[file:../issues/fixed/41.org][SDK verification]].
+  Unicode, zoom/session/terminal GUI paths, live reload and relocated installation
+  also pass. See [[file:../issues/fixed/45.org][enum/SDK verification]]; [[file:../issues/fixed/41.org][the earlier SDK check]] additionally
+  covered independent shared-library consumers and build-cache invalidation.
   General guest commands accept =throws TiledBufferError= and propagate checked live-buffer errors via
   the SDK's typed retained-callback adapter. Existing nonthrowing commands keep
   their registration API; partial edits remain grouped for undo. See [[file:live-buffers.org][live buffers]].
@@ -146,7 +156,7 @@
 selection/creation/closing/reordering and Ctrl-Shift-B visibility. Tilminal owns
 independent sessions and pumps hidden output; Tiled's frame tabs retain independent
 layouts of shared buffers. Versioned checkpoints retain tabs and read older
-sessions; Tiled writes version 4, while tilminal continues writing version 2.
+sessions; Tiled writes version 5, while tilminal continues writing version 2.
 
 Default [[file:sessions.org][workspace persistence]] now restores files, recoverable unsaved text,
 split/focus/history state and frame geometry. Both hosts use shared versioned

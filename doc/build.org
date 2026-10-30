@@ -30,6 +30,11 @@ errors through the named-signature adapter, native/guest library sharing, GUI
 startup/zoom/recovery/terminals, relocated packaging and build-cache invalidation.
 See [[file:tilvm.org][TilVm integration]] and [[file:../issues/fixed/41.org][the verification record]].
 
+Installed =6eed1697a= builds both hosts and the multiple-frame host using its
+matching public GLFW/rlgl archive. ASAN checks cover shared enum callback
+arguments/results/errors and the existing configuration/session ownership paths.
+See [[file:frames.org][frames]] and [[file:tilvm.org][callback verification]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

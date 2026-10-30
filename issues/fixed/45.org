@@ -1,0 +1,32 @@
+# priority: medium
+# category: cleanups
+** FIXED #45 Verify installed Til enum callback support
+
+Resolution: both hosts and the new shared-buffer frame host build and pass
+targeted verification with /usr/local/bin/til 0.0.1-6eed1697a and its matching
+installed SDK. make.til regenerated doc/til-dependency.org from the actual build.
+No SDK compatibility fixes were needed for the existing callback contracts.
+
+Added test/guest_enum_callbacks.til. A checked retained callback reads the real
+live buffer and exchanges explicit-tag U8 enums with empty, Str and flat-record
+payloads. It verifies ordinary arguments/results, mut copy-back on success and
+declared enum/native throws, independently owned strings/record results/errors
+after VM teardown and rejection of tag-width/value/record-field mismatches.
+The test passes ASAN with empty runtime PATH. Documentation now describes the
+SDK enum boundary while keeping Tiled's production command contracts explicit.
+
+Both hosts built. ASAN frame/layout/Unicode/session/configuration/live-buffer
+and single-/multiple-error callback checks passed. The real multi-frame test,
+terminal pixel/input, clipboard, zoom/session/configuration reload, automatic
+resume and relocated-install GUI checks passed with the new SDK; see #44 for
+the detailed commands/scopes. All fixtures are private under tmp/.
+
+*** Original scope
+
+The installed compiler/SDK now reports 0.0.1-6eed1697a. Verify shared enum
+arguments/results, mutable copy-back, declared enum errors, payload ownership
+after VM teardown and schema rejection using the installed public TilVm API.
+Rebuild both hosts and run relevant frame/configuration/resource regressions.
+Keep Tiled's command registry's existing declared contracts explicit.
+
+Related: [[file:44.org][#44 shared-buffer frames]].

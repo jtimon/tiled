@@ -22,7 +22,7 @@ namespace:
             fonts.ui.include(buffer.filename); fonts.ui.include(editor_buffer_name(buffer)); fonts.ui.include(buffer.recovery_note)
         }
         fonts.error = fonts.ui.try_refresh(); if fonts.error.len() > 0 { return fonts }
-        for index : USize in editor.views() {
+        for index : USize in editor.visible_views() {
             ref view : EditorView = editor.nodes[index].view
             ref buffer : EditorBuffer = editor.buffers[view.buffer]
             if buffer.terminal >= 0 || view.image.showing(buffer.filename) { continue }

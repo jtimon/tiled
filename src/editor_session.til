@@ -7,7 +7,7 @@ EditorCheckpoint := struct {
     editor := EditorState.new("", "")
     frame := SessionFrame()
     error := ""
-    version : I64 = 4
+    version : I64 = 5
 namespace:
     valid_zoom := func(view: EditorView) returns Bool {
         ref image : ImageViewport = view.image
@@ -43,16 +43,21 @@ namespace:
     encode := func(editor: EditorState, frame: SessionFrame, outputs: Vec(SessionTerminalOutput), discarded: Vec(USize)) returns Str {
         // Refuse states beyond the reader's documented bounds rather than
         // publishing a checkpoint that this version cannot reopen.
-        if editor.live_buffers().len() > 10000 || editor.all_views().len() > 5000 || editor.tab_order.items.len() > 10000 { return "" }
+        if editor.live_buffers().len() > 10000 || editor.all_views().len() > 5000 || editor.live_frames().len() > 64 { return "" }
         for index : USize in editor.all_views() {
             ref node : EditorNode = editor.nodes[index]
             if node.history.len() > 10000 || !EditorCheckpoint.valid_zoom(node.view) { return "" }
             for view : EditorView in node.history { if !EditorCheckpoint.valid_zoom(view) { return "" } }
         }
         mut w := SessionWriter()
-        w.put("editor"); frame.write(w)
+        mut selected_geometry := frame.clone()
+        if editor.selected_frame != editor.current_frame {
+            ref selected : EditorFrame = editor.frames[editor.selected_frame]
+            selected_geometry = SessionFrame(x = selected.rect.x.cast(I64), y = selected.rect.y.cast(I64), width = selected.rect.width.cast(I64), height = selected.rect.height.cast(I64), maximized = selected.maximized)
+        }
+        w.put("editor"); selected_geometry.write(w)
         if editor.tabs_visible { w.number(1) } else { w.number(0) }
-        w.number(editor.next_session_id); w.number(editor.nodes[editor.focused].session_id)
+        w.number(editor.next_session_id); w.number(editor.nodes[editor.frame_focus(editor.selected_frame)].session_id)
         w.number(editor.live_buffers().len().to_i64())
         for index : USize in editor.live_buffers() {
             ref buffer : EditorBuffer = editor.buffers[index]
@@ -81,17 +86,30 @@ namespace:
             w.put(directory)
             w.number(buffer.text_scale.amount)
         }
-        w.number(editor.tab_order.items.len().to_i64()); w.number(editor.next_tab_id)
-        w.number(editor.frame_tabs[editor.current_tab].id); w.number(editor.tab_visit)
-        for id : USize in editor.tab_order.items {
+        mut order := Vec(USize).new()
+        for frame_id : USize in editor.live_frames() { for id : USize in editor.frame_tab_order(frame_id) { order.push(own id.clone()) } }
+        w.number(order.len().to_i64()); w.number(editor.next_tab_id)
+        w.number(editor.frame_tabs[editor.frame_tab(editor.selected_frame)].id); w.number(editor.tab_visit)
+        for id : USize in order {
             ref tab : EditorTab = editor.frame_tabs[id]
             w.number(tab.id); w.put(tab.name); w.number(tab.visited)
             mut focused := tab.focused; if id == editor.current_tab { focused = editor.focused }
             w.number(editor.nodes[focused].session_id)
             EditorCheckpoint.write_node(w, editor, tab.root)
         }
+        w.number(editor.next_frame_id); w.number(editor.frames[editor.selected_frame].id); w.number(editor.live_frames().len().to_i64())
+        for id : USize in editor.live_frames() {
+            ref saved : EditorFrame = editor.frames[id]
+            w.number(saved.id)
+            mut geometry := SessionFrame(x = saved.rect.x.cast(I64), y = saved.rect.y.cast(I64), width = saved.rect.width.cast(I64), height = saved.rect.height.cast(I64), maximized = saved.maximized)
+            if id == editor.current_frame { geometry = frame.clone() }
+            geometry.write(w)
+            w.number(editor.frame_tabs[editor.frame_tab(id)].id)
+            tabs := editor.frame_tab_order(id); w.number(tabs.len().to_i64())
+            for tab : USize in tabs { w.number(editor.frame_tabs[tab].id) }
+        }
         w.put("end")
-        return w.finish(4)
+        return w.finish(5)
     }
     claim := func(mut r: SessionReader, mut ids: Vec(I64), limit: I64) returns I64 {
         id := r.number()
@@ -223,6 +241,46 @@ namespace:
                     ref mut tab : EditorTab = out.editor.frame_tabs[0]; tab.focused = out.editor.focused
                 }
             }
+        }
+        if r.error.len() == 0 && r.version >= 5 {
+            out.editor.next_frame_id = r.number(9223372036854775806); selected := r.number(); count := r.number(64)
+            if count == 0 || out.editor.next_frame_id < 2 { r.error = "invalid frame count/counter" }
+            out.editor.frames.clear(); mut frame_ids := Vec(I64).new(); mut assigned := Vec(USize).new(); mut found := false
+            for _ in 0..count {
+                if r.error.len() > 0 { break }
+                id := EditorCheckpoint.claim(r, frame_ids, out.editor.next_frame_id)
+                geometry := SessionFrame.read(r); current := r.number(); tabs := r.number(10000)
+                if tabs == 0 { r.error = "frame has no layout tabs"; break }
+                mut saved := EditorFrame(id = id.clone(), rect = EditorRect(x = geometry.x.to_i32(), y = geometry.y.to_i32(), width = geometry.width.to_i32(), height = geometry.height.to_i32()), maximized = geometry.maximized)
+                mut current_found := false
+                for _ in 0..tabs {
+                    if r.error.len() > 0 { break }
+                    tab_id := r.number(); mut tab_index : I64 = -1
+                    for i in 0..out.editor.frame_tabs.len() { if out.editor.frame_tabs[i].id == tab_id { tab_index = i.to_i64(); break } }
+                    if tab_index < 0 { r.error = "frame references an absent tab"; break }
+                    for old : USize in assigned { if old.to_i64() == tab_index { r.error = "tab belongs to multiple frames" } }
+                    saved.tabs.add(tab_index.to_usize()); assigned.push(own tab_index.to_usize())
+                    if tab_id == current { saved.current_tab = tab_index.to_usize(); current_found = true }
+                }
+                if !current_found { r.error = "invalid frame current tab" }
+                if id == selected { out.editor.selected_frame = out.editor.frames.len(); found = true }
+                out.editor.frames.push(own saved)
+            }
+            if r.error.len() == 0 {
+                if !found || assigned.len() != out.editor.frame_tabs.len() { r.error = "invalid selected frame or unassigned tabs" }
+                else {
+                    ref mut selected_record : EditorFrame = out.editor.frames[out.editor.selected_frame]
+                    if selected_record.current_tab != out.editor.current_tab { r.error = "selected frame/tab mismatch" }
+                    out.editor.tab_order = selected_record.tabs.clone(); selected_record.tabs = TabGroup()
+                    out.editor.current_frame = out.editor.selected_frame
+                }
+            }
+        }
+        if r.error.len() == 0 && r.version < 5 {
+            ref mut original_frame : EditorFrame = out.editor.frames[out.editor.current_frame]
+            original_frame.current_tab = out.editor.current_tab
+            original_frame.rect = EditorRect(x = out.frame.x.to_i32(), y = out.frame.y.to_i32(), width = out.frame.width.to_i32(), height = out.frame.height.to_i32())
+            original_frame.maximized = out.frame.maximized
         }
         if r.error.len() == 0 { if r.take() != "end" { r.error = "incomplete workspace" } }
         r.done(); out.error = r.error.clone()
