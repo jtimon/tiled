@@ -1,0 +1,117 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+import("../src/editor_session")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(90) }
+chord := proc(display: Dynamic, key: UPtr) { send(display, 65507, 1); tap(display, key); send(display, 65507, 0); sleep_ms(90) }
+prefix := proc(display: Dynamic, key: UPtr, control: Bool = false) { chord(display, 120); if control { chord(display, key) } else { tap(display, key) } }
+mx := proc(display: Dynamic, name: Str) { send(display, 65513, 1); tap(display, 120); send(display, 65513, 0); type_text(display, name); sleep_ms(200) }
+focus := proc(display: Dynamic, window: UPtr) { sleep_ms(200); XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(100) }
+launch := proc(home: Str, args: ..Str) returns Cmd {
+    app := Cmd.new("./bin/tiled", ..args); app.env("HOME", home).env("XDG_CONFIG_HOME", "")
+    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout(); return app
+}
+image_history := func(node: EditorNode) returns EditorView {
+    for view : EditorView in node.history { if view.buffer == 1 { return view.clone() } }
+    return EditorView()
+}
+wait_state := proc(app: Cmd, pid: I64, path: Str, buffers: USize = 2, views: USize = 2,
+    buffer: I64 = -1, text_scale: I64 = -100, image_scale: I64 = -100, presentation: I64 = -2,
+    focused: I64 = -1, fitted: I64 = -1, panned: Bool = false) returns EditorCheckpoint {
+    for _ in 0..200 {
+        mut error : I32 = 0; bytes := workspace_read(path, error)
+        if error == 0 {
+            saved := EditorCheckpoint.decode(bytes)
+            if saved.error == "" && saved.editor.buffers.len() == buffers && saved.editor.views().len() == views {
+                ref view : EditorView = saved.editor.nodes[saved.editor.focused].view
+                mut matches := buffer < 0 || view.buffer.to_i64() == buffer
+                if focused >= 0 && saved.editor.focused.to_i64() != focused { matches = false }
+                if text_scale != -100 && saved.editor.buffers[0].text_scale.amount != text_scale { matches = false }
+                if image_scale != -100 && saved.editor.buffers[1].text_scale.amount != image_scale { matches = false }
+                if presentation != -2 && view.image.presentation != presentation { matches = false }
+                if fitted == 1 && !(view.image.fit && view.image.fit_upscale) { matches = false }
+                if fitted == 0 && view.image.fit { matches = false }
+                if panned && !(view.image.x == 40.0 && view.image.y == 40.0) { matches = false }
+                if matches { return saved }
+            }
+        }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, format("zoom setup did not reach expected checkpoint: buffer ", buffer.to_str(),
+        "; text scale ", text_scale.to_str(), "; source scale ", image_scale.to_str(), "; presentation ", presentation.to_str()))
+    return EditorCheckpoint()
+}
+checkpoint := proc(app: Cmd, pid: I64, path: Str, visible_image: Bool = false) returns EditorCheckpoint {
+    for _ in 0..200 {
+        mut error : I32 = 0; bytes := workspace_read(path, error)
+        if error == 0 {
+            saved := EditorCheckpoint.decode(bytes)
+            if saved.error == "" && saved.version == 3 && saved.editor.buffers.len() == 2 && saved.editor.views().len() == 2 {
+                left := saved.editor.nodes[0].first.to_usize(); right := saved.editor.nodes[0].second.to_usize()
+                ref lv : EditorView = saved.editor.nodes[left].view
+                ref rv : EditorView = saved.editor.nodes[right].view
+                if saved.editor.buffers[0].text_scale.amount == 2 && saved.editor.buffers[1].text_scale.amount == 1 {
+                    if visible_image {
+                        if lv.buffer == 1 && !lv.image.fit && lv.image.x > 0 && lv.image.y > 0 { return saved }
+                    } else if lv.buffer == 0 && rv.buffer == 1 && rv.image.presentation == -1 && rv.image.fit && rv.image.fit_upscale {
+                        hidden := image_history(saved.editor.nodes[left])
+                        if hidden.buffer == 1 && hidden.image.scale > 1.0 && hidden.image.x > 0 && hidden.image.y > 0 { return saved }
+                    }
+                }
+            }
+        }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, "session checkpoint did not preserve the requested text/image zoom state")
+    return EditorCheckpoint()
+}
+main := proc() {
+    home := format(get_cwd_str(), "/tmp/session-zoom-gui-", process_id().to_str())
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    fixture_tiled_init(home, format("config.tile_left = false; config.width = 1000; config.height = 700; config.font_size = 20; config.font_path = ",
+        fixture_quote(query.out()), "; config.session.enabled = true; config.session.restore = true; config.session.name = \"zoom-state\"; config.session.interval_ms = 100"))
+    text := format(home, "/notes.txt"); File.writefile(text, "TEXT\nLAST")
+    image := format(home, "/chart.svg"); svg := "<svg xmlns='http://www.w3.org/2000/svg' width='800' height='600'><rect width='800' height='600' fill='red'/></svg>"; File.writefile(image, svg)
+    path := format(home, "/.config/tiled/sessions/zoom-state.session")
+    display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
+    app := launch(home, text); pid := app.start(); window := wait_window(app, pid, "Tiled - notes.txt"); focus(display, window)
+    wait_state(app, pid, path, buffers = 1, views = 1, buffer = 0, text_scale = 0)
+    prefix(display, 61, true); wait_state(app, pid, path, buffers = 1, views = 1, text_scale = 1)
+    mx(display, "split-right"); split := wait_state(app, pid, path, buffers = 1, text_scale = 1)
+    other := split.editor.nodes[0].second.to_usize()
+    prefix(display, 102, true); dialog := wait_window(app, pid, "Open file"); focus(display, dialog)
+    chord(display, 108); type_text(display, image); wait_window(app, pid, "Tiled - chart.svg"); focus(display, window)
+    wait_state(app, pid, path, buffer = 1, text_scale = 1, image_scale = 0)
+    for _ in 0..4 { prefix(display, 61, true) }
+    tap(display, 65363); tap(display, 65364)
+    wait_state(app, pid, path, buffer = 1, fitted = 0, panned = true)
+    prefix(display, 98); type_text(display, "notes.txt"); wait_state(app, pid, path, buffer = 0, text_scale = 1)
+    prefix(display, 61, true); wait_state(app, pid, path, buffer = 0, text_scale = 2)
+    prefix(display, 111); wait_state(app, pid, path, focused = other.to_i64())
+    prefix(display, 98); type_text(display, "chart.svg"); wait_state(app, pid, path, buffer = 1, focused = other.to_i64())
+    mx(display, "image-fit-window"); wait_state(app, pid, path, buffer = 1, fitted = 1)
+    mx(display, "image-text-mode"); wait_state(app, pid, path, buffer = 1, presentation = -1)
+    prefix(display, 61, true)
+    before := checkpoint(app, pid, path)
+    left := before.editor.nodes[0].first.to_usize()
+    manual := image_history(before.editor.nodes[left])
+    assert(manual.image.x == 40.0 && manual.image.y == 40.0)
+    close_app(app, pid, display, window)
+
+    again := launch(home); again_pid := again.start(); again_window := wait_window(again, again_pid, "Tiled - chart.svg"); focus(display, again_window)
+    restored := checkpoint(again, again_pid, path)
+    restored_manual := image_history(restored.editor.nodes[left])
+    assert(restored_manual.image.scale == manual.image.scale && restored_manual.image.x == manual.image.x && restored_manual.image.y == manual.image.y)
+    assert(restored.editor.buffers[0].text_scale.pixels(20) == 29 && restored.editor.buffers[1].text_scale.pixels(20) == 24)
+    mx(display, "image-mode"); wait_state(again, again_pid, path, buffer = 1, presentation = 1)
+    prefix(display, 98); type_text(display, "notes.txt"); wait_state(again, again_pid, path, buffer = 0)
+    prefix(display, 111); wait_state(again, again_pid, path, focused = left.to_i64())
+    prefix(display, 98); type_text(display, "chart.svg")
+    visible := checkpoint(again, again_pid, path, true)
+    assert(visible.editor.nodes[left].view.image.scale == manual.image.scale)
+    assert(visible.editor.nodes[left].view.image.x == 40.0 && visible.editor.nodes[left].view.image.y == 40.0)
+    close_app(again, again_pid, display, again_window); XCloseDisplay(display)
+    assert(File.readfile(text) == "TEXT\nLAST" && File.readfile(image) == svg)
+    println("PASS: close/reopen restores shared text scale, source font size, independent image fit/manual zoom/pan and hidden view history")
+}

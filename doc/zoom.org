@@ -43,6 +43,9 @@ Image magnification is per-view. The common controls use 1.2 steps, preserve
 the viewed pan position proportionally, and reset to actual size with pan reset.
 Existing image-only ~+~/~-~/~0~/~f~ controls remain available; their original
 25%/20% image steps and fit behavior are described in [[file:images.org][image buffers]].
+This differs from Emacs image-mode: its transform resize/scale are buffer-local,
+while its image window properties hold per-window scrolling. Tiled's splits
+can independently magnify the same image.
 
 Wheel commands target the document body under the pointer. Zooming an inactive
 split does not change keyboard focus. Fractional wheel deltas accumulate within
@@ -56,10 +59,13 @@ and standalone tilminal retain terminal input/scrolling behavior; these Emacs zo
 defaults target editor text, image-source and image presentation, not terminal
 fonts or PTY geometry.
 
-Scale is runtime presentation state, like the image viewport. It persists while
-the buffer is alive but session restoration starts at the configured font size
-and the image view's initial fit policy. Document/session bytes are not rewritten
-to encode zoom preferences.
+[[file:sessions.org][Saved workspaces]] retain each buffer's text-scale amount and each view's image
+presentation, fit policy, magnification and pan, including hidden buffer history.
+Text scale is relative to the current configured base font size. Fitted images
+recalculate their scale for the restored pane; manual zoom retains its exact
+scale. Document bytes, dirty state and undo entries are unaffected. Older
+checkpoints without zoom fields start at the configured text size and initial
+image fit policy.
 
 ** Configuration
 
@@ -97,6 +103,8 @@ til run --usize=64 --asan -o tmp/zoom -c tmp/zoom.c test/zoom.til
 til interpret --usize=64 test/zoom.til
 xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/zoom_render -c tmp/zoom_render.c test/zoom_render.til
 xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/zoom_gui -c tmp/zoom_gui.c test/zoom_gui.til
+til run --usize=64 --asan -o tmp/session_zoom -c tmp/session_zoom.c test/session_zoom.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/session_zoom_gui -c tmp/session_zoom_gui.c test/session_zoom_gui.til
 #+end_src
 
 Private fixtures verify rendered glyph/image bounds, non-default font reset,
@@ -104,3 +112,6 @@ transient repeats, fast Ctrl-scroll-release, live Control/Alt remapping,
 split hover/focus, shared and independent buffers, custom wheel commands,
 source/image transitions, prompt isolation, scaled hit-testing and atlas teardown.
 The preset-install test checks the interpreted Emacs helper's zoom bindings too.
+Session tests cover exact numeric round-trips, malformed/out-of-range values,
+read-only inspection, older checkpoints and a real close/reopen with shared text
+scale and independent image/source/fit/manual/pan state and hidden view history.

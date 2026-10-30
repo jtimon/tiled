@@ -9,6 +9,10 @@
   per-view, pointer targeting preserves keyboard focus, and font atlases are
   shared by visible pixel size with scaled layout/hit-testing. Both native and
   editable Emacs defaults include the bindings and transient adjustment map.
+  Saved workspaces now retain text scale and per-view image presentation, fit,
+  manual zoom and pan, including hidden buffer history. Version-3 editor
+  checkpoints validate numeric bounds and preserve older workspaces; isolated
+  model and real close/reopen tests cover the new state.
 
 - Installed Til =0.0.1-fd7fd3b79= builds both hosts. General guest commands now
   accept =throws TiledBufferError= and propagate checked live-buffer errors via
@@ -120,7 +124,8 @@
 [[file:tabs.org][Tabs]] now work in both hosts, with configurable keyboard controls, mouse
 selection/creation/closing/reordering and Ctrl-Shift-B visibility. Tilminal owns
 independent sessions and pumps hidden output; Tiled panes have independent groups
-of shared buffers. Version-2 checkpoints retain tabs and read older sessions.
+of shared buffers. Versioned checkpoints retain tabs and read older sessions;
+Tiled's version 3 also retains zoom, while tilminal continues writing version 2.
 
 Default [[file:sessions.org][workspace persistence]] now restores files, recoverable unsaved text,
 split/focus/history state and frame geometry. Both hosts use shared versioned

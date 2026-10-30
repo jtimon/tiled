@@ -40,8 +40,11 @@ uses the ordinary byte-preserving save path, including for binary raster files.
 Each split has its own presentation, zoom and pan. Splitting inherits the
 current view state and subsequent changes are independent. View history
 preserves these settings while switching buffers. Image presentation/viewport
-settings are runtime-only; session restore uses the ordinary file bytes and
-starts with automatic image presentation and shrink-to-fit defaults.
+settings are included in [[file:sessions.org][saved workspaces]], including hidden view history.
+Restoration retains source/image presentation, fit/enlarge policy, manual zoom
+and pan; fitted images adapt to the restored pane size. Image-source text has
+its buffer's saved [[file:zoom.org][text scale]]. Checkpoints made before zoom persistence use
+automatic image presentation and shrink-to-fit defaults.
 
 ** Watching generated charts
 
@@ -64,8 +67,9 @@ The behavioral reference is the local Emacs checkout's
 =.inspirations/emacs/lisp/image-mode.el=: =image-toggle-display-text=,
 =image-toggle-display-image=, =image-mode-winprops= and transform controls.
 Emacs preserves underlying buffer data while changing display properties;
-Tiled uses a per-view presentation over its shared byte buffer. This is an
-independent Til implementation, not copied Elisp/C code.
+its transform scale/resize are buffer-local and its scrolling is per-window.
+Tiled uses per-view presentation and magnification over its shared byte buffer.
+This is an independent Til implementation, not copied Elisp/C code.
 
 - =src/image_model.til=: view state, format recognition and raster header bounds.
 - =src/editor_images.til=: one owning texture per live buffer, rendering,

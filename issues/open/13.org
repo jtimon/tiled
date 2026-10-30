@@ -43,6 +43,12 @@ compatibility review.
 - Fresh GUI windows default to the left half of the work area, and fonts use
   an explicit pixel size (28 px by default). These are configurable presentation
   defaults, not a requirement to match Emacs's frame placement or point sizing.
+- Text scale is buffer-local, matching Emacs. Image presentation, magnification
+  and pan are per-view, so splits can compare the same image at different zooms.
+  Emacs image-mode keeps transform scale/resize buffer-local and scrolling
+  per-window. Tiled retains its existing per-view image policy; saved workspaces
+  now preserve both scopes, including hidden view history (#40). This scope is
+  a model choice rather than a configurable binding. See [[file:../../doc/zoom.org][zoom]].
 - Clipboard commands currently use the system clipboard, not an Emacs kill
   ring. Treat a richer kill/yank history as a possible extension, not something
   deliberately prohibited by the architecture.

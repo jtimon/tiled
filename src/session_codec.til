@@ -7,8 +7,9 @@ SessionWriter := struct {
 namespace:
     put := func(mut w: SessionWriter, text: Str) { w.fields.push(own format(text.len().to_str(), ":", text, ",")) }
     number := func(mut w: SessionWriter, n: I64) { w.put(n.to_str()) }
+    real := func(mut w: SessionWriter, value: F32) { w.put(value.to_repr()) }
     finish := func(w: SessionWriter, version: I64 = 1) returns Str {
-        assert(version == 1 || version == 2)
+        assert(version >= 1 && version <= 3)
         payload := join(w.fields, "")
         mut outer := SessionWriter()
         outer.put(format("tiled-session-", version.to_str())); outer.number(workspace_hash(payload)); outer.put(payload)
@@ -51,17 +52,41 @@ namespace:
         }
         return n
     }
-    signed := func(mut r: SessionReader) returns I64 {
+    signed := func(mut r: SessionReader, maximum: I64 = 10000000) returns I64 {
         if r.error.len() > 0 { return 0 }
         text := r.take()
         mut value := text.clone()
         negative := value.starts_with("-")
         if negative { value = value.substr(1, value.len() - 1).clone() }
         mut nested := SessionReader(data = format(value.len().to_str(), ":", value, ","))
-        n := nested.number(10000000)
+        n := nested.number(maximum)
         if nested.error.len() > 0 { r.error = nested.error.clone() }
         if negative { return 0 - n }
         return n
+    }
+    real := func(mut r: SessionReader, minimum: F32, maximum: F32) returns F32 {
+        if r.error.len() > 0 { return 0.0 }
+        text := r.take()
+        if text.len() == 0 || text.len() > 64 { r.error = "invalid real number"; return 0.0 }
+        mut pos : USize = 0
+        if text.get(0) == '-' { pos++ }
+        mut digits : I64 = 0; mut exponent_digits : I64 = 0
+        mut dot := false; mut exponent := false
+        while pos < text.len() {
+            c := text.get(pos).clone(); pos++
+            if c >= '0' && c <= '9' {
+                if exponent { exponent_digits++ } else { digits++ }
+            } else if c == '.' && !dot && !exponent { dot = true }
+            else if (c == 'e' || c == 'E') && !exponent && digits > 0 {
+                exponent = true
+                if pos < text.len() { if text.get(pos) == '+' || text.get(pos) == '-' { pos++ } }
+            } else { r.error = "invalid real number"; return 0.0 }
+        }
+        if digits == 0 || (exponent && exponent_digits == 0) { r.error = "invalid real number"; return 0.0 }
+        value := text.to_f32()
+        // This also rejects NaN/infinity and overflows without a host panic.
+        if !(value >= minimum && value <= maximum) { r.error = "real number out of range"; return 0.0 }
+        return value
     }
     done := func(mut r: SessionReader) returns Bool {
         if r.error.len() > 0 { return false }
@@ -72,7 +97,8 @@ namespace:
         mut outer := SessionReader(data = data.clone())
         magic := outer.take(); checksum := outer.number(); payload := outer.take()
         mut version : I64 = 1
-        if magic == "tiled-session-2" { version = 2 }
+        if magic == "tiled-session-3" { version = 3 }
+        else if magic == "tiled-session-2" { version = 2 }
         else if magic != "tiled-session-1" { outer.error = "unsupported session version" }
         if !outer.done() { return SessionReader(error = outer.error.clone()) }
         if workspace_hash(payload) != checksum { return SessionReader(error = "session checksum mismatch") }

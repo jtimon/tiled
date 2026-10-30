@@ -2,6 +2,7 @@
 ** Medium
 *** [[./open/4.org][#4]] Organize Tiled, tilminal and libterminal here before splitting repositories
 *** [[./open/13.org][#13]] Track deliberate differences from Emacs
+*** [[./open/41.org][#41]] Verify multiple-error callbacks and completed borrowed containers
 * Features
 ** Medium
 *** [[./open/5.org][#5]] Configure commands and keybindings in Til for Tiled and tilminal

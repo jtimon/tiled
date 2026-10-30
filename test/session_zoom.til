@@ -1,0 +1,85 @@
+mode cli
+import("../src/editor_session")
+import("../src/session_browser")
+
+set_scale := func(mut editor: EditorState, id: USize, amount: I64) {
+    ref mut buffer : EditorBuffer = editor.buffers[id]
+    buffer.text_scale.amount = amount
+}
+
+replace_field := func(bytes: Str, old: Str, value: Str) returns Str {
+    opened := SessionReader.open(bytes); assert(opened.error == "")
+    mut r := SessionReader(data = opened.data.clone()); mut w := SessionWriter(); mut changed := false
+    while r.position < r.data.len() {
+        field := r.take(); assert(r.error == "")
+        if field == old && !changed { w.put(value); changed = true } else { w.put(field) }
+    }
+    assert(changed)
+    return w.finish(3)
+}
+main := proc() {
+    mut editor := EditorState.new("notes.txt", "é界\ntext")
+    set_scale(editor, 0, -9)
+    image := editor.add_buffer("chart.svg", "<svg/>")
+    editor.switch_buffer(image); editor.arrange(0, EditorRect(width = 1000, height = 700)); assert(editor.split(true, 100, 100))
+    left := editor.focused
+    {
+        ref mut view : EditorView = editor.nodes[left].view
+        view.image.presentation = 1; view.image.fit = false; view.image.scale = 2.5
+        view.image.x = 123.125; view.image.y = 456.75
+    }
+    editor.next_view(); right := editor.focused
+    {
+        ref mut view : EditorView = editor.nodes[right].view
+        view.image.presentation = -1; view.image.fit = false; view.image.scale = 0.625
+        view.image.x = 10.25; view.image.y = 20.5
+        set_scale(editor, image, 3)
+    }
+    // The hidden image view must retain its own zoom, not borrow the other pane's.
+    editor.switch_buffer(0)
+    before := editor.buffers[0].text.clone()
+    bytes := EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())
+    saved := EditorCheckpoint.decode(bytes)
+    assert(saved.error == "" && saved.version == 3 && saved.editor.views().len() == 2)
+    assert(saved.editor.buffers[0].text_scale.amount == -9 && saved.editor.buffers[image].text_scale.amount == 3)
+    assert(saved.editor.buffers[0].text == before && !saved.editor.buffers[0].dirty && saved.editor.buffers[0].undo.nodes.len() == 0)
+    visible := saved.editor.nodes[left].view
+    hidden := saved.editor.nodes[right].history[0].clone()
+    assert(visible.image.presentation == 1 && !visible.image.fit && visible.image.scale == 2.5)
+    assert(visible.image.x == 123.125 && visible.image.y == 456.75)
+    assert(hidden.buffer == image && hidden.image.presentation == -1 && hidden.image.scale == 0.625)
+    assert(hidden.image.x == 10.25 && hidden.image.y == 20.5)
+    assert(saved.editor.nodes[right].view.buffer == 0)
+    directory := format(get_cwd_str(), "/tmp/session-zoom-", process_id().to_str()); assert(mkdir_p(directory) == 0)
+    File.writefile(format(directory, "/zoom.session"), bytes)
+    mut browser := SessionBrowser(directory = directory); mut mini := Minibuffer()
+    browser.list(mini); browser.describe(0, mini)
+    mut text_status := false; mut image_status := false
+    for row : MinibufferChoice in mini.choices {
+        if row.detail.contains("text zoom -9 steps") { text_status = true }
+        if row.name.starts_with("Zoom ") && row.detail.contains("scale 2.5") && row.detail.contains("123.125,456.75") { image_status = true }
+    }
+    assert(text_status && image_status)
+    for invalid : Str in array(Str, "nan", "inf", "1e99", "2.5garbage", "0", "17") {
+        assert(EditorCheckpoint.decode(replace_field(bytes, "2.5", invalid)).error.len() > 0)
+    }
+    assert(EditorCheckpoint.decode(replace_field(bytes, "-9", "-33")).error.len() > 0)
+    assert(EditorCheckpoint.decode(replace_field(bytes, "-1", "2")).error.len() > 0)
+    {
+        set_scale(editor, 0, 33)
+        assert(EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new()) == "")
+        set_scale(editor, 0, 0)
+    }
+    {
+        ref mut view : EditorView = editor.nodes[left].view; view.image.scale = 1000.0
+        assert(EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new()) == "")
+        view.image.fit = true; view.image.fit_upscale = true
+    }
+    fitted := EditorCheckpoint.decode(EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new()))
+    assert(fitted.error == "" && fitted.editor.nodes[left].view.image.fit && fitted.editor.nodes[left].view.image.fit_upscale)
+    old := "15:tiled-session-2,19:4489072800573208959,156:6:editor,1:0,1:0,3:800,3:600,1:0,1:1,1:3,1:2,1:1,1:1,4:text,0:,13:old workspace,13:old workspace,1:0,0:,0:,1:2,4:view,1:1,1:0,1:0,1:0,1:0,1:0,1:1,1:1,3:end,,"
+    earlier := EditorCheckpoint.decode(old)
+    assert(earlier.error == "" && earlier.version == 2 && earlier.editor.buffers[0].text == "old workspace")
+    assert(earlier.editor.buffers[0].text_scale.amount == 0 && earlier.editor.nodes[0].view.image.scale == 1.0)
+    println("PASS: exact buffer/view/history zoom checkpoints, fit/source/pan state, numeric validation and existing-workspace preservation")
+}

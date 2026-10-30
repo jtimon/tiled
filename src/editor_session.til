@@ -7,12 +7,23 @@ EditorCheckpoint := struct {
     editor := EditorState.new("", "")
     frame := SessionFrame()
     error := ""
-    version : I64 = 2
+    version : I64 = 3
 namespace:
+    valid_zoom := func(view: EditorView) returns Bool {
+        ref image : ImageViewport = view.image
+        if image.presentation < -1 || image.presentation > 1 { return false }
+        if !(image.scale > 0.0 && image.scale <= 32768.0) { return false }
+        if !image.fit && !(image.scale >= 0.05 && image.scale <= 16.0) { return false }
+        return image.x >= -1000000000.0 && image.x <= 1000000000.0 && image.y >= -1000000000.0 && image.y <= 1000000000.0
+    }
     write_view := func(mut w: SessionWriter, editor: EditorState, view: EditorView) {
         w.number(editor.buffers[view.buffer].session_id)
         w.number(view.cursor.to_i64()); w.number(view.scroll_x.cast(I64)); w.number(view.scroll_y.cast(I64))
         w.number(view.terminal_viewport.offset)
+        w.number(view.image.presentation)
+        if view.image.fit { w.number(1) } else { w.number(0) }
+        if view.image.fit_upscale { w.number(1) } else { w.number(0) }
+        w.real(view.image.scale); w.real(view.image.x); w.real(view.image.y)
     }
     write_node := func(mut w: SessionWriter, editor: EditorState, index: USize) {
         ref node : EditorNode = editor.nodes[index]
@@ -33,7 +44,11 @@ namespace:
         // Refuse states beyond the reader's documented bounds rather than
         // publishing a checkpoint that this version cannot reopen.
         if editor.live_buffers().len() > 10000 || editor.views().len() > 5000 { return "" }
-        for index : USize in editor.views() { if editor.nodes[index].history.len() > 10000 { return "" } }
+        for index : USize in editor.views() {
+            ref node : EditorNode = editor.nodes[index]
+            if node.history.len() > 10000 || !EditorCheckpoint.valid_zoom(node.view) { return "" }
+            for view : EditorView in node.history { if !EditorCheckpoint.valid_zoom(view) { return "" } }
+        }
         mut w := SessionWriter()
         w.put("editor"); frame.write(w)
         if editor.tabs_visible { w.number(1) } else { w.number(0) }
@@ -41,6 +56,7 @@ namespace:
         w.number(editor.live_buffers().len().to_i64())
         for index : USize in editor.live_buffers() {
             ref buffer : EditorBuffer = editor.buffers[index]
+            if buffer.text_scale.amount < -32 || buffer.text_scale.amount > 32 { return "" }
             w.number(buffer.session_id)
             mut kind := "text"
             mut text := buffer.text.clone()
@@ -63,10 +79,11 @@ namespace:
             if dirty { w.number(1) } else { w.number(0) }
             w.put(label)
             w.put(directory)
+            w.number(buffer.text_scale.amount)
         }
         EditorCheckpoint.write_node(w, editor, 0)
         w.put("end")
-        return w.finish(2)
+        return w.finish(3)
     }
     claim := func(mut r: SessionReader, mut ids: Vec(I64), limit: I64) returns I64 {
         id := r.number()
@@ -84,6 +101,13 @@ namespace:
         if buffer < 0 { r.error = "view references an absent buffer"; return EditorView() }
         mut view := EditorView(buffer = buffer.to_usize(), cursor = point.to_usize(), scroll_x = x.to_i32(), scroll_y = y.to_i32())
         view.terminal_viewport.offset = offset
+        if r.version >= 3 {
+            view.image.presentation = r.signed(1)
+            view.image.fit = r.number(1) == 1; view.image.fit_upscale = r.number(1) == 1
+            view.image.scale = r.real(0.0, 32768.0)
+            view.image.x = r.real(-1000000000.0, 1000000000.0); view.image.y = r.real(-1000000000.0, 1000000000.0)
+            if r.error.len() == 0 && !EditorCheckpoint.valid_zoom(view) { r.error = "invalid image zoom state" }
+        }
         return view
     }
     read_node := func(mut r: SessionReader, mut out: EditorCheckpoint, mut ids: Vec(I64), parent: I32, focus: I64, depth: I64) returns USize {
@@ -153,6 +177,7 @@ namespace:
             if filename.contains(Str.from_byte(0)) || directory.contains(Str.from_byte(0)) { r.error = "invalid filename/directory" }
             mut buffer := EditorBuffer(session_id = id, filename = filename, text = text, disk_text = baseline, dirty = dirty,
                 label = label, restored_terminal = kind == "terminal-output", saved_directory = directory)
+            if r.version >= 3 { buffer.text_scale.amount = r.signed(32) }
             if buffer.restored_terminal { buffer.recovery_note = "not attached" }
             out.editor.buffers.push(own buffer)
         }

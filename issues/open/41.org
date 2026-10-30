@@ -1,0 +1,27 @@
+# priority: medium
+# category: cleanups
+** WIP #41 Verify multiple-error callbacks and completed borrowed containers
+
+Review the installed Til upgrade containing multiple declared retained-callback
+errors (24c539d82) and completed borrowed Array/Map/Set support (#433, dbe8f7c3e).
+Build both hosts and exercise checked callback signatures/error payloads plus
+application container/resource/session regressions against the installed SDK.
+
+Initial inspection: /usr/local/bin/til and its matching installed SDK still
+report fd7fd3b79 and expose the single-error adapter. The reference checkout has
+the newer commits. Recheck installed revision/API; do not substitute the checkout
+compiler or manually relabel generated dependency provenance.
+
+Blocked after rechecking: type -a til lists only /usr/local/bin/til and til -v
+still reports 0.0.1-fd7fd3b79. The installed SDK's invoke_throwing explicitly
+requires exactly one declared guest error, and call_throwing accepts E: Type.
+The reference checkout is at 1ec7e4ba0 and contains 24c539d82 and dbe8f7c3e,
+but those sources are not the installed compiler/SDK pair used by this project.
+Need the updated installed pair (or its actual installed path) to verify the
+multiple-error API and completed #433 container implementation.
+
+The available installed revision still builds both hosts and passes ASAN
+guest_throwing_model, session_zoom/model/store/resume/browser, GUI
+zoom/render/session/recovery/first-run/terminal checks and relocated install_gui.
+These verify existing single-error callbacks and current application behavior;
+they do not establish compatibility with the announced upgrade.

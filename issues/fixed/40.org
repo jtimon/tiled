@@ -1,0 +1,36 @@
+# priority: medium
+# category: features
+** FIXED #40 Persist buffer text scale and per-view image zoom in sessions
+
+Resolution: editor checkpoints now write version 3, storing text-scale amounts
+with buffers and image presentation, fit/enlarge policy, exact F32 magnification
+and pan with live views and hidden buffer histories. Older editor checkpoints
+restore default zoom; tilminal retains its version-2 format. Native/GPU handles
+and drag state are not serialized. Encoding and decoding validate numeric bounds
+and reject malformed/nonfinite values. Read-only session inspection shows text
+scale and visible image state. Documented the Emacs scope distinction.
+
+Verification with installed Til 0.0.1-fd7fd3b79:
+- ./make.til built both hosts.
+- ASAN: session_zoom, session_model, session_store, session_resume,
+  session_browser and guest_throwing_model passed.
+- Xvfb: session_zoom_gui, images_session_gui, session_gui, session_resume_gui,
+  session_startup_gui, tilminal_session_gui, zoom_gui, zoom_render and
+  session_browser_gui passed.
+- Relocated install_gui passed with /usr/local/lib/til, including removal of
+  private build inputs and empty compiler PATH at runtime.
+- The new close/reopen test waits for expected checkpoint state between actions
+  after an initial fixture timing race. It verifies shared text/source font
+  sizes, independent image fit/manual/source/pan state and hidden history,
+  with unchanged document files. All fixtures use private HOME/config/sessions.
+- git diff --check passed.
+
+Save text scale with its owning buffer and image presentation/fit/magnification/
+pan with each view, including hidden buffer history. Preserve existing Tiled
+zoom scope: buffer-local text and per-view image magnification. New checkpoints
+must restore these values without dirtying document contents or breaking the
+existing saved workspace. Validate serialized numeric bounds and malformed data.
+
+Emacs reference: text-scale-mode-amount is buffer-local. Image transform
+resize/scale are also buffer-local, while image-mode-winprops stores per-window
+scroll state. Document Tiled's per-view image magnification distinction.

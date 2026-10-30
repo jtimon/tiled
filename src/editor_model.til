@@ -21,7 +21,7 @@ EditorBuffer := struct {
     saved_directory := ""
     undo := UndoTree()
     needs_save := false
-    text_scale := TextScale() // Runtime presentation state, shared by this buffer's views.
+    text_scale := TextScale() // Presentation state shared by this buffer's views and saved with it.
     // Runtime-only minor-mode state, intentionally absent from session files.
     auto_revert_mode : I64 = 0 // 0 inherits global, +1 on, -1 off.
     auto_revert_active := false
