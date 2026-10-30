@@ -3,6 +3,18 @@ mode lib
 // Applied by init() before personal overrides. Built-in Emacs-style commands
 // are already available; these remove conflicting desktop conveniences.
 apply_editor_defaults := proc() {
+    for map : Str in array(Str, "text", "image-source", "image") {
+        tiled_bind(map, "C-x C-=", "zoom-in")
+        tiled_bind(map, "C-x C-S-=", "zoom-in")
+        tiled_bind(map, "C-x C-+", "zoom-in")
+        tiled_bind(map, "C-x C--", "zoom-out")
+        tiled_bind(map, "C-x C-0", "zoom-reset")
+        tiled_bind(map, "C-WheelUp", "zoom-in", true)
+        tiled_bind(map, "C-WheelDown", "zoom-out", true)
+    }
+    for key : Str in array(Str, "=", "S-=", "+", "C-=", "C-S-=", "C-+") { tiled_bind("zoom-adjust", key, "zoom-in", true) }
+    for key : Str in array(Str, "-", "C--") { tiled_bind("zoom-adjust", key, "zoom-out", true) }
+    for key : Str in array(Str, "0", "C-0") { tiled_bind("zoom-adjust", key, "zoom-reset", true) }
     tiled_unbind("text-selection", "C-x") // Keep C-x as a prefix even with a region.
     tiled_bind("text", "C-a", "home", true)
     tiled_bind("text", "C-e", "end", true)

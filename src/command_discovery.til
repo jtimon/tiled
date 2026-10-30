@@ -30,6 +30,7 @@ namespace:
         if d.context == "isearch" { return name == "isearch-forward" || name == "isearch-backward" || name == "accept" || command_key(name) != 0 }
         if d.context == "sessions" { return name == "list-sessions" || name == "refresh-sessions" || name == "accept" || command_key(name) != 0 }
         if d.context == "minibuffer" { return name == "accept" || command_key(name) != 0 }
+        if zoom_direction(name) != 2 { return d.editor_host && (d.context == "text" || d.context == "image-source" || d.context == "image") }
         for tab : Str in array(Str, "new-tab", "close-tab", "next-tab", "previous-tab", "move-tab-left", "move-tab-right", "toggle-tabs", "show-tabs", "hide-tabs") {
             if name == tab { return true }
         }

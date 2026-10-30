@@ -4,6 +4,7 @@ import("tabs")
 import("undo_tree")
 import("std/unicode")
 import("image_model")
+import("zoom")
 
 // Buffers own text or reference host-owned terminals. Leaves own views;
 // branches own layout decisions, never native terminal resources.
@@ -20,6 +21,7 @@ EditorBuffer := struct {
     saved_directory := ""
     undo := UndoTree()
     needs_save := false
+    text_scale := TextScale() // Runtime presentation state, shared by this buffer's views.
     // Runtime-only minor-mode state, intentionally absent from session files.
     auto_revert_mode : I64 = 0 // 0 inherits global, +1 on, -1 off.
     auto_revert_active := false

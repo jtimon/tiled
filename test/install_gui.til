@@ -3,6 +3,8 @@ import("terminal_gui_helpers")
 import("config_helpers")
 
 realpath_str := ext_proc(path: Str) returns Str {}
+XTestFakeMotionEvent := ext_proc(display: Dynamic, shallow screen: I32, shallow x: I32, shallow y: I32, shallow delay: UPtr) returns shallow I32 {}
+XTestFakeButtonEvent := ext_proc(display: Dynamic, shallow button: U32, shallow pressed: I32, shallow delay: UPtr) returns shallow I32 {}
 tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(70) }
 chord := proc(display: Dynamic, key: UPtr) {
     send(display, 65507, 1); tap(display, key); send(display, 65507, 0); sleep_ms(70)
@@ -127,6 +129,11 @@ main := proc(support_root: Str) {
     doubled := format(combined, Str.from_codepoint(0x301))
     tap(display, 65477); tap(display, 65478); wait_text(app, pid, file, doubled)
     chord(display, 122); tap(display, 65478); wait_text(app, pid, file, combined)
+    XTestFakeMotionEvent(display, 0, x + 200, y + 200, 0)
+    send(display, 65507, 1); XTestFakeButtonEvent(display, 4, 1, 0); XTestFakeButtonEvent(display, 4, 0, 0); send(display, 65507, 0); XFlush(display); sleep_ms(150)
+    chord(display, 120); chord(display, 61)
+    chord(display, 120); chord(display, 48)
+    tap(display, 65478); wait_text(app, pid, file, combined)
     chord(display, 120); tap(display, 116); wait_window(app, pid, "Tiled - *terminal-1*")
     info := format(home, "/terminal-info")
     type_text(display, format("printf '%s\\n%s' \"$TERMINFO\" \"$PWD\" > '", info, "'"))

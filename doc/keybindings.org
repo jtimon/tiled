@@ -81,6 +81,10 @@ the terminal. There is no recursive key-to-key expansion.
 - Incremental search: =isearch= then =minibuffer=, without text/global fallback.
   The search map binds =C-s=/=C-r= to repeat/change direction. It can be
   customized with =tiled_bind("isearch", ...)= independently of entry bindings.
+- Zoom adjustment: =zoom-adjust= temporarily handles ~+~/~=~/~-~/~0~ after an
+  Emacs keyboard zoom sequence. ~C-x C-+~/~C-x C-=~ enlarge, =C-x C--= shrinks,
+  and =C-x C-0= resets. Ctrl+wheel uses the same contextual zoom
+  commands in text and image views. See [[file:zoom.org][zoom scope and configuration]].
 
 The first applicable map with an exact or prefix match wins each lookup.
 Prefix continuations can fall back to lower maps. For example, selection-aware
@@ -92,6 +96,7 @@ Sequences use spaces: =C-x C-s= or =F6 a b=. Modifiers are =C-= Control,
 letters are case-insensitive in binding descriptions; express Shift explicitly.
 Named keys include =Space=, =Enter=/=RET=, =Escape=/=ESC=, =Tab=, =Backspace=,
 =Delete=, =Insert=, arrows, =Home=, =End=, =PageUp=, =PageDown= and =F1=..=F25=.
+=WheelUp= and =WheelDown= are single-stroke pointer bindings in Tiled.
 Character-key bindings beyond ASCII are not implemented yet.
 This restriction is on shortcut descriptions, not [[file:unicode.org][Unicode text input]]:
 documents, command names and minibuffers accept non-ASCII characters.

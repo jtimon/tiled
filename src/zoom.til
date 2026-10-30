@@ -1,0 +1,57 @@
+mode lib
+
+zoom_direction := func(command: Str) returns I64 {
+    if command == "zoom-in" || command == "text-scale-increase" { return 1 }
+    if command == "zoom-out" || command == "text-scale-decrease" { return -1 }
+    if command == "zoom-reset" || command == "text-scale-reset" { return 0 }
+    return 2
+}
+text_scale_pixels := func(base: I64, amount: I64) returns I32 {
+    assert(base > 0 && base <= 2147483647)
+    assert(amount >= -32 && amount <= 32)
+    if amount == 0 { return base.to_i32() }
+    mut value := base.to_f64()
+    mut count := amount
+    if count < 0 { count = 0 - count }
+    for _ in 0..count {
+        if amount > 0 { value = value * 1.2 } else { value = value / 1.2 }
+    }
+    mut minimum : I64 = 6; mut maximum : I64 = 256
+    if base < minimum { minimum = base }; if base > maximum { maximum = base }
+    mut pixels := (value + 0.5).to_i64()
+    if pixels < minimum { pixels = minimum }; if pixels > maximum { pixels = maximum }
+    return pixels.to_i32()
+}
+TextScale := struct {
+    amount : I64 = 0
+namespace:
+    pixels := func(scale: TextScale, base: I64) returns I32 { return text_scale_pixels(base, scale.amount) }
+    adjust := func(mut scale: TextScale, direction: I64, base: I64) returns Bool {
+        if direction == 0 { changed := scale.amount != 0; scale.amount = 0; return changed }
+        if direction != -1 && direction != 1 { return false }
+        current := scale.pixels(base)
+        mut next := scale.amount
+        // Skip rounded duplicate sizes, especially for small configured fonts.
+        for _ in 0..64 {
+            next = next + direction
+            if next < -32 || next > 32 { return false }
+            pixels := text_scale_pixels(base, next)
+            if (direction > 0 && pixels > current) || (direction < 0 && pixels < current) { scale.amount = next; return true }
+        }
+        return false
+    }
+}
+WheelSteps := struct {
+    owner := ""
+    remainder : F32 = 0.0
+namespace:
+    take := func(mut steps: WheelSteps, owner: Str, amount: F32) returns I64 {
+        if steps.owner != owner { steps.owner = owner.clone(); steps.remainder = 0.0 }
+        steps.remainder = steps.remainder + amount
+        if steps.remainder > 32.0 { steps.remainder = 32.0 }; if steps.remainder < -32.0 { steps.remainder = -32.0 }
+        result := steps.remainder.to_i64()
+        steps.remainder = steps.remainder - result.to_f32()
+        if result < 0 { return 0 - result }
+        return result
+    }
+}

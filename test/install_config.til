@@ -12,6 +12,11 @@ load_preset := proc(path: Str, emacs: Bool) {
     if emacs {
         assert(keys.event(config.commands.keys, "text", false, true, 65, 2, 1).command == "home")
         assert(keys.event(config.commands.keys, "text", true, true, 88, 2, 1).kind == 2)
+        for context : Str in array(Str, "text", "image-source", "image") {
+            assert(config.commands.keys.sequence_binding(context, false, true, "C-x C-=") >= 0)
+            wheel := config.commands.keys.resolve(context, false, true, KeyStroke.parse("C-WheelUp").tag())
+            assert(wheel >= 0 && config.commands.keys.bindings[wheel.to_usize()].command == "zoom-in")
+        }
     } else {
         assert(keys.event(config.commands.keys, "text", false, true, 256, 0, 1).command == "cancel")
         assert(keys.event(config.commands.keys, "text", false, true, 72, 2, 1).command == "backspace")

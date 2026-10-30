@@ -1,0 +1,53 @@
+mode gui
+import("../src/editor")
+import("terminal_gui_helpers")
+
+XMoveResizeWindow := ext_proc(display: Dynamic, shallow window: UPtr, shallow x: I32, shallow y: I32, shallow width: U32, shallow height: U32) returns shallow I32 {}
+XTestFakeMotionEvent := ext_proc(display: Dynamic, shallow screen: I32, shallow x: I32, shallow y: I32, shallow delay: UPtr) returns shallow I32 {}
+XTestFakeButtonEvent := ext_proc(display: Dynamic, shallow button: U32, shallow pressed: I32, shallow delay: UPtr) returns shallow I32 {}
+
+main := proc() {
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    path := query.out()
+    InitWindow(900, 650, "zoom renderer".c_str); SetExitKey(0)
+    ui := TextFont.new(path, 20)
+    mut fonts := EditorTextFonts()
+    mut editor := EditorState.new("", "ABCD\nABCD\nABCD")
+    editor.arrange(0, EditorRect(width = 900, height = 600))
+    fonts.sync(editor, path, 20)
+    mut message := ""
+    assert(editor_zoom(editor, "zoom-in", 20, message)); fonts.sync(editor, path, 20)
+    slot := fonts.index(24); assert(slot >= 0 && fonts.index(20) == -1)
+    ref font : Font = fonts.slots[slot.to_usize()].text.font
+    line_h := text_line_height(font, 24); ui_h := text_line_height(ui.font, 20)
+    BeginDrawing(); ClearBackground(Color(r = 0, g = 0, b = 0, a = 255))
+    editor_draw_view(editor, 0, font, 24, line_h, ui.font, 20, ui_h); EndDrawing()
+    display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
+    window := find_window("zoom renderer")
+    XMoveResizeWindow(display, window, 0, 0, 900, 650); XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(100)
+    gutter := text_measure(font, "3", 24) + 20
+    x := gutter + text_measure(font, "ABC", 24)
+    y := ui_h + 8 + 8 + line_h + 12
+    XTestFakeMotionEvent(display, 0, x, y, 0); XTestFakeButtonEvent(display, 1, 1, 0); XFlush(display); sleep_ms(70)
+    BeginDrawing(); EndDrawing()
+    editor_mouse_text(editor, fonts, 20, ui_h)
+    assert(editor.nodes[0].view.cursor == 8 && editor.nodes[0].view.mark == 8)
+    XTestFakeButtonEvent(display, 1, 0, 0); XFlush(display); sleep_ms(70); BeginDrawing(); EndDrawing()
+    editor_mouse_text(editor, fonts, 20, ui_h)
+    assert(!editor.nodes[0].view.dragging && !editor.buffers[0].dirty)
+    assert(editor.split(true, 100, 100)); editor.arrange(0, EditorRect(width = 900, height = 600))
+    fonts.sync(editor, path, 20)
+    mut active : I64 = 0
+    for item : EditorTextFont in fonts.slots { if item.active { active++ } }
+    assert(active == 1) // Shared buffer/same pixel size owns one document atlas.
+    editor_zoom(editor, "zoom-reset", 20, message); fonts.sync(editor, path, 20)
+    assert(fonts.index(20) >= 0 && fonts.index(24) == -1)
+    for _ in 0..10 {
+        editor_zoom(editor, "zoom-in", 20, message); fonts.sync(editor, path, 20)
+        editor_zoom(editor, "zoom-reset", 20, message); fonts.sync(editor, path, 20)
+    }
+    assert(fonts.slots.len() <= 2 && editor.buffers[0].text == "ABCD\nABCD\nABCD" && editor.buffers[0].undo.nodes.len() == 0)
+    fonts.close(); ui.close(); XCloseDisplay(display); CloseWindow()
+    for item : EditorTextFont in fonts.slots { assert(!item.active) }
+    println("PASS: scaled text rendering/hit-testing, shared pixel-size atlases, bounded replacement cache and graphics teardown")
+}

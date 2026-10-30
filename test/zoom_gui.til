@@ -1,0 +1,136 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+import("../src/session_store")
+
+XMoveResizeWindow := ext_proc(display: Dynamic, shallow window: UPtr, shallow x: I32, shallow y: I32, shallow width: U32, shallow height: U32) returns shallow I32 {}
+XTestFakeMotionEvent := ext_proc(display: Dynamic, shallow screen: I32, shallow x: I32, shallow y: I32, shallow delay: UPtr) returns shallow I32 {}
+XTestFakeButtonEvent := ext_proc(display: Dynamic, shallow button: U32, shallow pressed: I32, shallow delay: UPtr) returns shallow I32 {}
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(90) }
+chord := proc(display: Dynamic, key: UPtr, shift: Bool = false) {
+    send(display, 65507, 1); if shift { send(display, 65505, 1) }
+    tap(display, key)
+    if shift { send(display, 65505, 0) }; send(display, 65507, 0); sleep_ms(90)
+}
+zoom_key := proc(display: Dynamic, key: UPtr, shift: Bool = false) { chord(display, 120); chord(display, key, shift) }
+mx := proc(display: Dynamic, name: Str) { send(display, 65513, 1); tap(display, 120); send(display, 65513, 0); type_text(display, name); sleep_ms(200) }
+wheel := proc(display: Dynamic, x: I32, y: I32, up: Bool, modifier: UPtr = 65507) {
+    XTestFakeMotionEvent(display, 0, x, y, 0)
+    if modifier != 0 { send(display, modifier, 1) }
+    mut button : U32 = 5; if up { button = 4 }
+    XTestFakeButtonEvent(display, button, 1, 0); XTestFakeButtonEvent(display, button, 0, 0)
+    if modifier != 0 { send(display, modifier, 0) }
+    XFlush(display); sleep_ms(150) // The modifier is already released when the frame polls.
+}
+status := proc(app: Cmd, pid: I64, display: Dynamic, path: Str) returns Vec(Str) {
+    File.remove(path); tap(display, 65481) // F12 reports the canonical model.
+    for _ in 0..100 {
+        if File.exists(path) {
+            fields := File.readfile(path).split("\n")
+            if fields.len() >= 13 { return fields }
+        }
+        if app.poll() { break }; sleep_ms(30)
+    }
+    require(app, pid, false, "zoom observer did not report state"); return Vec(Str).new()
+}
+Ink := struct { width : I32 = 0; height : I32 = 0; count : I64 = 0 }
+ink := proc(display: Dynamic, window: UPtr, x: I32, y: I32, width: I32, height: I32, wanted: UPtr) returns Ink {
+    ref image : Dynamic = XGetImage(display, window, x, y, width.cast(U32), height.cast(U32), 16777215, 2)
+    assert(!is_null(image))
+    mut left := width; mut top := height; mut right : I32 = -1; mut bottom : I32 = -1; mut count : I64 = 0
+    for row in 0..height.cast(I64) {
+        for col in 0..width.cast(I64) {
+            if XGetPixel(image, col.to_i32(), row.to_i32()).band(16777215) != wanted { continue }
+            count++
+            if col.to_i32() < left { left = col.to_i32() }; if col.to_i32() > right { right = col.to_i32() }
+            if row.to_i32() < top { top = row.to_i32() }; if row.to_i32() > bottom { bottom = row.to_i32() }
+        }
+    }
+    XDestroyImage(image)
+    return Ink(width = right - left + 1, height = bottom - top + 1, count = count)
+}
+unchanged := proc(app: Cmd, pid: I64, fields: Vec(Str), text: Str) {
+    require(app, pid, fields[7] == "false" && fields[8] == "0" && fields[9].to_i64() == workspace_hash(text), "zoom changed bytes, dirty state or undo history")
+}
+main := proc() {
+    root := get_cwd_str(); home := format(root, "/tmp/zoom-gui-", process_id().to_str()); assert(mkdir_p(home) == 0)
+    report := format(home, "/state")
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    observer := format("mode lib\nobserve := proc(mut e: EditorState) { e.edit_boundary(); v := e.nodes[e.focused].view.clone(); ref b : EditorBuffer = e.buffers[v.buffer]; ",
+        "mut text := format(b.text_scale.pixels(20).to_str(), \"\\n\", b.text_scale.amount.to_str(), \"\\n\", e.focused.to_str(), \"\\n\", v.buffer.to_str(), \"\\n\", v.cursor.to_str(), \"\\n\", v.mark.to_str(), \"\\n\", v.mark_active.to_str(), \"\\n\", b.dirty.to_str(), \"\\n\", b.undo.nodes.len().to_str(), \"\\n\", workspace_hash(b.text).to_str(), \"\\n\", (v.image.scale * 100.0).to_i64().to_str(), \"\\n\", v.image.y.to_i64().to_str(), \"\\n\"); ",
+        "for i : USize in e.views() { ref node : EditorNode = e.nodes[i]; text = format(text, \"v:\", i.to_str(), \":\", node.view.buffer.to_str(), \":\", e.buffers[node.view.buffer].text_scale.pixels(20).to_str(), \"\\n\") }; File.writefile(", fixture_quote(report), ", text) }\n",
+        "init := func(mut c: TiledConfig) { c.tile_left = false; c.width = 900; c.height = 650; c.font_size = 20; c.font_path = ", fixture_quote(query.out()),
+        "; c.commands.unbind(\"text-selection\", \"C-x\"); c.commands.command(\"observe\", observe); c.commands.bind(\"global\", \"F12\", \"observe\"); c.commands.bind(\"text\", \"M-WheelUp\", \"zoom-reset\"); c.commands.bind(\"text\", \"M-WheelDown\", \"other-view\") }\n")
+    binary := fixture_native_editor(home, observer)
+    file := format(home, "/notes.txt"); document := "MMMMMMMM\n\nabcde\nfourth\nlast"; File.writefile(file, document)
+    svg := format(home, "/view.svg"); image_bytes := "<svg xmlns='http://www.w3.org/2000/svg' width='400' height='200'><rect width='400' height='200' fill='red'/></svg>"; File.writefile(svg, image_bytes)
+    app := Cmd.new(binary, file); app.env("HOME", home).env("XDG_CONFIG_HOME", "")
+    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout()
+    pid := app.start(); window := wait_window(app, pid, "Tiled - notes.txt")
+    display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
+    XMoveResizeWindow(display, window, 0, 0, 900, 650); sleep_ms(150); XSetInputFocus(display, window, 2, 0); XFlush(display)
+    baseline := status(app, pid, display, report); assert(baseline[0] == "20"); unchanged(app, pid, baseline, document)
+    before := ink(display, window, 15, 34, 330, 42, 14474460)
+    zoom_key(display, 61); enlarged := status(app, pid, display, report)
+    assert(enlarged[0] == "24"); unchanged(app, pid, enlarged, document)
+    larger := ink(display, window, 15, 34, 330, 42, 14474460)
+    require(app, pid, before.count > 0 && larger.width > before.width && larger.height > before.height, "text zoom did not enlarge rendered glyphs")
+    zoom_key(display, 61); tap(display, 61); tap(display, 45); tap(display, 48); tap(display, 65363)
+    repeated := status(app, pid, display, report)
+    assert(repeated[0] == "20" && repeated[4] == "1"); unchanged(app, pid, repeated, document)
+    wheel(display, 100, 70, true); scrolled := status(app, pid, display, report); assert(scrolled[0] == "24")
+    wheel(display, 100, 70, false); reset := status(app, pid, display, report); assert(reset[0] == "20")
+    chord(display, 120); tap(display, 104); selected := status(app, pid, display, report)
+    zoom_key(display, 61, true); preserved := status(app, pid, display, report)
+    assert(preserved[0] == "24" && preserved[4] == selected[4] && preserved[5] == selected[5] && preserved[6] == "true")
+    unchanged(app, pid, preserved, document)
+    mx(display, "zoom-reset"); chord(display, 103); mx(display, "split-right")
+    split := status(app, pid, display, report)
+    wheel(display, 700, 80, true); shared := status(app, pid, display, report)
+    assert(shared[2] == split[2] && shared[12].ends_with(":24") && shared[13].ends_with(":24"))
+    mx(display, "new-tab"); draft := status(app, pid, display, report); assert(draft[0] == "20")
+    wheel(display, 700, 80, true); other := status(app, pid, display, report)
+    assert(other[2] == draft[2] && other[0] == "20" && other[13].ends_with(":29"))
+    wheel(display, 100, 80, true); assert(status(app, pid, display, report)[0] == "24")
+    wheel(display, 100, 80, true, 65513); assert(status(app, pid, display, report)[0] == "20") // Configured Alt-wheel reset.
+    wheel(display, 100, 80, false, 65513)
+    moved := status(app, pid, display, report); assert(moved[2] != draft[2] && moved[3] == "0")
+    mx(display, "other-view")
+    chord(display, 120); chord(display, 102); dialog := wait_window(app, pid, "Open file")
+    sleep_ms(150); XSetInputFocus(display, dialog, 2, 0); XFlush(display); chord(display, 108); type_text(display, svg)
+    wait_window(app, pid, "Tiled - view.svg"); sleep_ms(150); XSetInputFocus(display, window, 2, 0); XFlush(display)
+    mx(display, "only-view")
+    normal_image := status(app, pid, display, report); assert(normal_image[10] == "100")
+    red := ink(display, window, 0, 34, 900, 548, 16711680)
+    assert(red.width == 400 && red.height == 200)
+    wheel(display, 450, 300, true); image_zoom := status(app, pid, display, report)
+    assert(image_zoom[10] == "120"); unchanged(app, pid, image_zoom, image_bytes)
+    big_red := ink(display, window, 0, 34, 900, 548, 16711680)
+    assert(big_red.width == 480 && big_red.height == 240)
+    zoom_key(display, 45); assert(status(app, pid, display, report)[10] == "100")
+    zoom_key(display, 61); zoom_key(display, 48); assert(status(app, pid, display, report)[10] == "100")
+    mx(display, "image-text-mode"); wheel(display, 100, 80, true)
+    source := status(app, pid, display, report); assert(source[0] == "24" && source[10] == "100"); unchanged(app, pid, source, image_bytes)
+    tap(display, 65476)
+    for _ in 0..6 { wheel(display, 450, 300, true) }
+    magnified := status(app, pid, display, report)
+    wheel(display, 450, 300, false, 0); panned := status(app, pid, display, report)
+    assert(panned[10] == magnified[10] && panned[11] == "40")
+    chord(display, 120); tap(display, 98); wheel(display, 450, 300, true); chord(display, 103)
+    isolated := status(app, pid, display, report); assert(isolated[10] == panned[10])
+    mx(display, "describe-key"); wheel(display, 450, 300, true)
+    inspected := status(app, pid, display, report); assert(inspected[10] == panned[10])
+    unchanged(app, pid, inspected, image_bytes)
+    mx(display, "zoom-reset")
+    Cmd.new("xmodmap", "-e", "clear control", "-e", "clear mod1",
+        "-e", "keysym Control_L = Alt_L Meta_L", "-e", "keysym Alt_L = Control_L",
+        "-e", "add control = Control_L Control_R", "-e", "add mod1 = Alt_L Alt_R Meta_L Meta_R").run_checked()
+    sleep_ms(150)
+    ref mapped_display : Dynamic = XOpenDisplay(display_name.c_str)
+    wheel(mapped_display, 450, 300, true)
+    mapped := status(app, pid, mapped_display, report); assert(mapped[10] == "120")
+    XCloseDisplay(mapped_display)
+    close_app(app, pid, display, window); XCloseDisplay(display)
+    assert(File.readfile(file) == document && File.readfile(svg) == image_bytes)
+    println("PASS: rendered text/image zoom, Emacs keys/repeats/reset, burst Ctrl-wheel, split hover/focus, shared/independent buffers, overrides, source views and prompt isolation")
+}

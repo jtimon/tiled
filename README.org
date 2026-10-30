@@ -57,5 +57,6 @@ prefix. See [[file:doc/install.org][installation and runtime assets]].
 - [[file:doc/keybindings.org][Commands, configurable keymaps and future extensions]]
 - [[file:doc/unicode.org][Unicode input, grapheme editing and rendering]]
 - [[file:doc/images.org][Image/SVG buffers, source views and generated-chart refresh]]
+- [[file:doc/zoom.org][Emacs-style text/image zoom and Ctrl-wheel controls]]
 - [[file:doc/tilvm.org][TilVm startup, text-command and shared-library integration]]
 - [[file:doc/live-buffers.org][Live buffer API and general guest commands]]

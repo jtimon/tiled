@@ -21,6 +21,8 @@ at least 40 bytes. SVG is uncompressed SVG, including chart paths and text.
 | Arrows               | =image-pan-*=          | Pan 40 pixels                        |
 
 Mouse-wheel scrolling pans vertically; dragging the image pans in both axes.
+[[file:zoom.org][Ctrl-wheel and Emacs keyboard zoom]] also magnify images, with the same
+controls used to scale ordinary text and image-source text.
 Manual zoom is bounded to 5–1600%. =M-x image-mode= and =image-text-mode=
 explicitly choose image or source presentation. Commands are discoverable in
 =M-x= and =describe-key=; keymaps are =image= and =image-source=. Source inherits

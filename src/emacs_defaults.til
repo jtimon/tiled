@@ -4,6 +4,18 @@ import("keymap")
 // Built-in editor Emacs-style bindings, applied before user init overrides.
 // This is the native default map, not a second user configuration entry point.
 emacs_editor_keymaps := func(mut keys: Keymaps) {
+    for map : Str in array(Str, "text", "image-source", "image") {
+        keys.bind(map, "C-x C-=", "zoom-in")
+        keys.bind(map, "C-x C-S-=", "zoom-in")
+        keys.bind(map, "C-x C-+", "zoom-in")
+        keys.bind(map, "C-x C--", "zoom-out")
+        keys.bind(map, "C-x C-0", "zoom-reset")
+        keys.bind(map, "C-WheelUp", "zoom-in", true)
+        keys.bind(map, "C-WheelDown", "zoom-out", true)
+    }
+    for key : Str in array(Str, "=", "S-=", "+", "C-=", "C-S-=", "C-+") { keys.bind("zoom-adjust", key, "zoom-in", true) }
+    for key : Str in array(Str, "-", "C--") { keys.bind("zoom-adjust", key, "zoom-out", true) }
+    for key : Str in array(Str, "0", "C-0") { keys.bind("zoom-adjust", key, "zoom-reset", true) }
     keys.bind("text", "C-h k", "describe-key")
     // undo-tree uses C-/, C-_ for undo, M-_ for redo and C-x u for its tree.
     // KeyStroke stores physical keys, so shifted punctuation is explicit.

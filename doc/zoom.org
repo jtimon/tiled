@@ -1,0 +1,106 @@
+* Text and image zoom
+
+[[file:../README.org][Tiled]] | [[file:keybindings.org][Keybindings]] | [[file:images.org][Images]]
+
+Tiled uses the same controls for text font size and image magnification:
+
+| Input                         | Command      | Action                 |
+|-------------------------------+--------------+------------------------|
+| Ctrl + wheel up               | =zoom-in=    | Enlarge one step       |
+| Ctrl + wheel down             | =zoom-out=   | Shrink one step        |
+| ~C-x C-+~ or ~C-x C-=~         | =zoom-in=    | Enlarge one step       |
+| =C-x C--=                     | =zoom-out=   | Shrink one step        |
+| =C-x C-0=                     | =zoom-reset= | Configured text size / 100% image |
+
+The keyboard defaults follow Emacs =text-scale-adjust=. After a keyboard zoom
+sequence, ~+~, ~=~, ~-~ and ~0~ continue adjusting, with or without Control.
+The next unrelated key is handled normally and ends adjustment. Changing the
+pane/buffer/context or using the mouse also ends this transient mode.
+On a keyboard with plus on Shift+=, the native binding is ~C-x C-S-=~.
+
+Commands are also available through M-x. =text-scale-increase=,
+=text-scale-decrease= and =text-scale-reset= are aliases with the same contextual
+behavior. M-x and wheel invocation perform an individual adjustment rather than
+entering the keyboard transient mode.
+
+** Scope and layout
+
+Text scaling is buffer-local, as in Emacs: split views of the same buffer share
+its font size. Other buffers retain their own scale, including drafts and image
+source. Switching buffers keeps their scale. A step uses a factor of 1.2 and
+rounds to a usable pixel size, skipping duplicate rounded sizes. Normal limits
+are 6–256 pixels; a configured base outside those limits remains a valid reset
+size and extends that endpoint. Reset always returns exactly to =config.font_size=.
+The mode line shows the pixel size when it differs from the configured base.
+
+Only document text and line numbers scale. Tabs, mode lines, prompts and the
+footer keep their configured UI size. Text layout, caret/selection geometry,
+visible lines, horizontal scroll and mouse hit-testing use the document font's
+actual metrics. Zoom keeps point visible and does not change bytes, marks,
+dirty state or undo entries.
+
+Image magnification is per-view. The common controls use 1.2 steps, preserve
+the viewed pan position proportionally, and reset to actual size with pan reset.
+Existing image-only ~+~/~-~/~0~/~f~ controls remain available; their original
+25%/20% image steps and fit behavior are described in [[file:images.org][image buffers]].
+
+Wheel commands target the document body under the pointer. Zooming an inactive
+split does not change keyboard focus. Fractional wheel deltas accumulate within
+the same target/binding and cannot leak into another pane. Ctrl-wheel does not
+also scroll/pan the document. Plain wheel retains image panning and terminal
+scrollback behavior.
+
+Prompts and pending keyboard prefixes do not zoom the document behind them.
+Describe-key can inspect a wheel binding without executing it. Terminal buffers
+and standalone tilminal retain terminal input/scrolling behavior; these Emacs zoom
+defaults target editor text, image-source and image presentation, not terminal
+fonts or PTY geometry.
+
+Scale is runtime presentation state, like the image viewport. It persists while
+the buffer is alive but session restoration starts at the configured font size
+and the image view's initial fit policy. Document/session bytes are not rewritten
+to encode zoom preferences.
+
+** Configuration
+
+Bindings live in both =src/emacs_defaults.til= (native defaults) and
+=defaults/emacs_defaults.til= (editable Emacs starter). The latter keeps =C-x=
+as a prefix even with a selected region. Personal overrides go after
+=apply_editor_defaults()= in init:
+
+#+begin_src til
+tiled_bind("text", "C-WheelUp", "zoom-in", true)
+tiled_bind("text", "C-WheelDown", "zoom-out", true)
+tiled_bind("image", "C-x C-0", "zoom-reset")
+tiled_bind("text", "M-WheelUp", "zoom-reset")
+#+end_src
+
+=WheelUp=/=WheelDown= are single-stroke Tiled mouse binding names and accept the
+normal mapped modifiers. =zoom-adjust= is the configurable keyboard transient
+map. Remove or replace a wheel binding to change its action; =ignore= consumes
+it without zooming. User commands go through the same command executor. Custom
+commands that intentionally change focus or open prompts retain that behavior.
+
+** Implementation and verification
+
+=src/zoom.til= owns scale bounds and fractional steps; =editor_zoom.til= applies
+presentation changes. A host-owned =EditorTextFonts= pool shares document atlases
+by pixel size, loads encountered Unicode glyphs, and releases unused sizes.
+Clonable buffer/view/checkpoint data never owns GPU fonts. The existing GLFW
+bridge captures ordered wheel position/deltas and event-time modifier state;
+Linux X11 modifier-map refresh handles live keyboard remapping. Zoom and
+configuration policy are implemented in Til.
+
+#+begin_src sh
+./make.til
+til run --usize=64 --asan -o tmp/zoom -c tmp/zoom.c test/zoom.til
+til interpret --usize=64 test/zoom.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/zoom_render -c tmp/zoom_render.c test/zoom_render.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/zoom_gui -c tmp/zoom_gui.c test/zoom_gui.til
+#+end_src
+
+Private fixtures verify rendered glyph/image bounds, non-default font reset,
+transient repeats, fast Ctrl-scroll-release, live Control/Alt remapping,
+split hover/focus, shared and independent buffers, custom wheel commands,
+source/image transitions, prompt isolation, scaled hit-testing and atlas teardown.
+The preset-install test checks the interpreted Emacs helper's zoom bindings too.

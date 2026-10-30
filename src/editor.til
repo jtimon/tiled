@@ -17,6 +17,8 @@ import("undo_prompt")
 import("guest_commands")
 import("editor_autorevert")
 import("editor_images")
+import("editor_zoom")
+import("editor_text_fonts")
 
 link_c("editor_save.c")
 editor_write_file := ext_proc(path: I8, text: I8, shallow length: UPtr) returns shallow I32 {}
@@ -138,16 +140,20 @@ editor_clipboard := proc(mut editor: EditorState, command: Str) returns Bool {
     return false
 }
 
-editor_mouse_text := proc(mut editor: EditorState, font: Font, size: I32, line_h: I32) {
+editor_mouse_text := proc(mut editor: EditorState, fonts: EditorTextFonts, base: I32, ui_line_h: I32) {
     mouse := GetMousePosition()
     for index : USize in editor.views() {
         ref mut node : EditorNode = editor.nodes[index]
         ref mut view : EditorView = node.view
         ref buffer : EditorBuffer = editor.buffers[view.buffer]
         if buffer.terminal >= 0 || view.image.showing(buffer.filename) { continue }
-        rect := editor_content_rect(node.rect, editor.tabs_visible, line_h + 8)
+        size := buffer.text_scale.pixels(base.cast(I64))
+        slot_index := fonts.index(size); assert(slot_index >= 0)
+        ref font : Font = fonts.slots[slot_index.to_usize()].text.font
+        line_h := text_line_height(font, size)
+        rect := editor_content_rect(node.rect, editor.tabs_visible, ui_line_h + 8)
         inside := mouse.x >= rect.x.to_f32() && mouse.x < (rect.x + rect.width).to_f32() &&
-            mouse.y >= rect.y.to_f32() && mouse.y < (rect.y + rect.height - line_h - 8).to_f32()
+            mouse.y >= rect.y.to_f32() && mouse.y < (rect.y + rect.height - ui_line_h - 8).to_f32()
         if !view.dragging && !(inside && IsMouseButtonPressed(0)) { continue }
         editor.edit_boundary()
         lines := buffer.text.split("\n")
@@ -172,15 +178,16 @@ editor_mouse_text := proc(mut editor: EditorState, font: Font, size: I32, line_h
     }
 }
 
-editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size: I32, line_h: I32) {
+editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size: I32, line_h: I32,
+                        ui_font: Font, ui_size: I32, ui_line_h: I32) {
     ref mut node : EditorNode = editor.nodes[index]
     ref mut view : EditorView = node.view
     ref buffer : EditorBuffer = editor.buffers[view.buffer]
-    rect := editor_content_rect(node.rect, editor.tabs_visible, line_h + 8)
+    rect := editor_content_rect(node.rect, editor.tabs_visible, ui_line_h + 8)
     if rect.width <= 0 || rect.height <= 0 { return }
     DrawRectangle(rect.x, rect.y, rect.width, rect.height, Color(r = 30, g = 30, b = 40, a = 255))
     active := index == editor.focused
-    mode_h := line_h + 8
+    mode_h := ui_line_h + 8
     mut text_h := rect.height - mode_h
     if text_h < 0 { text_h = 0 }
     mut visible := (text_h - 8) / line_h
@@ -262,18 +269,19 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     if buffer.auto_revert_note.len() > 0 { name = format(name, " [", buffer.auto_revert_note, "]") }
     if buffer.dirty { name = format(name, " *") }
     position := format("Ln ", (cursor_row + 1).to_str(), " Col ", (grapheme_count(buffer.text, start, view.cursor) + 1).to_str())
-    position_w := editor_text_width(font, position, size)
+    if buffer.text_scale.amount != 0 { name = format(name, " [", size.to_str(), "px]") }
+    position_w := editor_text_width(ui_font, position, ui_size)
     mut name_w := rect.width - 16
     if rect.width > position_w + 100 { name_w = rect.width - position_w - 32 }
     if name_w > 0 {
         BeginScissorMode(rect.x + 8, sy, name_w, rect.height - text_h)
-        editor_draw_text(font, name, rect.x + 8, sy + 4, size, Color(r = 220, g = 220, b = 220, a = 255))
+        editor_draw_text(ui_font, name, rect.x + 8, sy + 4, ui_size, Color(r = 220, g = 220, b = 220, a = 255))
         EndScissorMode()
     }
     if rect.width > position_w + 100 {
         BeginScissorMode(rect.x, sy, rect.width, rect.height - text_h)
-        editor_draw_text(font, position, rect.x + rect.width - position_w - 8, sy + 4,
-            size, Color(r = 180, g = 180, b = 180, a = 255))
+        editor_draw_text(ui_font, position, rect.x + rect.width - position_w - 8, sy + 4,
+            ui_size, Color(r = 180, g = 180, b = 180, a = 255))
         EndScissorMode()
     }
 }
@@ -342,6 +350,8 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
     exit_prompt.keep_allowed = session.enabled
     mut terminals := EditorTerminals()
     mut images := EditorImages()
+    mut text_fonts := EditorTextFonts()
+    mut wheel_steps := WheelSteps()
     if config.auto_revert_interval_ms < 100 { panic("auto-revert interval must be at least 100 ms") }
     mut auto_revert := EditorAutoRevert(global_enabled = config.auto_revert, interval_ms = config.auto_revert_interval_ms)
 
@@ -354,7 +364,6 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
     mut text_font := TextFont.new(font_path, font_size)
     for id : USize in editor.live_buffers() {
         ref buffer : EditorBuffer = editor.buffers[id]
-        if image_format(buffer.filename).len() == 0 || image_source_visible(editor, id) { text_font.include(buffer.text) }
         text_font.include(buffer.filename); text_font.include(editor_buffer_name(buffer))
     }
     text_font.refresh()
@@ -385,6 +394,7 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
     mut checkpoint_at := GetTime()
     mut checkpoint_now := false
     mut undo_prompt := UndoPrompt()
+    text_fonts.sync(editor, font_path, font_size)
 
     while true {
         editor.edit_time_ms = (GetTime() * 1000).to_i64()
@@ -430,19 +440,20 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
         if discovery.active() { key_owner = format(key_owner, ":discovery") }
         key_state.context(key_owner)
         if had_prefix && key_state.pending.len() == 0 { status_msg = ""; status_timer = 0 }
+        text_fonts.sync(editor, font_path, font_size)
         if !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && key_state.pending.len() == 0 {
             terminals.mouse(editor, line_h + 8)
-            editor_mouse_text(editor, font, font_size, line_h)
+            editor_mouse_text(editor, text_fonts, font_size, line_h)
         }
-        wheel := GetMouseWheelMove()
-        if wheel != 0 || IsMouseButtonPressed(0) { session.activity() }
-        if wheel != 0 && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && key_state.pending.len() == 0 {
-            mouse := GetMousePosition()
-            terminals.wheel(editor, (wheel * 3).to_i64(), mouse.x, mouse.y, line_h + 8)
-        }
+        if IsMouseButtonPressed(0) { session.activity(); key_state.adjusting = false }
         if !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && key_state.pending.len() == 0 {
-            images.mouse(editor, line_h, wheel)
+            images.mouse(editor, line_h, 0)
         }
+        mut wheel_left : I64 = 0
+        mut wheel_target : USize = 0
+        mut wheel_node : I64 = 0
+        mut wheel_buffer : I64 = 0
+        mut wheel_command := ""
         mut quit := false
         mut mods : I32 = 0
         mut action : I32 = 0
@@ -450,6 +461,59 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
         if mouse_command.len() > 0 { action = 5 } else { key = window_next_event(mods, action) }
         while key > 0 {
             session.activity()
+            if action != 6 && action != 7 && (key < 340 || key > 347) { wheel_steps.owner = "" }
+            pointer := action == 6 || action == 7
+            original_focus := editor.focused
+            original_node := editor.nodes[original_focus].session_id
+            if action == 6 {
+                key_state.adjusting = false
+                mut x : F32 = 0.0; mut y : F32 = 0.0; mut dx : F32 = 0.0; mut dy : F32 = 0.0
+                window_event_pointer(x, y, dx, dy)
+                mut amount := dy
+                if amount == 0 { amount = dx }
+                key = 1000; if amount < 0 { key = 1001 }
+                if !discovery.reading {
+                    if amount == 0 || prompt.mini.active || exit_prompt.mini.active || discovery.active() || undo_prompt.mini.active || key_state.pending.len() > 0 {
+                        wheel_steps.owner = ""; key = window_next_event(mods, action); continue
+                    }
+                    target := editor_pointer_view(editor, x, y, line_h)
+                    if target < 0 { wheel_steps.owner = ""; key = window_next_event(mods, action); continue }
+                    wheel_target = target.to_usize()
+                    ref node : EditorNode = editor.nodes[wheel_target]
+                    ref buffer : EditorBuffer = editor.buffers[node.view.buffer]
+                    context := editor_zoom_context(editor, wheel_target)
+                    mut selected := node.view.selected(); mut primary := true
+                    if context == "image" { selected = false }
+                    if buffer.terminal >= 0 {
+                        selected = node.view.terminal_viewport.selection.active()
+                        primary = !terminals.slots[buffer.terminal.to_usize()].terminal.screen.alternate_active
+                    }
+                    found := config.commands.keys.resolve(context, selected, primary, KeyStroke(key = key, mods = mods.band(15)).tag())
+                    if found < 0 {
+                        wheel_steps.owner = ""
+                        if context == "image" {
+                            ref mut image_view : EditorView = editor.nodes[wheel_target].view
+                            image_view.image.y = image_view.image.y - amount * 40.0
+                        } else { terminals.wheel(editor, (amount * 3).to_i64(), x, y, line_h + 8) }
+                        key = window_next_event(mods, action); continue
+                    }
+                    wheel_command = config.commands.keys.bindings[found.to_usize()].command.clone()
+                    count := wheel_steps.take(format(node.session_id.to_str(), ":", buffer.session_id.to_str(), ":", key.to_str(), ":", mods.to_str(), ":", wheel_command), amount)
+                    if count == 0 { key = window_next_event(mods, action); continue }
+                    wheel_left = count - 1; wheel_node = node.session_id; wheel_buffer = buffer.session_id
+                    editor.focused = wheel_target
+                }
+            } else if action == 7 {
+                if prompt.mini.active || exit_prompt.mini.active || discovery.active() || undo_prompt.mini.active || key_state.pending.len() > 0 {
+                    wheel_left = 0; key = window_next_event(mods, action); continue
+                }
+                if wheel_target >= editor.nodes.len() { wheel_left = 0; key = window_next_event(mods, action); continue }
+                ref node : EditorNode = editor.nodes[wheel_target]
+                if !node.alive || node.first >= 0 || node.session_id != wheel_node || editor.buffers[node.view.buffer].session_id != wheel_buffer {
+                    wheel_left = 0; key = window_next_event(mods, action); continue
+                }
+                editor.focused = wheel_target
+            }
             mut save := false
             mut open := false
             current := editor.nodes[editor.focused].view.buffer
@@ -473,9 +537,11 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
             discovery.refresh(config.commands.keys, owner, context, selected, primary)
             mut dispatch := KeyDispatch()
             if action == 5 { dispatch = KeyDispatch(kind = 1, command = mouse_command.clone(), named = true) }
+            else if pointer && !discovery.reading { dispatch = KeyDispatch(kind = 1, command = wheel_command.clone(), named = true) }
             else if discovery.reading && action != 4 {
-                key_state.consume(key, mods, action)
-                dispatch = discovery.event(config.commands.keys, KeyDispatch(), key, mods, action)
+                mut reader_action := action; if pointer { reader_action = 1 }
+                key_state.consume(key, mods, reader_action)
+                dispatch = discovery.event(config.commands.keys, KeyDispatch(), key, mods, reader_action)
             } else {
                 mut map_context := context.clone(); mut map_owner := owner.clone()
                 if discovery.active() { map_context = "minibuffer"; map_owner = format(owner, ":discovery") }
@@ -618,6 +684,8 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                     if command == "forward-key" { terminals.forward(editor, terminal, key, mods, action) }
                     else if command == "send-prefix" { terminals.forward(editor, terminal, 88, 2, 1) }
                     else if !terminals.command(editor, terminal, command, line_h + 8) { status_msg = format("Unavailable in terminal: ", command) }
+                } else if editor_zoom(editor, command, font_size, status_msg) {
+                    if key_state.adjusting { status_msg = format(status_msg, "; + / - / 0 adjust, next command exits") }
                 } else if images.command(editor, command, status_msg) {
                 } else if command == "auto-revert-mode" { status_msg = auto_revert.toggle_buffer(editor) }
                 else if image_view { status_msg = format("Unavailable in image view: ", command, "; F7 shows source") }
@@ -665,7 +733,12 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                 status_msg = "Opened!"
                 status_timer = 2000
             }
-            key = window_next_event(mods, action)
+            if pointer && editor.focused == wheel_target && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && original_focus < editor.nodes.len() {
+                ref node : EditorNode = editor.nodes[original_focus]
+                if node.alive && node.first < 0 && node.session_id == original_node { editor.focused = original_focus }
+            }
+            if wheel_left > 0 { wheel_left--; action = 7; key = 1 }
+            else { key = window_next_event(mods, action) }
         }
         // The ordered bridge owns keyboard dispatch. Drain raylib's copies.
         window_drain_input()
@@ -684,9 +757,9 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
         }
 
         images.sync(editor, editor.edit_time_ms)
+        text_fonts.sync(editor, font_path, font_size)
         for id : USize in editor.live_buffers() {
             ref buffer : EditorBuffer = editor.buffers[id]
-            if image_format(buffer.filename).len() == 0 || image_source_visible(editor, id) { text_font.include(buffer.text) }
             text_font.include(buffer.filename); text_font.include(editor_buffer_name(buffer)); text_font.include(buffer.recovery_note)
             if id < images.assets.len() { text_font.include(images.assets[id].note) }
             text_font.include(buffer.auto_revert_note)
@@ -701,7 +774,12 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
                 editor_draw_terminal(terminals, editor, index, font, font_size, line_h,
                     !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active)
             } else if editor.nodes[index].view.image.showing(editor.buffers[id].filename) { images.draw(editor, index, font, font_size, line_h) }
-            else { editor_draw_view(editor, index, font, font_size, line_h) }
+            else {
+                size := editor.buffers[id].text_scale.pixels(font_size.cast(I64))
+                slot_index := text_fonts.index(size); assert(slot_index >= 0)
+                ref content_font : Font = text_fonts.slots[slot_index.to_usize()].text.font
+                editor_draw_view(editor, index, content_font, size, text_line_height(content_font, size), font, font_size, line_h)
+            }
             if editor.tabs_visible {
                 ref mut node : EditorNode = editor.nodes[index]
                 mut captions := Vec(TabCaption).new()
@@ -737,6 +815,7 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
     images.close()
     live_editor_close()
     text_font.close()
+    text_fonts.close()
     window_close_input()
     CloseWindow()
 }

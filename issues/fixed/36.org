@@ -1,6 +1,63 @@
 # priority: medium
 # category: features
-** OPEN #36 Add Emacs-style general zoom for text and images
+** FIXED #36 Add Emacs-style general zoom for text and images
+
+*** Resolution
+
+Implemented [[file:../../doc/zoom.org][shared text/image zoom]] with Ctrl-wheel and all standard Emacs
+keyboard sequences, including shifted-plus/equal aliases and the transient
+adjustment map. Both =src/emacs_defaults.til= and =defaults/emacs_defaults.til=
+contain the defaults. Wheel strokes and the transient map are configurable;
+commands go through the existing executor and M-x/describe-key discovery.
+
+Text scale is buffer-local with multiplicative 1.2 steps, bounded pixel sizes,
+and exact reset to the configured font size. Image magnification is per-view,
+uses the same common commands, and resets to actual size. Image source scales
+its text without changing image magnification. Zoom preserves content, marks,
+dirty state and undo entries. Runtime scale is not a session-format change.
+
+The host owns a pixel-size font-atlas pool, shared across buffers/views needing
+that size, with unused sizes released and inactive slots reused. Content text,
+gutters, cursor/selection, scrolling and hit-testing use scaled metrics; UI
+tabs/mode lines/prompts/footer retain their configured size.
+
+The existing GLFW bridge now captures ordered wheel coordinates/deltas and
+modifier state. Linux X11 refreshes modifier-map changes instead of confusing
+physical Control/Alt positions with remapped roles. Zoom policy remains Til.
+Default hover zoom preserves keyboard focus, while custom wheel commands that
+intentionally change focus/open prompts keep their behavior. Prompt/prefix
+isolation and existing terminal scrollback/child routing are retained.
+
+*** Verification
+
+Installed Til =0.0.1-fd7fd3b79=:
+
+- =./make.til=: both hosts build.
+- New =test/zoom.til= PASS under ASAN and interpreted: bounded/reset/small-font
+  rounding, shared/independent text and image state, marks/undo preservation,
+  scroll adjustment, aliases, transient repeat/exit, configurable wheel strokes
+  and fractional target isolation.
+- New Xvfb =zoom_render= PASS: actual font-size rendering and mouse hit-testing,
+  one atlas for shared pixel sizes, bounded replacement slots and GPU teardown.
+- New Xvfb =zoom_gui= PASS: rendered glyph/image bounds, non-default reset,
+  standard keyboard/transient input, fast Ctrl-scroll-release bursts, live
+  Control/Alt remapping, split hover/focus, shared/independent buffers, user
+  overrides, intentional custom focus commands, image-source switching,
+  ordinary image panning and prompt/describe-key isolation.
+- ASAN =install_config= PASS with assertions for interpreted Emacs zoom bindings.
+- ASAN =keymap=, =command_discovery=, =navigation=, =search=, =buffers=,
+  =unicode_editing=, =undo_tree=, =session_model= and =session_resume= PASS.
+- Xvfb =unicode_gui=, =navigation_gui=, =search_gui=, =keymap_gui=,
+  =command_discovery_gui=, =editor_terminal_gui=, =terminal_gui=,
+  =terminal_scrollback_gui=, =session_resume_gui=, =images_gui= and
+  =session_startup_gui= PASS. Both terminal hosts retain wheel/page scrolling.
+- Extended =install_gui /usr/local/lib/til= PASS with Ctrl-wheel and keyboard
+  zoom/reset in the relocated runtime after removing build inputs, alongside
+  existing first-run/typed-callback/Unicode/terminal/SVG checks.
+
+All GUI/config/filesystem fixtures are private under =tmp/=. Regression logs
+use =tmp/zoom_reg_*_gui.log=. One Xvfb startup failed to open its display;
+the rerun with an explicit Xvfb log passed without an application change.
 
 *** Goal
 

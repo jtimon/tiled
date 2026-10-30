@@ -4,6 +4,12 @@
 
 ** Implemented and exercised
 
+- [[file:zoom.org][General zoom]] provides Ctrl-wheel and Emacs keyboard increase/decrease/reset
+  for text and images. Text scale is buffer-local, image magnification is
+  per-view, pointer targeting preserves keyboard focus, and font atlases are
+  shared by visible pixel size with scaled layout/hit-testing. Both native and
+  editable Emacs defaults include the bindings and transient adjustment map.
+
 - Installed Til =0.0.1-fd7fd3b79= builds both hosts. General guest commands now
   accept =throws TiledBufferError= and propagate checked live-buffer errors via
   the SDK's typed retained-callback adapter. Existing nonthrowing commands keep

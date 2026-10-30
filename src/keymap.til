@@ -1,5 +1,6 @@
 mode lib
 import("std/unicode")
+import("zoom")
 
 // Character callbacks carry scalars, independently of physical shortcut keys.
 key_text_event := func(code: I32, mods: I32, action: I32) returns Bool {
@@ -36,6 +37,7 @@ namespace:
             case "Tab": 258 case "Backspace": 259 case "Insert": 260 case "Delete": 261
             case "Right": 262 case "Left": 263 case "Down": 264 case "Up": 265
             case "PageUp": 266 case "PageDown": 267 case "Home": 268 case "End": 269
+            case "WheelUp": 1000 case "WheelDown": 1001
             case: 0
             }
             if code == 0 && key.starts_with("F") {
@@ -57,7 +59,8 @@ namespace:
         case 32: "Space" case 256: "Escape" case 257: "Enter" case 258: "Tab"
         case 259: "Backspace" case 260: "Insert" case 261: "Delete" case 262: "Right"
         case 263: "Left" case 264: "Down" case 265: "Up" case 266: "PageUp"
-        case 267: "PageDown" case 268: "Home" case 269: "End" case: ""
+        case 267: "PageDown" case 268: "Home" case 269: "End"
+        case 1000: "WheelUp" case 1001: "WheelDown" case: ""
         }
         if name.len() == 0 {
             if k.key >= 290 && k.key <= 314 { name = format("F", (k.key - 289).to_str()) }
@@ -104,13 +107,14 @@ namespace:
     }
     bind := func(mut k: Keymaps, map: Str, keys: Str, command: Str, repeat: Bool = false) {
         if map != "global" && map != "text" && map != "text-selection" && map != "terminal" &&
-            map != "terminal-selection" && map != "terminal-primary" && map != "minibuffer" && map != "isearch" && map != "sessions" && map != "image" && map != "image-source" && map != "prefix" {
+            map != "terminal-selection" && map != "terminal-primary" && map != "minibuffer" && map != "isearch" && map != "sessions" && map != "image" && map != "image-source" && map != "zoom-adjust" && map != "prefix" {
             panic("unknown keymap: ", map)
         }
         if !k.known(command) { panic("unknown command: ", command) }
         sequence := key_sequence(keys)
         if sequence.find("/") != sequence.len().to_i64() - 1 {
-            if map == "prefix" || repeat { panic("prefix controls and repeat bindings must be single strokes: ", keys) }
+            if keys.contains("Wheel") { panic("wheel bindings must be single strokes: ", keys) }
+            if map == "prefix" || map == "zoom-adjust" || repeat { panic("prefix controls and repeat bindings must be single strokes: ", keys) }
         }
         value := KeyBinding(map = map.clone(), sequence = sequence, label = keys.clone(), command = command.clone(), repeat = repeat)
         for index in 0..k.bindings.len() {
@@ -125,7 +129,7 @@ namespace:
     }
     unbind := func(mut k: Keymaps, map: Str, keys: Str) {
         if map != "global" && map != "text" && map != "text-selection" && map != "terminal" &&
-            map != "terminal-selection" && map != "terminal-primary" && map != "minibuffer" && map != "image" && map != "image-source" && map != "prefix" {
+            map != "terminal-selection" && map != "terminal-primary" && map != "minibuffer" && map != "image" && map != "image-source" && map != "zoom-adjust" && map != "prefix" {
             panic("unknown keymap: ", map)
         }
         sequence := key_sequence(keys)
@@ -214,8 +218,9 @@ KeyState := struct {
     last_key : I32 = 0
     last_mods : I32 = 0
     block_repeat := false
+    adjusting := false
 namespace:
-    cancel := func(mut s: KeyState) { s.pending = "" }
+    cancel := func(mut s: KeyState) { s.pending = ""; s.adjusting = false }
     context := func(mut s: KeyState, owner: Str) {
         if s.owner != owner { s.cancel(); s.owner = owner.clone() }
     }
@@ -235,6 +240,15 @@ namespace:
         }
         if action != 1 && action != 2 { return KeyDispatch(kind = 3) }
         if key >= 340 && key <= 347 { return KeyDispatch(kind = 3) }
+        if s.adjusting && (context == "text" || context == "image-source" || context == "image") {
+            repeat := maps.lookup("zoom-adjust", KeyStroke(key = key, mods = mods.band(15)).tag())
+            if repeat >= 0 {
+                ref binding : KeyBinding = maps.bindings[repeat.to_usize()]
+                s.consume(key, mods, action); s.block_repeat = false; s.adjusting = true
+                return KeyDispatch(kind = 1, command = binding.command.clone(), map = "zoom-adjust")
+            }
+            s.adjusting = false
+        }
         // Non-text keys (Enter, arrows, etc.) have no character callback to
         // consume. GLFW can deliver later text without another key callback.
         has_text := (key >= 32 && key < 256) || (key >= 320 && key <= 336)
@@ -264,6 +278,7 @@ namespace:
             if action == 2 && !binding.repeat { return KeyDispatch(kind = 3) }
             // Forwarding bypasses maps and must also permit its text event.
             if binding.command == "forward-key" { s.suppress_text = false }
+            if had_prefix && zoom_direction(binding.command) != 2 { s.adjusting = true }
             return KeyDispatch(kind = 1, command = binding.command.clone(), map = binding.map.clone())
         }
         if had_prefix { s.suppress_text = has_text; s.block_repeat = true; return KeyDispatch(kind = 4) }

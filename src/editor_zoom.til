@@ -1,0 +1,58 @@
+mode lib
+import("editor_model")
+
+editor_zoom_context := func(editor: EditorState, index: USize) returns Str {
+    ref view : EditorView = editor.nodes[index].view
+    ref buffer : EditorBuffer = editor.buffers[view.buffer]
+    if buffer.terminal >= 0 { return "terminal" }
+    if view.image.showing(buffer.filename) { return "image" }
+    if image_format(buffer.filename).len() > 0 { return "image-source" }
+    return "text"
+}
+editor_pointer_view := func(editor: EditorState, x: F32, y: F32, ui_line_h: I32) returns I64 {
+    for index : USize in editor.views() {
+        rect := editor_content_rect(editor.nodes[index].rect, editor.tabs_visible, ui_line_h + 8)
+        if x >= rect.x.to_f32() && x < (rect.x + rect.width).to_f32() && y >= rect.y.to_f32() && y < (rect.y + rect.height - ui_line_h - 8).to_f32() { return index.to_i64() }
+    }
+    return -1
+}
+editor_zoom_scroll := func(mut view: EditorView, old: I32, size: I32) {
+    mut x := view.scroll_x.cast(I64) * size.cast(I64) / old.cast(I64)
+    if x < 0 { x = 0 }; if x > 2147483647 { x = 2147483647 }
+    view.scroll_x = x.to_i32(); view.dragging = false
+}
+editor_zoom := func(mut editor: EditorState, command: Str, base: I32, mut message: Str) returns Bool {
+    direction := zoom_direction(command)
+    if direction == 2 { return false }
+    ref mut view : EditorView = editor.nodes[editor.focused].view
+    ref mut buffer : EditorBuffer = editor.buffers[view.buffer]
+    if buffer.terminal >= 0 { message = "Zoom requires a text or image view"; return true }
+    if view.image.showing(buffer.filename) {
+        old := view.image.scale
+        if direction == 0 { view.image.fit = false; view.image.scale = 1.0; view.image.x = 0.0; view.image.y = 0.0 }
+        else {
+            if direction > 0 { view.image.zoom(1.2) } else { view.image.zoom(0.8333333333333333) }
+            if old > 0 { view.image.x = view.image.x * view.image.scale / old; view.image.y = view.image.y * view.image.scale / old }
+        }
+        view.image.dragging = false
+        message = format("Image zoom: ", (view.image.scale * 100.0).to_i64().to_str(), "%")
+        return true
+    }
+    id := view.buffer
+    old := buffer.text_scale.pixels(base.cast(I64))
+    changed := buffer.text_scale.adjust(direction, base.cast(I64))
+    size := buffer.text_scale.pixels(base.cast(I64))
+    if changed {
+        for i in 0..editor.nodes.len() {
+            ref mut node : EditorNode = editor.nodes[i]
+            if node.view.buffer == id { editor_zoom_scroll(node.view, old, size) }
+            for j in 0..node.history.len() {
+                ref mut saved : EditorView = node.history[j]
+                if saved.buffer == id { editor_zoom_scroll(saved, old, size) }
+            }
+        }
+    }
+    message = format("Text zoom: ", size.to_str(), " px (", (size.cast(I64) * 100 / base.cast(I64)).to_str(), "%)")
+    if !changed && direction != 0 { message = format(message, " — limit") }
+    return true
+}

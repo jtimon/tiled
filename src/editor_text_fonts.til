@@ -1,0 +1,47 @@
+mode lib
+import("editor_model")
+import("text_view")
+
+text_line_height := func(font: Font, size: I32) returns I32 {
+    return MeasureTextEx(font, "Mg".c_str, size.to_f32(), 0).y.to_i64().to_i32() + 6
+}
+EditorTextFont := struct { active := true; needed := false; text : TextFont }
+// GPU owners live here, never in clonable buffers/views/checkpoints. Shared
+// pixel sizes reuse an atlas; unused sizes are released after each sync.
+EditorTextFonts := struct {
+    slots := Vec(EditorTextFont).new()
+namespace:
+    index := func(fonts: EditorTextFonts, size: I32) returns I64 {
+        for i in 0..fonts.slots.len() { if fonts.slots[i].active && fonts.slots[i].text.size == size { return i.to_i64() } }
+        return -1
+    }
+    ensure := proc(mut fonts: EditorTextFonts, path: Str, size: I32) returns USize {
+        existing := fonts.index(size)
+        if existing >= 0 { return existing.to_usize() }
+        for i in 0..fonts.slots.len() {
+            if !fonts.slots[i].active { fonts.slots.set(i, own EditorTextFont(text = TextFont.new(path, size)))!; return i }
+        }
+        index := fonts.slots.len()
+        fonts.slots.push(own EditorTextFont(text = TextFont.new(path, size)))
+        return index
+    }
+    sync := proc(mut fonts: EditorTextFonts, editor: EditorState, path: Str, base: I32) {
+        for i in 0..fonts.slots.len() { ref mut slot : EditorTextFont = fonts.slots[i]; slot.needed = false }
+        for index : USize in editor.views() {
+            ref view : EditorView = editor.nodes[index].view
+            ref buffer : EditorBuffer = editor.buffers[view.buffer]
+            if buffer.terminal >= 0 || view.image.showing(buffer.filename) { continue }
+            slot_index := fonts.ensure(path, buffer.text_scale.pixels(base.cast(I64)))
+            ref mut slot : EditorTextFont = fonts.slots[slot_index]
+            slot.needed = true; slot.text.include(buffer.text)
+        }
+        for i in 0..fonts.slots.len() {
+            ref mut slot : EditorTextFont = fonts.slots[i]
+            if slot.active && !slot.needed { slot.text.close(); slot.active = false }
+            else if slot.active { slot.text.refresh() }
+        }
+    }
+    close := proc(mut fonts: EditorTextFonts) {
+        for i in 0..fonts.slots.len() { ref mut slot : EditorTextFont = fonts.slots[i]; if slot.active { slot.text.close(); slot.active = false } }
+    }
+}
