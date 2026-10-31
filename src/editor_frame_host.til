@@ -37,14 +37,8 @@ priv mut primary_context := Option(ref Dynamic).None
 frame_host_begin := proc() { primary_context = Option(ref Dynamic).Some(glfwGetCurrentContext()) }
 frame_host_current := proc() { glfwMakeContextCurrent(primary_context.unwrap()) }
 frame_host_rect := proc(rect: EditorRect) returns EditorRect {
-    mut x : I32 = 0; mut y : I32 = 0; mut width : I32 = 0; mut height : I32 = 0
-    mut left : I32 = 0; mut top : I32 = 0; mut right : I32 = 0; mut bottom : I32 = 0
-    window_placement_data(GetCurrentMonitor(), x, y, width, height, left, top, right, bottom)
-    w := terminal_bound(rect.width.cast(I64), 1, (width - left - right).cast(I64)).to_i32()
-    h := terminal_bound(rect.height.cast(I64), 1, (height - top - bottom).cast(I64)).to_i32()
-    px := terminal_bound(rect.x.cast(I64), (x + left).cast(I64), (x + width - right - w).cast(I64)).to_i32()
-    py := terminal_bound(rect.y.cast(I64), (y + top).cast(I64), (y + height - bottom - h).cast(I64)).to_i32()
-    return EditorRect(x = px, y = py, width = w, height = h)
+    placed := window_restore_placement(WindowPlacement(x = rect.x, y = rect.y, width = rect.width, height = rect.height))
+    return EditorRect(x = placed.x, y = placed.y, width = placed.width, height = placed.height)
 }
 
 FrameSurface := struct {
@@ -59,11 +53,15 @@ namespace:
     }
     create := proc(rect: EditorRect) returns FrameSurface {
         frame_host_current()
-        placed := frame_host_rect(rect)
-        ref window : Dynamic = glfwCreateWindow(placed.width, placed.height, "Tiled".c_str, Option(ref Dynamic).None, primary_context.unwrap())
+        initial := frame_host_rect(rect)
+        ref window : Dynamic = glfwCreateWindow(initial.width, initial.height, "Tiled".c_str, Option(ref Dynamic).None, primary_context.unwrap())
         if is_null(window) { return FrameSurface(window = primary_context.unwrap(), active = false) }
-        glfwSetWindowPos(window, placed.x, placed.y); window_attach_input(window)
-        glfwMakeContextCurrent(window); read_fbo := rlLoadFramebuffer(); frame_host_current()
+        window_attach_input(window); glfwMakeContextCurrent(window)
+        // Fit using this window's decorations, not the renderer frame's.
+        placed := frame_host_rect(rect)
+        if placed.width != initial.width || placed.height != initial.height { glfwSetWindowSize(window, placed.width, placed.height) }
+        glfwSetWindowPos(window, placed.x, placed.y)
+        read_fbo := rlLoadFramebuffer(); frame_host_current()
         if read_fbo == 0 { window_detach_input(window); glfwDestroyWindow(window); return FrameSurface(window = primary_context.unwrap(), active = false) }
         glfwShowWindow(window)
         return FrameSurface(window = window, read_fbo = read_fbo)

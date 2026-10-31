@@ -1,0 +1,150 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+import("../src/editor_session")
+import("../src/window_input")
+
+XMoveResizeWindow := ext_proc(display: Dynamic, shallow window: UPtr, shallow x: I32, shallow y: I32, shallow width: U32, shallow height: U32) returns shallow I32 {}
+XTranslateCoordinates := ext_proc(display: Dynamic, shallow window: UPtr, shallow target: UPtr, shallow x: I32, shallow y: I32,
+    mut target_x: I32, mut target_y: I32, mut child: UPtr) returns shallow I32 {}
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(70) }
+chord := proc(display: Dynamic, key: UPtr) { send(display, 65507, 1); tap(display, key); send(display, 65507, 0); sleep_ms(70) }
+focus := proc(display: Dynamic, window: UPtr) { XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(150) }
+same := func(a: WindowPlacement, b: WindowPlacement) returns Bool {
+    return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height
+}
+geometry := proc(display: Dynamic, window: UPtr) returns WindowPlacement {
+    mut root: UPtr = 0; mut child: UPtr = 0; mut x: I32 = 0; mut y: I32 = 0
+    mut width: U32 = 0; mut height: U32 = 0; mut border: U32 = 0; mut depth: U32 = 0
+    assert(XGetGeometry(display, window, root, x, y, width, height, border, depth) != 0)
+    assert(XTranslateCoordinates(display, window, root, 0, 0, x, y, child) != 0)
+    return WindowPlacement(x = x, y = y, width = width.cast(I32), height = height.cast(I32))
+}
+windows := proc() returns Vec(UPtr) {
+    query := Cmd.new("xwininfo", "-root", "-tree", "-int"); query.capture_out(); query.run_checked()
+    mut result := Vec(UPtr).new()
+    for line: Str in query.out().split("\n") {
+        if line.contains("\"Tiled - placement.txt\"") {
+            fields := line.trim().split(" "); result.push(own fields[0].to_i64().cast(UPtr))
+        }
+    }
+    return result
+}
+wait_windows := proc(app: Cmd, pid: I64, count: USize) returns Vec(UPtr) {
+    for _ in 0..100 {
+        found := windows(); if found.len() == count { return found }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, "wrong number of restored placement windows"); return Vec(UPtr).new()
+}
+checkpoint := proc(app: Cmd, pid: I64, path: Str, expected: Vec(WindowPlacement), selected: USize) {
+    for _ in 0..150 {
+        mut error: I32 = 0; bytes := workspace_read(path, error)
+        if error == 0 {
+            saved := EditorCheckpoint.decode(bytes)
+            if saved.error == "" && saved.editor.live_frames().len() == expected.len() && saved.editor.selected_frame == selected {
+                mut matched := true
+                for i in 0..expected.len() {
+                    rect := saved.editor.frames[i].rect.clone()
+                    placement := WindowPlacement(x = rect.x, y = rect.y, width = rect.width, height = rect.height)
+                    if !same(placement, expected[i]) { matched = false }
+                }
+                if matched { return }
+            }
+        }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, "saved/restored desktop coordinates changed")
+}
+finish := proc(app: Cmd, pid: I64, display: Dynamic, window: UPtr) {
+    focus(display, window); chord(display, 120); chord(display, 99)
+    for _ in 0..100 { if app.poll() { break }; sleep_ms(50) }
+    require(app, pid, app.poll(), "placement fixture did not close"); assert(app.wait() == 0)
+}
+launch := proc(home: Str, file: Str = "") returns Cmd {
+    app := Cmd.new("./bin/tiled"); if file.len() > 0 { app.arg(file) }
+    app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "")
+    app.stdout_to(format(home, "/app.log")).stderr_to_stdout(); return app
+}
+main := proc(args: ..Str) {
+    base := format(get_cwd_str(), "/tmp/window-restore-gui-", process_id().to_str()); assert(mkdir_p(base) == 0)
+    wm := Cmd.new("xfwm4", "--compositor=off"); mut wm_pid: I64 = 0
+    if args.len() > 0 {
+        assert(args.len() == 1 && args[0] == "decorated")
+        // Use only with dbus-run-session + a private Xvfb. No --replace: this
+        // must fail rather than displace a window manager already on a display.
+        wm.env("HOME", base).env("XDG_CONFIG_HOME", format(base, "/wm-config")).env("GIO_USE_VFS", "local")
+        wm.stdout_to(format(base, "/wm.log")).stderr_to_stdout(); wm_pid = wm.start(); sleep_ms(1000)
+        assert(!wm.poll())
+    }
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    SetConfigFlags(FLAG_WINDOW_HIDDEN.cast(U32)); InitWindow(200, 100, "placement monitor query".c_str)
+    mut areas := Vec(WindowPlacement).new()
+    mut left: I32 = 0; mut top: I32 = 0; mut right: I32 = 0; mut bottom: I32 = 0
+    for i in 0..GetMonitorCount().to_usize() {
+        mut x: I32 = 0; mut y: I32 = 0; mut width: I32 = 0; mut height: I32 = 0
+        window_placement_data(i.to_i32(), x, y, width, height, left, top, right, bottom)
+        areas.push(own WindowPlacement(x = x, y = y, width = width, height = height))
+    }
+    assert(areas.len() > 0)
+    mut target: USize = 0
+    for i in 1..areas.len() {
+        candidate := window_restore_fit(WindowPlacement(x = areas[i].x + 70, y = areas[i].y + 80, width = 500, height = 340), areas[i], left, top, right, bottom)
+        // Mirrored monitors may share coordinates; there is then no distinct
+        // second desktop position to preserve, and the overlap tie uses primary.
+        if window_restore_monitor(candidate, areas) == i { target = i.clone(); break }
+    }
+    display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str)
+    assert(!is_null(display))
+    // The same driver uses the runtime topology: a second physical/virtual
+    // monitor when supplied, or ordinary placement coverage on one-monitor CI.
+    for scenario in 0..3 {
+        home := format(base, "/case-", scenario.to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+        fixture_tiled_init(home, format("config.session.enabled = true; config.session.restore = true; config.session.name = \"placement\"; config.session.interval_ms = 100; config.tile_left = false; config.font_size = 20; config.font_path = ", fixture_quote(query.out())))
+        file := format(home, "/placement.txt"); File.writefile(file, "placement")
+        path := format(home, "/.config/tiled/sessions/placement.session")
+        app := launch(home, file); pid := app.start(); first := wait_window(app, pid, "Tiled - placement.txt")
+        mut desired := Vec(WindowPlacement).new(); mut native := Vec(UPtr).new(); native.push(own first.clone())
+        mut first_area: USize = 0; if scenario == 0 { first_area = target }
+        desired.push(own window_restore_fit(WindowPlacement(x = areas[first_area].x + 70, y = areas[first_area].y + 80, width = 500, height = 340), areas[first_area], left, top, right, bottom))
+        if scenario > 0 {
+            focus(display, first); chord(display, 120); tap(display, 53); tap(display, 50)
+            found := wait_windows(app, pid, 2)
+            for window: UPtr in found { if window != first { native.push(own window.clone()) } }
+            mut x := areas[target].x + 70; mut y := areas[target].y + 80
+            if target == 0 { x = x + 100; y = y + 100 }
+            desired.push(own window_restore_fit(WindowPlacement(x = x, y = y, width = 500, height = 340), areas[target], left, top, right, bottom))
+        }
+        for i in 0..native.len() {
+            rect := desired[i].clone(); XMoveResizeWindow(display, native[i], rect.x, rect.y, rect.width.cast(U32), rect.height.cast(U32))
+        }
+        XFlush(display); sleep_ms(300)
+        mut expected := Vec(WindowPlacement).new()
+        for i in 0..native.len() {
+            rect := geometry(display, native[i]); mut monitor := target; if scenario > 0 && i == 0 { monitor = 0 }
+            require(app, pid, window_restore_monitor(rect, areas) == monitor, "fixture did not reach its intended runtime monitor")
+            expected.push(own rect)
+        }
+        // Exercise both assignments: the renderer restores the selected frame;
+        // the other saved frame is recreated as a shared-context native window.
+        mut selected: USize = 0; if scenario == 2 { selected = 1 }
+        focus(display, native[selected]); checkpoint(app, pid, path, expected, selected)
+        finish(app, pid, display, native[selected])
+        again := launch(home); again_pid := again.start(); wait_window(again, again_pid, "Tiled - placement.txt")
+        restored := wait_windows(again, again_pid, expected.len()); sleep_ms(300)
+        mut used := Vec(UPtr).new()
+        for rect: WindowPlacement in expected {
+            mut matched := false
+            for window: UPtr in restored {
+                mut seen := false; for previous: UPtr in used { if previous == window { seen = true } }
+                if !seen && same(geometry(display, window), rect) { matched = true; used.push(own window.clone()); break }
+            }
+            require(again, again_pid, matched, "native restore moved a saved frame to a different rectangle")
+        }
+        checkpoint(again, again_pid, path, expected, selected)
+        finish(again, again_pid, display, restored[0])
+    }
+    XCloseDisplay(display); CloseWindow()
+    if wm_pid != 0 { Cmd.new("kill", "-TERM", wm_pid.to_str()).run_checked(); wm.wait() }
+    println("PASS: single and multiple native frame placement, either selected-frame/renderer assignment, exact close/restart geometry and runtime monitor selection (", areas.len().to_str(), " monitor(s), target ", target.to_str(), ")")
+}

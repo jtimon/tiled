@@ -1,6 +1,3 @@
-* Bugs
-** Medium
-*** [[./open/46.org][#46]] Preserve second-monitor frame positions when restoring sessions
 * Cleanups
 ** Medium
 *** [[./open/4.org][#4]] Organize Tiled, tilminal and libterminal here before splitting repositories

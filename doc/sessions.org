@@ -46,8 +46,12 @@ Interactive tilminal still saves/restores its =default= session automatically.
   starting a fresh shell per tab with an explicit banner. Linux records each shell process's last
   known cwd through =/proc=; other platforms retain the configured launch cwd.
   Missing directories fall back to the current launch directory with a notice.
-- Frame geometry is clamped to the current monitor work area. Tiled restores its
-  native frames and their layout tabs; tilminal has one OS window. External
+- Each saved rectangle selects the runtime monitor work area with the largest
+  overlap, retaining signed desktop coordinates when it fits. Oversized/off-edge
+  frames are fitted with decorations inside that area. If there is no overlap
+  (for example a disconnected monitor), the primary work area is the fallback.
+  Tiled restores its native frames and their layout tabs; tilminal uses the same
+  placement policy for its one OS window. External
   desktop clients remain future work. See [[file:frames.org][frames]] and [[file:tabs.org][tabs]] for close versus
   buffer/process lifetime.
 

@@ -1,4 +1,5 @@
 mode lib
+import("window_layout")
 
 // C glue is needed because Til function values use a closure ABI, whereas
 // GLFW takes a plain C callback. GLFW comes from installed raylib.
@@ -31,6 +32,17 @@ frame_mouse_down := proc(button: I32) returns Bool {
 }
 window_placement_data := ext_proc(shallow monitor: I32, mut x: I32, mut y: I32,
     mut width: I32, mut height: I32, mut left: I32, mut top: I32, mut right: I32, mut bottom: I32) {}
+
+window_restore_placement := proc(saved: WindowPlacement) returns WindowPlacement {
+    mut areas := Vec(WindowPlacement).new()
+    mut left: I32 = 0; mut top: I32 = 0; mut right: I32 = 0; mut bottom: I32 = 0
+    for monitor in 0..GetMonitorCount().to_usize() {
+        mut x: I32 = 0; mut y: I32 = 0; mut width: I32 = 0; mut height: I32 = 0
+        window_placement_data(monitor.to_i32(), x, y, width, height, left, top, right, bottom)
+        areas.push(own WindowPlacement(x = x, y = y, width = width, height = height))
+    }
+    return window_restore_fit(saved, areas[window_restore_monitor(saved, areas)], left, top, right, bottom)
+}
 
 // Hosts drain raylib's duplicate queues after consuming the ordered stream.
 window_drain_input := proc() {

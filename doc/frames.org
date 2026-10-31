@@ -51,7 +51,13 @@ confirmation is pending.
 All frames share one checkpoint writer/session identity. Version-5 checkpoints
 retain frame geometries, selected frame, per-frame selected/ordered layout tabs
 and every layout's focus/view/history/zoom state over one shared buffer table.
-Versions 1–4 restore as one frame. Geometry is clamped to the monitor work area.
+Versions 1–4 restore as one frame. Each saved rectangle selects the available
+monitor work area with the largest overlap before fitting its size/position.
+Valid desktop coordinates, including negative positions left of/above the
+primary monitor, are preserved. No overlap falls back to the primary work area;
+ties use monitor enumeration order (primary first). Window decorations are
+included when fitting. This uses runtime work areas, without saved monitor
+names, hard-coded screen sizes or assumptions about the startup monitor.
 The current bound is 64 live frames, within the existing total view/node limits.
 Embedded terminals restore as saved output, not reattached jobs; see
 [[file:../issues/open/7.org][detach/reattach]] for process continuity across application exit.
@@ -77,10 +83,19 @@ focus events in order and tracks per-window mouse state. Scheduling preserves
 event order across frames. Frame/model/lifecycle policy remains in Til. Native
 resources and callback state are never part of saved layouts.
 
+=src/window_layout.til= owns the pure overlap/fitting policy. The existing
+native bridge supplies monitor work areas and window decorations; the shared
+=window_restore_placement= adapter is used by the initial/selected frame,
+additional frame creation and standalone tilminal. Additional frames use their
+own window's decoration measurements rather than the renderer frame's.
+
 #+begin_src sh
 ./make.til
 til run --usize=64 --asan -o tmp/frames -c tmp/frames.c test/frames.til
 xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/frames_gui -c tmp/frames_gui.c test/frames_gui.til
+til run --usize=64 --asan -o tmp/window_layout -c tmp/window_layout.c test/window_layout.til
+til interpret --usize=64 test/window_layout.til
+dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/window_restore_gui -c tmp/window_restore_gui.c test/window_restore_gui.til decorated
 #+end_src
 
 The ASAN model check covers reuse versus creation, shared edits/undo, frame-local
@@ -92,3 +107,15 @@ mouse/wheel input, prompt isolation, existing-frame focus, a live shell survivin
 closure of the original frame, new frames after that closure, application exit
 and multi-frame session restoration. Existing pixel tests cover unchanged
 terminal glyph rendering through the surface adapter.
+
+Placement models cover right/left/above monitor arrangements, differing work
+areas, spanning/tied overlap, disconnected fallback, oversized frames, large
+coordinates/areas and translation invariance. The placement GUI driver checks
+exact saved and native rectangles after single- and multi-frame close/restart,
+with either frame assigned to the initial renderer. The =decorated= option
+starts a private Xfwm4 without replacing any existing WM; use it only under the
+isolated D-Bus/X server shown above. It passed with one virtual monitor and real
+decorations. Against a server exposing multiple distinct monitor work areas, the
+same driver selects a secondary area dynamically; mirrored areas share desktop
+coordinates and use the primary tie-break. No personal configuration/checkpoint
+is used by these tests.

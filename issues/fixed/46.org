@@ -1,0 +1,77 @@
+# priority: medium
+# category: bugs
+** FIXED #46 Preserve second-monitor frame positions when restoring sessions
+
+Resolution:
+- Both initial/single-window session_restore_window and additional-frame
+  frame_host_rect previously selected GetCurrentMonitor() and clamped valid
+  saved coordinates to that startup/renderer monitor. Thus the defect was
+  shared by single- and multi-frame restore paths, not frame-record matching.
+- Added one pure Til overlap/fitting policy in src/window_layout.til. Runtime
+  work areas select the greatest overlap before clamping; signed coordinates
+  are retained where they fit. No overlap falls back to the primary monitor,
+  ties use enumeration order, and oversize/off-edge rectangles fit decorations.
+  Monitor identities, topology, sizes and coordinates are not hard-coded.
+- The shared runtime adapter now serves both Tiled restore paths and standalone
+  tilminal. Newly created frames query their own decoration sizes. Existing
+  native fact queries suffice; no new C geometry policy or session format.
+- Compared Nostril's saved-rectangle monitor selection without changing that
+  repository. Documented the shared policy and exact verification scope.
+
+Verification (installed Til 0.0.1-f2ad7b5ca):
+- ./make.til built both hosts.
+- test/window_layout.til passed compiled ASAN and interpreted checks: right,
+  left/above signed origins, heterogeneous work areas, spanning/tied overlap,
+  disconnected fallback, oversized fitting, translation invariance and overlap
+  products wider than 32 bits.
+- test/window_restore_gui.til passed real close/restart geometry checks for
+  one/two frames and either selected-frame/renderer assignment, including
+  private Xfwm4 decorations under dbus-run-session + Xvfb. This environment
+  exposed one virtual monitor; multiple-monitor topology was verified by the
+  pure policy tests, not claimed as a physical two-monitor GUI reproduction.
+  The GUI driver chooses a distinct secondary area dynamically when available.
+- Existing frames_gui, session_gui and tilminal_session_gui passed: shared
+  rendering/undo/input/session restoration, disconnected/off-screen fallback,
+  crash/concurrent sessions and terminal fresh-shell/cwd restoration.
+- All application fixtures use private tmp/ HOME/session trees. Personal
+  configurations/checkpoints were not changed.
+
+User report: multiple frames otherwise work, but moving a frame to the second
+monitor, closing Tiled and restarting does not restore that frame's position
+on the second monitor.
+
+*** Reproduction
+
+1. Start Tiled with session saving/restoration enabled.
+2. Open another frame (for example with C-x 5 2 or C-x 5 b).
+3. Move a frame to the second monitor and allow a checkpoint or exit normally.
+4. Restart into the saved session.
+
+Expected: each frame returns to its saved monitor and position when that monitor
+is still available. Actual: the moved frame's second-monitor position is not
+maintained. Reported after the multiple-frame implementation in b48fb63 (#44).
+The original physical two-monitor report was not independently reproduced;
+the current-monitor clamp was confirmed directly and replaced as described above.
+
+Follow-up: Nostril restores a single window on a second monitor successfully.
+Comparison confirms that both Tiled restore paths currently clamp against
+GetCurrentMonitor(), rather than selecting a work area from the saved rectangle.
+The correction must use runtime monitor facts, without monitor names, resolutions
+or coordinates specific to the reporter's computer. Cover different relative
+monitor arrangements, spanning rectangles and disconnected-monitor fallback.
+
+*** Investigation and acceptance
+
+- Check saved per-frame geometry against restored native window geometry.
+- Inspect monitor selection/clamping in src/editor_frame_host.til
+  (frame_host_rect) and src/session_window.til. Current restoration uses the
+  renderer's current monitor work area; verify whether this incorrectly clamps
+  otherwise valid saved coordinates on another monitor.
+- Restore valid coordinates across the available monitor work areas, including
+  monitors positioned left/above the primary display with negative coordinates.
+- When a saved monitor is unavailable or the layout changes, place the frame
+  visibly on an available monitor rather than leaving it inaccessible.
+- Add isolated multi-monitor restoration coverage and verify the user's reported
+  close/restart workflow without modifying personal checkpoints.
+
+Related: [[file:../fixed/44.org][#44 shared-buffer editor frames]].

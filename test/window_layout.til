@@ -1,6 +1,12 @@
 mode cli
 import("../src/window_layout")
 
+inside := func(placed: WindowPlacement, area: WindowPlacement) {
+    assert(placed.width > 0 && placed.height > 0)
+    assert(placed.x.cast(I64) - 4 >= area.x.cast(I64) && placed.y.cast(I64) - 32 >= area.y.cast(I64))
+    assert(placed.x.cast(I64) + placed.width.cast(I64) + 4 <= area.x.cast(I64) + area.width.cast(I64))
+    assert(placed.y.cast(I64) + placed.height.cast(I64) + 4 <= area.y.cast(I64) + area.height.cast(I64))
+}
 main := proc() {
     // Actual Xfwm4 reproduction: old client height 1200 + titlebar put the
     // prompt at y=1236, below the monitor. The complete frame now fits.
@@ -17,5 +23,53 @@ main := proc() {
     assert(other.y + other.height + 4 == 1032)
     bare := window_left_placement(0, 0, 1600, 1200, 0, 0, 0, 0)
     assert(bare.width == 800 && bare.height == 1200 && bare.y == 0)
-    println("PASS: decorated, panel-reserved and undecorated window placement")
+    mut areas := Vec(WindowPlacement).new()
+    areas.push(own WindowPlacement(x = 0, y = 0, width = 1600, height = 900))
+    areas.push(own WindowPlacement(x = 1600, y = -120, width = 1280, height = 1024))
+    areas.push(own WindowPlacement(x = -1920, y = 180, width = 1920, height = 1080))
+    areas.push(own WindowPlacement(x = 0, y = -1200, width = 1600, height = 1200))
+    saves := array(WindowPlacement,
+        WindowPlacement(x = 1800, y = 100, width = 700, height = 500),
+        WindowPlacement(x = -1800, y = 300, width = 800, height = 600),
+        WindowPlacement(x = 100, y = -1100, width = 600, height = 500))
+    for i in 0..saves.len() {
+        saved := saves[i].clone(); selected := window_restore_monitor(saved, areas)
+        assert(selected == i + 1)
+        placed := window_restore_fit(saved, areas[selected], 4, 32, 4, 4)
+        assert(placed.x == saved.x && placed.y == saved.y && placed.width == saved.width && placed.height == saved.height)
+        inside(placed, areas[selected])
+    }
+    span := WindowPlacement(x = 1400, y = 200, width = 1000, height = 500)
+    assert(window_restore_monitor(span, areas) == 1)
+    fitted := window_restore_fit(span, areas[1], 4, 32, 4, 4)
+    assert(fitted.x == 1604 && fitted.y == 200); inside(fitted, areas[1])
+    assert(window_restore_monitor(WindowPlacement(x = 1500, y = 200, width = 200, height = 500), areas) == 0)
+    missing := WindowPlacement(x = 6000, y = 2000, width = 700, height = 500)
+    assert(window_restore_monitor(missing, areas) == 0)
+    fallback := window_restore_fit(missing, areas[0], 4, 32, 4, 4)
+    assert(fallback.x == 896 && fallback.y == 396); inside(fallback, areas[0])
+    oversized := WindowPlacement(x = 1600, y = -120, width = 3000, height = 1800)
+    assert(window_restore_monitor(oversized, areas) == 1)
+    shrink := window_restore_fit(oversized, areas[1], 4, 32, 4, 4)
+    assert(shrink.x == 1604 && shrink.y == -88 && shrink.width == 1272 && shrink.height == 988)
+    inside(shrink, areas[1])
+    // Translating an entire desktop must not change monitor selection or the
+    // relative restored rectangle. No topology is tied to a physical setup.
+    for dx: I32 in array(I32, -12000, -17, 0, 9000) {
+        for dy: I32 in array(I32, -14000, 0, 7000) {
+            mut shifted := Vec(WindowPlacement).new()
+            for area: WindowPlacement in areas {
+                shifted.push(own WindowPlacement(x = area.x + dx, y = area.y + dy, width = area.width, height = area.height))
+            }
+            moved := WindowPlacement(x = span.x + dx, y = span.y + dy, width = span.width, height = span.height)
+            assert(window_restore_monitor(moved, shifted) == 1)
+            restored := window_restore_fit(moved, shifted[1], 4, 32, 4, 4)
+            assert(restored.x == fitted.x + dx && restored.y == fitted.y + dy && restored.width == fitted.width && restored.height == fitted.height)
+        }
+    }
+    mut large := Vec(WindowPlacement).new()
+    large.push(own WindowPlacement(x = -200000, y = -200000, width = 200000, height = 200000))
+    large.push(own WindowPlacement(x = 100000, y = 100000, width = 200000, height = 200000))
+    assert(window_restore_monitor(WindowPlacement(x = 120000, y = 120000, width = 180000, height = 180000), large) == 1)
+    println("PASS: decorated/panel placement, runtime monitor overlap, signed origins, spanning/ties, disconnected fallback, oversize fitting, translation invariance and wide geometry")
 }

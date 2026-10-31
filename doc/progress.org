@@ -4,6 +4,13 @@
 
 ** Implemented and exercised
 
+- [[file:frames.org][Saved window placement]] now selects among runtime monitor work areas by
+  saved-rectangle overlap before clamping, preserving valid secondary/negative
+  desktop coordinates and falling back to primary after a monitor disappears.
+  One pure Til policy serves single/multi-frame Tiled and tilminal. Simulated
+  multi-monitor layouts and real decorated single/multi-frame restarts pass;
+  the GUI environment used for verification exposed one virtual monitor.
+
 - [[file:editing.org][Word/paragraph editing and the shared kill ring]] provide =M-f=/=M-b=,
   word kills, =C-k=, =C-y= and =M-y=. Ctrl+Left/Right move by word and
   Ctrl+Up/Down by blank-line paragraphs, with Shift extension; plain arrows

@@ -7,6 +7,43 @@ WindowPlacement := struct {
     height : I32 = 1
 }
 
+// Monitor work areas and saved client rectangles share desktop coordinates.
+// Choose by overlap before clamping; the startup window's monitor is unrelated
+// to where a saved window belongs. GLFW lists the primary monitor first, which
+// provides a deterministic fallback when the saved monitor has disappeared.
+window_restore_monitor := func(saved: WindowPlacement, areas: Vec(WindowPlacement)) returns USize {
+    assert(areas.len() > 0)
+    mut selected: USize = 0; mut best: I64 = 0
+    for i in 0..areas.len() {
+        ref area: WindowPlacement = areas[i]
+        mut left := saved.x.cast(I64); if area.x.cast(I64) > left { left = area.x.cast(I64) }
+        mut top := saved.y.cast(I64); if area.y.cast(I64) > top { top = area.y.cast(I64) }
+        mut right := saved.x.cast(I64) + saved.width.cast(I64)
+        if area.x.cast(I64) + area.width.cast(I64) < right { right = area.x.cast(I64) + area.width.cast(I64) }
+        mut bottom := saved.y.cast(I64) + saved.height.cast(I64)
+        if area.y.cast(I64) + area.height.cast(I64) < bottom { bottom = area.y.cast(I64) + area.height.cast(I64) }
+        mut overlap: I64 = 0
+        if right > left && bottom > top { overlap = (right - left) * (bottom - top) }
+        if overlap > best { selected = i.clone(); best = overlap }
+    }
+    return selected
+}
+priv window_placement_bound := func(value: I64, minimum: I64, maximum: I64) returns I64 {
+    if value < minimum { return minimum }; if value > maximum { return maximum }; return value
+}
+window_restore_fit := func(saved: WindowPlacement, area: WindowPlacement,
+    left: I32, top: I32, right: I32, bottom: I32) returns WindowPlacement {
+    assert(area.width > 0 && area.height > 0)
+    // Use wide arithmetic for signed desktop origins, sums and overlap areas.
+    x := area.x.cast(I64) + left.cast(I64); y := area.y.cast(I64) + top.cast(I64)
+    mut width := area.width.cast(I64) - left.cast(I64) - right.cast(I64); if width < 1 { width = 1 }
+    mut height := area.height.cast(I64) - top.cast(I64) - bottom.cast(I64); if height < 1 { height = 1 }
+    w := window_placement_bound(saved.width.cast(I64), 1, width)
+    h := window_placement_bound(saved.height.cast(I64), 1, height)
+    return WindowPlacement(x = window_placement_bound(saved.x.cast(I64), x, x + width - w).to_i32(),
+        y = window_placement_bound(saved.y.cast(I64), y, y + height - h).to_i32(), width = w.to_i32(), height = h.to_i32())
+}
+
 // The work area describes the outer window's space; GLFW sizes/positions
 // the client area. Keep decorations inside the left half, not below the screen.
 window_left_placement := func(x: I32, y: I32, width: I32, height: I32,
