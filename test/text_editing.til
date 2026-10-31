@@ -1,0 +1,118 @@
+mode cli
+import("../src/editor_model")
+
+kill := func(mut e: EditorState, command: Str) {
+    e.begin_edit_command(command); assert(e.kill_text(command)); e.end_edit_command()
+}
+yank := func(mut e: EditorState, pop: Bool = false) {
+    mut name := "yank"; if pop { name = "yank-pop" }
+    e.begin_edit_command(name); assert(e.yank(pop)); e.end_edit_command()
+}
+main := proc() {
+    words := "foo_bar don't abc-def"
+    mut point: USize = 0
+    for stop: USize in array(USize, 3, 7, 11, 13, 17, 21) {
+        point = text_forward_word(words, point); assert(point == stop)
+    }
+    for stop: USize in array(USize, 18, 14, 12, 8, 4, 0) {
+        point = text_backward_word(words, point); assert(point == stop)
+    }
+    unicode := "école 界中文 👩‍💻!"
+    assert(text_forward_word(unicode, 0) == "école".len())
+    assert(text_backward_word(unicode, "école 界中文".len()) == "école ".len())
+    assert(text_forward_word(unicode, "école 界中文".len()) == unicode.len() - 1)
+    assert(text_backward_word(unicode, unicode.len()) == "école 界中文 ".len())
+    assert(text_forward_word("🇪🇸!", 0) == "🇪🇸".len())
+    assert(text_forward_word("१२३_é", 0) == "१२३".len())
+    assert(text_backward_word("abc\n\n  ", 7) == 0)
+    assert(text_forward_word("  \n", 0) == 3 && text_backward_word("  \n", 3) == 0)
+    paragraphs := "A\nB\n\nC\nD\n\nE"
+    forward := array(USize, 4, 4, 4, 4, 9, 9, 9, 9, 9, 11, 11, 11)
+    backward := array(USize, 0, 0, 0, 0, 0, 4, 4, 4, 4, 4, 9, 9)
+    for i in 0..forward.len() {
+        assert(text_forward_paragraph(paragraphs, i) == forward[i])
+        assert(text_backward_paragraph(paragraphs, i) == backward[i])
+    }
+    assert(text_backward_paragraph("A\n\n\nB", 4) == 3)
+    assert(text_backward_paragraph("A\n \t\nB", 5) == 0)
+    assert(text_backward_paragraph("A\n \t\nB", 6) == 5)
+    mut movement := EditorState.new("", "é one\nline\n\nsecond\nend")
+    assert(movement.move_text_unit("forward-word", true)); assert(movement.selected_text() == "é")
+    assert(movement.move_text_unit("forward-word", true)); assert(movement.selected_text() == "é one")
+    assert(movement.move_text_unit("forward-paragraph")); assert(movement.nodes[0].view.cursor == "é one\nline\n".len())
+    assert(!movement.nodes[0].view.mark_active)
+    ref mut mark: EditorView = movement.nodes[0].view
+    mark.mark = mark.cursor; mark.mark_active = true; mark.mark_explicit = true
+    assert(movement.move_text_unit("forward-paragraph")); assert(movement.selected_text() == "\nsecond\nend")
+    assert(movement.move_text_unit("backward-paragraph")); assert(movement.selected_text() == "")
+
+    mut e := EditorState.new("", "first line\nsecond line\nlast")
+    kill(e, "kill-line"); assert(e.buffers[0].text == "\nsecond line\nlast" && e.kill_ring.current() == "first line")
+    kill(e, "kill-line"); assert(e.buffers[0].text == "second line\nlast" && e.kill_ring.current() == "first line\n")
+    kill(e, "kill-word"); assert(e.kill_ring.current() == "first line\nsecond" && e.kill_ring.items.len() == 1)
+    assert(e.undo_edit()); assert(e.buffers[0].text == "second line\nlast")
+    assert(e.undo_edit()); assert(e.buffers[0].text == "\nsecond line\nlast")
+    assert(e.undo_edit()); assert(e.buffers[0].text == "first line\nsecond line\nlast" && !e.buffers[0].dirty)
+    e.move_buffer(true)
+    kill(e, "backward-kill-word"); kill(e, "backward-kill-word")
+    assert(e.kill_ring.current() == "line\nlast" && e.kill_ring.items.len() == 2)
+    assert(e.buffers[0].text == "first line\nsecond ")
+    e.move_cursor(268); kill(e, "kill-word")
+    assert(e.kill_ring.current() == "second" && e.kill_ring.items.len() == 3)
+    e.move_buffer(true); yank(e); assert(e.buffers[0].text == "first line\n second")
+    yank(e, true); assert(e.buffers[0].text == "first line\n line\nlast")
+    yank(e, true); assert(e.buffers[0].text == "first line\n first line\nsecond")
+    yank(e, true); assert(e.buffers[0].text == "first line\n second")
+    assert(e.undo_edit()); assert(e.buffers[0].text == "first line\n first line\nsecond")
+    assert(!e.yank(true))
+    e.import_clipboard("external"); e.import_clipboard("external"); assert(e.kill_ring.items.len() == 4)
+    yank(e); assert(e.buffers[0].text.ends_with("external"))
+    e.move_cursor(263); assert(!e.yank(true))
+    yank(e); e.begin_edit_command("backspace", true); e.end_edit_command(); assert(!e.yank(true))
+
+    mut blanks := EditorState.new("", "a \t\nnext")
+    blanks.move_cursor(262); kill(blanks, "kill-line")
+    assert(blanks.buffers[0].text == "anext" && blanks.kill_ring.current() == " \t\n")
+    blanks.move_buffer(true); blanks.begin_edit_command("kill-line")
+    assert(!blanks.kill_text("kill-line")); blanks.end_edit_command()
+    assert(blanks.kill_ring.items.len() == 1)
+    mut crlf := EditorState.new("", "é\r\n界")
+    kill(crlf, "kill-line"); assert(crlf.buffers[0].text == "\r\n界" && crlf.kill_ring.current() == "é")
+    kill(crlf, "kill-line"); assert(crlf.buffers[0].text == "界" && crlf.kill_ring.current() == "é\r\n")
+    yank(crlf); assert(crlf.buffers[0].text == "é\r\n界" && crlf.nodes[0].view.cursor == "é\r\n".len())
+    mut directions := EditorState.new("", "one two three")
+    assert(directions.move_text_unit("forward-word")); directions.move_cursor(262)
+    kill(directions, "kill-word"); kill(directions, "backward-kill-word")
+    assert(directions.kill_ring.current() == "one two" && directions.buffers[0].text == " three")
+    mut region := EditorState.new("", "é one two")
+    region.select_move(269, true); kill(region, "kill-region")
+    assert(region.buffers[0].text == "" && region.kill_ring.current() == "é one two")
+    yank(region); region.select_move(268, true); assert(region.copy_region())
+    assert(region.kill_ring.items.len() == 2 && region.buffers[0].text == "é one two")
+    region.select_move(269, true); region.backspace(); assert(region.kill_ring.items.len() == 2)
+
+    // Sharing history does not allow yank-pop to overwrite another view/buffer.
+    mut shared := EditorState.new("", "one two")
+    kill(shared, "kill-word")
+    other := shared.add_buffer("other", ""); shared.switch_buffer(other); yank(shared)
+    assert(shared.buffers[other].text == "one")
+    shared.switch_buffer(0); assert(!shared.yank(true))
+    frame := shared.new_frame(0); shared.select_frame(frame); yank(shared)
+    assert(shared.buffers[0].text == "one two")
+    shared.insert("!"); assert(!shared.yank(true))
+    // Replacing a yank removes precisely its bytes, including joined graphemes.
+    mut joined := EditorState.new("", "́z")
+    joined.kill_ring.add("界"); joined.kill_ring.add("e")
+    yank(joined); assert(joined.buffers[0].text == "éz")
+    yank(joined, true); assert(joined.buffers[0].text == "界́z")
+    assert(joined.undo_edit()); assert(joined.buffers[0].text == "éz")
+    assert(joined.undo_edit()); assert(joined.buffers[0].text == "́z" && !joined.buffers[0].dirty)
+    malformed := format(Str.from_byte(0xe2), Str.from_byte(0x82), "é!")
+    mut raw := EditorState.new("", malformed)
+    kill(raw, "kill-word"); assert(raw.buffers[0].text == "!")
+    yank(raw); assert(raw.buffers[0].text == malformed)
+    mut cap := KillRing()
+    for i in 0..70 { cap.add(i.to_str()) }
+    assert(cap.items.len() == 60 && cap.items[0] == "69" && cap.items[59] == "10")
+    println("PASS: Unicode word/paragraph motions, selection, kill chaining, bounded shared ring, clipboard import and undo-safe yank/pop")
+}

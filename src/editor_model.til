@@ -5,6 +5,8 @@ import("undo_tree")
 import("std/unicode")
 import("image_model")
 import("zoom")
+import("text_motion")
+import("kill_ring")
 
 // Buffers own text or reference host-owned terminals. Leaves own views;
 // branches own layout decisions, never native terminal resources.
@@ -193,6 +195,14 @@ EditorState := struct {
     current_frame : USize = 0
     selected_frame : USize = 0
     next_frame_id : I64 = 2
+    kill_ring := KillRing() // Shared runtime history, not document/session data.
+    kill_chain := false
+    yank_valid := false
+    yank_buffer: I64 = 0
+    yank_view: I64 = 0
+    yank_start: USize = 0
+    yank_end: USize = 0
+    yank_text := ""
     edit_time_ms : I64 = 0
     undo_serial : I64 = 0
     undo_token : I64 = 0
@@ -699,6 +709,21 @@ namespace:
         view.mark = 0; view.mark_active = true; view.mark_explicit = false
         view.cursor = self.buffers[view.buffer].text.len()
     }
+    move_text_unit := func(mut self: EditorState, command: Str, extend: Bool = false) returns Bool {
+        if command != "forward-word" && command != "backward-word" && command != "forward-paragraph" && command != "backward-paragraph" { return false }
+        self.edit_boundary()
+        ref mut view : EditorView = self.nodes[self.focused].view
+        ref text : Str = self.buffers[view.buffer].text
+        assert(self.buffers[view.buffer].terminal < 0)
+        if extend || view.mark_explicit {
+            if !view.mark_active { view.mark = view.cursor; view.mark_active = true }
+        } else { view.clear_mark() }
+        if command == "forward-word" { view.cursor = text_forward_word(text, view.cursor) }
+        else if command == "backward-word" { view.cursor = text_backward_word(text, view.cursor) }
+        else if command == "forward-paragraph" { view.cursor = text_forward_paragraph(text, view.cursor) }
+        else { view.cursor = text_backward_paragraph(text, view.cursor) }
+        return true
+    }
     // One-based logical lines; a trailing LF introduces an empty final line.
     // Validate before changing the view. Bound parsing by the largest possible
     // line count, avoiding integer overflow even for arbitrarily long input.
@@ -737,14 +762,70 @@ namespace:
         if v.selected() { self.replace(v.selection_start(), v.selection_end() - v.selection_start(), "") }
     }
 
-    edit_boundary := func(mut self: EditorState) {
+    copy_region := func(mut self: EditorState) returns Bool {
+        self.edit_boundary()
+        text := self.selected_text()
+        if text.len() == 0 { return false }
+        self.kill_ring.add(text)
+        self.nodes[self.focused].view.clear_mark()
+        return true
+    }
+    kill_text := func(mut self: EditorState, command: Str) returns Bool {
+        ref view : EditorView = self.nodes[self.focused].view
+        ref text : Str = self.buffers[view.buffer].text
+        assert(self.buffers[view.buffer].terminal < 0)
+        mut start := view.cursor; mut end := view.cursor; mut before := false
+        if command == "cut" || command == "kill-region" {
+            start = view.selection_start(); end = view.selection_end(); before = view.cursor > start
+        } else if command == "kill-line" { end = text_kill_line_end(text, start) }
+        else if command == "kill-word" { end = text_forward_word(text, start) }
+        else if command == "backward-kill-word" { start = text_backward_word(text, end); before = true }
+        else { return false }
+        if start == end { self.kill_chain = false; return false }
+        killed := text.substr(start, end - start).clone(); append := self.kill_chain
+        self.replace(start, end - start, "")
+        self.kill_ring.add(killed, append, before); self.kill_chain = true
+        return true
+    }
+    import_clipboard := func(mut self: EditorState, text: Str) {
+        if text.len() > 0 && text != self.kill_ring.last_clipboard {
+            self.kill_ring.add(text)
+            self.kill_ring.last_clipboard = text.clone()
+        }
+    }
+    yank := func(mut self: EditorState, pop: Bool = false) returns Bool {
+        ref view : EditorView = self.nodes[self.focused].view
+        ref buffer : EditorBuffer = self.buffers[view.buffer]
+        assert(buffer.terminal < 0)
+        if self.kill_ring.items.len() == 0 { return false }
+        mut start := view.selection_start(); mut end := view.selection_end()
+        if pop {
+            if !self.yank_valid || self.yank_buffer != buffer.session_id || self.yank_view != self.nodes[self.focused].session_id { return false }
+            start = self.yank_start; end = self.yank_end
+            if end > buffer.text.len() || start > end { self.yank_valid = false; return false }
+            if buffer.text.substr(start, end - start) != self.yank_text || view.cursor != grapheme_ceil(buffer.text, end) { self.yank_valid = false; return false }
+            self.kill_ring.selected = (self.kill_ring.selected + 1).mod(self.kill_ring.items.len())
+        }
+        text := self.kill_ring.current()
+        self.replace(start, end - start, text)
+        self.yank_buffer = buffer.session_id; self.yank_view = self.nodes[self.focused].session_id
+        self.yank_start = start; self.yank_end = start + text.len(); self.yank_text = text.clone(); self.yank_valid = true
+        ref mut point : EditorView = self.nodes[self.focused].view
+        point.clear_mark(); point.mark = start
+        return true
+    }
+
+    edit_boundary := func(mut self: EditorState, preserve_kill: Bool = false, preserve_yank: Bool = false) {
+        if !preserve_kill { self.kill_chain = false }
+        if !preserve_yank { self.yank_valid = false }
         if self.undo_token == 0 { self.buffers[self.nodes[self.focused].view.buffer].undo.boundary() }
     }
     begin_edit_command := func(mut self: EditorState, name: Str, grouped_deletion: Bool = false) {
         self.undo_label = name.clone()
         self.undo_token = 0
+        if grouped_deletion { self.kill_chain = false; self.yank_valid = false }
         if !grouped_deletion {
-            self.edit_boundary()
+            self.edit_boundary(editor_kill_command(name) || name == "execute-command", name == "yank-pop" || name == "execute-command")
             self.undo_serial = self.undo_serial + 1; self.undo_token = self.undo_serial
         }
     }
@@ -762,6 +843,7 @@ namespace:
         ref mut buffer : EditorBuffer = self.buffers[id]
         assert(buffer.alive && buffer.filename.len() > 0 && buffer.terminal < 0 && !buffer.dirty && !buffer.needs_save)
         if text == buffer.text { return }
+        self.kill_chain = false; self.yank_valid = false
         old := buffer.text.clone()
         mut before : USize = 0; mut view_id : I64 = 0
         if self.nodes[self.focused].view.buffer == id {
@@ -786,6 +868,7 @@ namespace:
     }
 
     priv apply_change := func(mut self: EditorState, id: USize, start: USize, count: USize, inserted: Str) {
+        self.kill_chain = false; self.yank_valid = false
         ref mut buffer : EditorBuffer = self.buffers[id]
         assert(buffer.terminal < 0)
         end := start + count

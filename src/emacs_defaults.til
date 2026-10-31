@@ -61,5 +61,15 @@ emacs_editor_keymaps := func(mut keys: Keymaps) {
     keys.bind("text", "C-Space", "set-mark")
     keys.bind("text", "M-w", "copy", true)
     keys.bind("text", "C-w", "cut", true)
-    keys.bind("text", "C-y", "paste", true)
+    keys.bind("text", "C-k", "kill-line", true)
+    keys.bind("text", "C-y", "yank", true)
+    keys.bind("text", "M-y", "yank-pop", true)
+    keys.bind("text", "M-d", "kill-word", true)
+    keys.bind("text", "M-Backspace", "backward-kill-word", true)
+    keys.bind("text", "C-Delete", "kill-word", true)
+    keys.bind("text", "C-Backspace", "backward-kill-word", true)
+    for key : Str in array(Str, "M-f", "M-S-f", "C-Right", "C-S-Right") { keys.bind("text", key, "forward-word", true) }
+    for key : Str in array(Str, "M-b", "M-S-b", "C-Left", "C-S-Left") { keys.bind("text", key, "backward-word", true) }
+    for key : Str in array(Str, "C-Down", "C-S-Down") { keys.bind("text", key, "forward-paragraph", true) }
+    for key : Str in array(Str, "C-Up", "C-S-Up") { keys.bind("text", key, "backward-paragraph", true) }
 }

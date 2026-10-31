@@ -13,6 +13,11 @@ load_preset := proc(path: Str, emacs: Bool) {
     if emacs {
         assert(keys.event(config.commands.keys, "text", false, true, 65, 2, 1).command == "home")
         assert(keys.event(config.commands.keys, "text", true, true, 88, 2, 1).kind == 2)
+        keys.cancel()
+        assert(keys.event(config.commands.keys, "text", false, true, 75, 2, 1).command == "kill-line")
+        assert(keys.event(config.commands.keys, "text", false, true, 89, 2, 1).command == "yank")
+        assert(keys.event(config.commands.keys, "text", false, true, 89, 4, 1).command == "yank-pop")
+        assert(keys.event(config.commands.keys, "text", false, true, 264, 3, 1).command == "forward-paragraph")
         for context : Str in array(Str, "text", "image-source", "image") {
             assert(config.commands.keys.sequence_binding(context, false, true, "C-x C-=") >= 0)
             wheel := config.commands.keys.resolve(context, false, true, KeyStroke.parse("C-WheelUp").tag())

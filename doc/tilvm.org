@@ -325,7 +325,7 @@ bracket_region := proc(text: Str) returns Str {
 
 init := proc() {
     tiled_text_command("bracket-region", "bracket_region")
-    tiled_bind("text", "C-k b", "bracket-region")
+    tiled_bind("text", "C-x j b", "bracket-region")
 }
 #+end_src
 

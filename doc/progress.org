@@ -4,6 +4,14 @@
 
 ** Implemented and exercised
 
+- [[file:editing.org][Word/paragraph editing and the shared kill ring]] provide =M-f=/=M-b=,
+  word kills, =C-k=, =C-y= and =M-y=. Ctrl+Left/Right move by word and
+  Ctrl+Up/Down by blank-line paragraphs, with Shift extension; plain arrows
+  retain line/grapheme movement. Consecutive kills append/prepend in document
+  order, clipboard text imports once, and yank-pop checks its exact prior range.
+  The bounded runtime-only ring is shared across buffers and frames. Compiled/
+  interpreted, ASAN, Emacs differential and private real-GUI checks pass.
+
 - The Linux [[file:install.org][install target]] now ships both Tiled and tilminal with separate
   API libraries/bindings over one shared matching SDK/terminfo/dependency tree.
   Both resolve runtime resources relative to the executable after relocation.

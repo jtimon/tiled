@@ -154,6 +154,14 @@ Text editing includes [[file:undo.org][branching undo and a tree browser]]: =und
 =undo-tree-visualize=, =undo-branch-next= and =undo-branch-previous=.
 =C-z=/=C-/= undo, =C-S-z= redoes, and =C-x u= opens the tree in text panes.
 
+[[file:editing.org][Word/paragraph editing and the kill ring]] add =forward-word=, =backward-word=,
+=forward-paragraph=, =backward-paragraph=, =kill-line=, =kill-word=,
+=backward-kill-word=, =kill-region=, =yank= and =yank-pop=. =C-k= kills the
+line remainder; =C-y=/=M-y= yank/cycle. Ctrl+Left/Right move by word and
+Ctrl+Up/Down by paragraph, with Shift selection. Plain arrows retain their
+line/grapheme behavior. To reclaim =C-k= for a personal prefix, first call
+=tiled_unbind("text", "C-k")=; built-in commands and prefixes cannot overlap.
+
 - Both hosts: =execute-command=, =describe-key=, =session-save=, =copy=, =paste=, =cancel-selection=, =scroll-page-up=,
   =scroll-page-down=, =forward-key=, =ignore=, =cancel= and =quit=.
 - Tab commands in both hosts: =new-tab=, =close-tab=, =next-tab=, =previous-tab=,

@@ -284,14 +284,22 @@ invalidate its other selections while adjusting their cursor positions.
 |--------+---------------+-----------------------------------|
 | Copy   | M-w           | C-c                               |
 | Cut    | C-w           | C-x when a nonempty region exists  |
-| Paste  | C-y           | C-v                               |
+| Yank / paste | C-y     | C-v                               |
 
-These use the system clipboard, not a kill ring. Copy clears the selection;
+Text panes share a bounded [[file:editing.org][kill ring]] across buffers and frames. Copy and cut
+record entries and update the system clipboard. =C-y= yanks, =M-y= cycles the
+just-yanked text, and =C-v= pastes the clipboard. Copy clears the selection;
 typing/pasting replaces it, and Backspace/Delete removes it. Without a
 nonempty region, =C-x= remains Tiled's command prefix. Clear a selection with
 =C-g= before using a =C-x= prefix command if necessary. Host minibuffers and
 pending prefix sequences take priority. UTF-8 movement/deletion respects
 extended grapheme boundaries; see [[file:unicode.org][Unicode editing and rendering]].
+
+=M-f=/=M-b= or Ctrl+Right/Left move by word; Shift extends the selection.
+Ctrl+Down/Up move by paragraphs separated by blank lines, while ordinary
+Up/Down move by line. =M-d=/=M-Backspace= kill words and =C-k= kills to the
+line end (or through its newline at line end). Consecutive forward/backward
+kills combine in document order. See [[file:editing.org][editing commands and exact semantics]].
 
 ** Terminal buffers
 

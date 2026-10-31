@@ -49,9 +49,9 @@ init := proc() {
     // tiled_bind("terminal", "C-S-v", "forward-key", true)
     // tiled_unbind("text-selection", "C-x") // Always use C-x as prefix.
     // tiled_text_command("bracket-region", "bracket_region")
-    // tiled_bind("text", "C-k b", "bracket-region")
+    // tiled_bind("text", "C-x j b", "bracket-region")
     // tiled_command("append-newline", "append_newline")
-    // tiled_bind("text", "C-k n", "append-newline")
+    // tiled_bind("text", "C-x j n", "append-newline")
     // Empty means the system monospace font, resolved through fontconfig.
     // config.font_path = "/path/to/your/monospace.ttf"
     config.draft_text = "Welcome to Tiled!\n\nC-x C-t: new terminal\nC-x t 2: new layout tab\nM-x tab-bar-mode: toggle the frame tab bar\nC-x b: switch buffer\nC-x C-b: list buffers\nC-x k: kill buffer\nC-x 2: split top/bottom\nC-x 3: split side by side\nC-x o: focus next view\nC-x 0: close view\nC-x 1: keep only this view\nC-x C-f / Ctrl+O: open a file\nC-x C-s: save text buffer\nC-s / C-r: incremental search\nC-x C-c: exit Tiled\n"

@@ -104,22 +104,34 @@ editor_key_owner := func(editor: EditorState, prompting: Bool) returns Str {
     return format(editor.focused.to_str(), ":", current.to_str(), ":", context)
 }
 
-editor_clipboard := proc(mut editor: EditorState, command: Str) returns Bool {
+editor_clipboard := proc(mut editor: EditorState, command: Str, mut message: Str) returns Bool {
     ref mut view : EditorView = editor.nodes[editor.focused].view
     if command == "set-mark" {
         view.mark = view.cursor; view.mark_active = true; view.mark_explicit = true; return true
     }
     copy := command == "copy"
-    cut := command == "cut"
-    if copy || cut {
-        text := editor.selected_text()
-        if text.len() > 0 { SetClipboardText(text.c_str) }
-        if cut { editor.cut_selection() } else { view.clear_mark() }
+    if copy || editor_kill_command(command) {
+        mut changed := false
+        if copy { changed = editor.copy_region() } else { changed = editor.kill_text(command) }
+        if changed {
+            text := editor.kill_ring.current()
+            SetClipboardText(text.c_str); editor.kill_ring.last_clipboard = text.clone()
+        } else if command == "cut" || command == "kill-region" || copy { message = "No region selected" }
+        else { message = "Nothing to kill" }
         return true
     }
-    if command == "paste" {
+    if command == "paste" || command == "yank" {
         ref raw : I8 = GetClipboardText()
-        if !is_null(raw) { live_editor_insert(Str.from_c_str(raw).replace("\r\n", "\n").replace("\r", "\n")) }
+        mut text := ""
+        if !is_null(raw) { text = Str.from_c_str(raw).replace("\r\n", "\n").replace("\r", "\n") }
+        if command == "paste" && text.len() == 0 { return true }
+        editor.import_clipboard(text)
+        if command == "paste" { editor.kill_ring.selected = 0 }
+        if !editor.yank() { message = "Kill ring is empty" }
+        return true
+    }
+    if command == "yank-pop" {
+        if !editor.yank(true) { message = "Yank-pop must follow yank or yank-pop" }
         return true
     }
     return false
@@ -543,6 +555,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     found := config.commands.keys.resolve(context, selected, primary, KeyStroke(key = key, mods = mods.band(15)).tag())
                     if found < 0 {
                         wheel_steps.owner = ""
+                        editor.edit_boundary()
                         if context == "image" {
                             ref mut image_view : EditorView = editor.nodes[wheel_target].view
                             image_view.image.y = image_view.image.y - amount * 40.0
@@ -605,6 +618,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 }
             }
             if discovery.message.len() > 0 {
+                editor.edit_boundary()
                 status_msg = discovery.message.clone(); status_timer = 10000
                 if exit_prompt.mini.active { exit_prompt.mini.hint = status_msg.clone() }
                 else if prompt.mini.active { prompt.mini.hint = status_msg.clone() }
@@ -620,6 +634,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 editor.edit_boundary()
                 status_msg = "Undefined key sequence"; status_timer = 2000
             } else if dispatch.kind == 0 {
+                if action == 1 && mods.band(14) != 0 && (key < 340 || key > 347) { editor.edit_boundary() }
                 if terminal >= 0 && !prompting {
                     terminals.forward(editor, terminal, key, mods, action)
                 } else if key_text_event(key, mods, action) {
@@ -770,7 +785,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 } else if images.command(editor, command, status_msg) {
                 } else if command == "auto-revert-mode" { status_msg = auto_revert.toggle_buffer(editor) }
                 else if image_view { status_msg = format("Unavailable in image view: ", command, "; F7 shows source") }
-                else if editor_clipboard(editor, command) {
+                else if editor_clipboard(editor, command, status_msg) {
                 } else if command == "undo" {
                     if !editor.undo_edit() { status_msg = "No earlier undo history" }
                 } else if command == "redo" {
@@ -783,6 +798,8 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     else { status_msg = "No alternate redo branch here" }
                 } else if command == "newline" { live_editor_insert("\n") }
                 else if command == "beginning-of-buffer" || command == "end-of-buffer" { editor.move_buffer(command == "end-of-buffer", command_mods.band(1) != 0) }
+                else if editor.move_text_unit(command, command_mods.band(1) != 0) {
+                }
                 else if command == "select-all" { editor.select_all() }
                 else if command == "goto-line" { prompt.begin(editor, BufferPromptKind.GotoLine) }
                 else if command == "isearch-forward" || command == "isearch-backward" { prompt.begin_search(editor, command == "isearch-backward") }

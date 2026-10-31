@@ -90,6 +90,7 @@ install_tiled := proc(prefix: Str, opt: Str, sdk: Str) {
         install_copy(format("defaults/", name), format(destination, "/share/tiled/", name))
     }
     install_copy("doc/til-dependency.org", format(destination, "/share/tiled/til-dependency.org"))
+    install_copy("doc/unicode-license.txt", format(destination, "/share/tiled/unicode-license.txt"))
     install_copy("defaults/tilminal.til", format(destination, "/share/tilminal/init.til"))
     File.remove_tree(work)
     println("Installed Tiled: ", destination, "/bin/tiled")

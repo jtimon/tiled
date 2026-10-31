@@ -1,0 +1,61 @@
+# priority: medium
+# category: features
+** FIXED #51 Add Emacs word/paragraph editing and kill-ring basics
+
+Resolution:
+- Added pure Til grapheme-safe word and blank-line paragraph motions, native
+  and interpreted default bindings, Shift/explicit-mark extension and command
+  discovery. Ctrl+Up/Down navigate paragraphs; plain arrows retain line motion.
+- Added line/forward/backward/region kills and one bounded 60-entry runtime
+  history across buffers, tabs and frames. Consecutive forward/backward kills
+  append/prepend in document order. Copy records entries; ordinary deletion
+  does not. Movement, editing, context changes and cancellation end sequences.
+- C-y yanks and M-y replaces the exact just-yanked bytes with older entries,
+  including across adjacent combining sequences. Stable buffer/view identity,
+  range/content and command-boundary checks prevent stale replacement. Each
+  command retains atomic branching undo. Session formats remain unchanged.
+- Host clipboard interop publishes kills/copies and imports external text
+  once with newline normalization. CUA paste retains clipboard semantics after
+  ring rotation. Terminals/prompts retain their own isolated maps.
+- Generated 825 Unicode 17.0.0 letter/mark/number ranges from the pinned public
+  UnicodeData file, with a Til generator, source hash and Unicode License V3
+  notice (also packaged). Emacs sources informed behavior, not implementation.
+- Documented word/syntax, prefix and yank-picker limits in doc/editing.org;
+  updated starter examples so C-k can be the built-in line kill. Corrected a
+  stale discovery test which still expected tilminal reload to be unavailable
+  after #48; application reload behavior required no change.
+
+Verification (installed Til 0.0.1-f2ad7b5ca):
+- ./make.til built both hosts successfully.
+- test/text_editing.til passed compiled ASAN and interpreted checks covering
+  Unicode/emoji/flags, CRLF/malformed bytes, word/paragraph selection,
+  forward/backward and mixed-direction chaining, bounded/shared history,
+  clipboard import, stale invalidation, combining joins and undo/clean state.
+- ASAN keymap, command_discovery, unicode_editing, undo_tree, frames,
+  navigation and install_config models passed, including interpreted helpers.
+- Private Xvfb text_editing_gui passed with real bin/tiled, interpreted Emacs
+  helper and empty compiler PATH: movement/selection/plain arrows, named and
+  direct kill/yank/pop, cancellation, clipboard normalization/rotation, undo
+  and shared history across buffers.
+- Private clipboard_gui (both hosts), unicode_gui and frames_gui regressions
+  passed, including native text input, child routing and shared frame undo.
+- Both relocated applications passed install_gui with removed build/SDK
+  inputs and empty runtime compiler PATH; packaged Unicode notice verified.
+  Initial 120-second harness limit interrupted this long check; rerunning with
+  a 300-second foreground limit completed successfully.
+- Compared paragraph motion with Emacs 29.3 using -Q --batch, all positions
+  in 216 three-line text/empty/space/tab fixtures: 2,484 forward/backward pairs,
+  zero differences. Scratch probes/downloads remain under ignored tmp/.
+
+Implement forward/backward word movement, forward/backward word kills, kill-line,
+a shared bounded kill ring with append/prepend semantics, yank and yank-pop.
+Include Ctrl+Up/Down forward/backward-paragraph, with blank/space/tab-only lines
+as separators and Shift selection extension. Plain arrows retain single-line
+movement. Bind Emacs defaults and common Ctrl-arrow/delete conveniences.
+
+Use reference analysis of Emacs simple.el/paragraphs.el and batch probes with
+private/no-init buffers. Preserve grapheme boundaries, shared-frame/buffer state,
+clipboard interoperability, undo boundaries and terminal/prompt isolation.
+Verify actual GUI commands and compiled/interpreted headless behavior. Document
+the basic mode-independent word/paragraph policy and omitted prefix/major-mode
+customization rather than claiming all Emacs syntax-table behavior.

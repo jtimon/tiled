@@ -1,0 +1,96 @@
+mode lib
+import("std/unicode")
+import("word_data")
+
+text_word_character := func(code: I64) returns Bool {
+    mut low: USize = 0; mut high := word_ranges.len() / 2
+    while low < high {
+        middle := low + (high - low) / 2
+        if code < word_ranges[middle * 2] { high = middle }
+        else if code > word_ranges[middle * 2 + 1] { low = middle + 1 }
+        else { return true }
+    }
+    // Keep emoji graphemes navigable as units, rather than skipping their bytes.
+    return unicode_pictographic(code) != 0 || (code >= 0x1f1e6 && code <= 0x1f1ff)
+}
+text_forward_word := func(text: Str, point: USize) returns USize {
+    mut at := grapheme_floor(text, point)
+    while at < text.len() { if text_word_character(text.read_utf8(at).value) { break }; at = grapheme_next(text, at) }
+    while at < text.len() { if !text_word_character(text.read_utf8(at).value) { break }; at = grapheme_next(text, at) }
+    return at
+}
+text_backward_word := func(text: Str, point: USize) returns USize {
+    mut end := grapheme_floor(text, point)
+    while end > 0 {
+        mut start := end
+        while start > 0 { if text.get(start - 1) == '\n' { break }; start-- }
+        if start == end {
+            start--
+            while start > 0 { if text.get(start - 1) == '\n' { break }; start-- }
+        }
+        mut at := start; mut previous := false; mut found := false; mut word := start
+        while at < end {
+            current := text_word_character(text.read_utf8(at).value)
+            if current && !previous { word = at.clone(); found = true }
+            previous = current; at = grapheme_next(text, at)
+        }
+        if found { return word }
+        end = start
+    }
+    return 0
+}
+motion_line_start := func(text: Str, point: USize) returns USize {
+    mut at := point; while at > 0 { if text.get(at - 1) == '\n' { break }; at-- }; return at
+}
+motion_line_end := func(text: Str, point: USize) returns USize {
+    mut at := point; while at < text.len() { if text.get(at) == '\n' { break }; at++ }; return at
+}
+text_paragraph_separator := func(text: Str, start: USize) returns Bool {
+    mut at := start
+    while at < text.len() {
+        c := text.get(at).clone()
+        if c == '\n' { return true }
+        if c != ' ' && c != '\t' && c != '\r' && c != '\f' { return false }; at++
+    }
+    return true
+}
+text_forward_paragraph := func(text: Str, point: USize) returns USize {
+    mut at := motion_line_start(text, grapheme_floor(text, point))
+    while at < text.len() {
+        if !text_paragraph_separator(text, at) { break }
+        end := motion_line_end(text, at); if end == text.len() { return end }; at = end + 1
+    }
+    while at < text.len() {
+        end := motion_line_end(text, at); if end == text.len() { return end }; at = end + 1
+        if text_paragraph_separator(text, at) { break }
+    }
+    return grapheme_floor(text, at)
+}
+text_backward_paragraph := func(text: Str, point: USize) returns USize {
+    clamped := grapheme_floor(text, point); mut at := motion_line_start(text, clamped)
+    // At a whitespace-only separator's following line start, Emacs moves to
+    // the preceding paragraph; an actually empty separator is itself a stop.
+    if at > 0 && at == clamped && !text_paragraph_separator(text, at) {
+        previous := motion_line_start(text, at - 1)
+        if text_paragraph_separator(text, previous) && motion_line_end(text, previous) > previous { at = previous }
+    }
+    while at > 0 { if !text_paragraph_separator(text, at) { break }; at = motion_line_start(text, at - 1) }
+    while at > 0 {
+        previous := motion_line_start(text, at - 1)
+        if text_paragraph_separator(text, previous) {
+            end := motion_line_end(text, previous)
+            if end == previous { return grapheme_floor(text, previous) }
+            return at
+        }
+        at = previous
+    }
+    return 0
+}
+text_kill_line_end := func(text: Str, point: USize) returns USize {
+    end := motion_line_end(text, point); mut at := point; mut blanks := true
+    while at < end {
+        c := text.get(at).clone(); if c != ' ' && c != '\t' && c != '\r' { blanks = false; break }; at++
+    }
+    if blanks && end < text.len() { return end + 1 }
+    return grapheme_floor(text, end)
+}

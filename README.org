@@ -58,6 +58,7 @@ runtime/SDK and separate host configuration. See [[file:doc/install.org][install
 - [[file:doc/tabs.org][Terminal/buffer tabs and show/hide controls]]
 - [[file:doc/architecture.org][Buffers, windows, frames and desktop hosting]]
 - [[file:doc/keybindings.org][Commands, configurable keymaps and future extensions]]
+- [[file:doc/editing.org][Word/paragraph movement, line/word kills and shared kill-ring yank/pop]]
 - [[file:doc/unicode.org][Unicode input, grapheme editing and rendering]]
 - [[file:doc/images.org][Image/SVG buffers, source views and generated-chart refresh]]
 - [[file:doc/zoom.org][Emacs-style text/image zoom and Ctrl-wheel controls]]

@@ -46,6 +46,7 @@ main := proc(support_root: Str) {
         assert(copy_tree(directory, format(build_root, "/", directory)) == 0)
     }
     assert(copy_file("make.til", format(build_root, "/make.til")) == 0)
+    assert(copy_file("doc/unicode-license.txt", format(build_root, "/doc/unicode-license.txt")) == 0)
     build := Cmd.new("./make.til", "install", format("--prefix=", original))
     build.cwd(build_root).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", format(toolchain, "/bin:", get_env("PATH"))).capture()
     status := build.run()
@@ -66,6 +67,7 @@ main := proc(support_root: Str) {
     assert(!File.exists(format(original, "/lib/tiled/sdk/lib")))
     assert(File.is_file(format(original, "/lib/tiled/sdk/src/std/unicode/grapheme_data.til")))
     assert(File.is_file(format(original, "/lib/tiled/sdk/LICENSE/unicode.txt")))
+    assert(File.readfile(format(original, "/share/tiled/unicode-license.txt")) == File.readfile("doc/unicode-license.txt"))
     assert(File.is_file(format(original, "/lib/tiled/sdk/LICENSE/MIT.txt")))
     api := File.readfile(format(original, "/lib/tiled/tiled_startup_api.til"))
     assert(api.contains("link(\"./libtiled_startup.so\")") && !api.contains(build_root))

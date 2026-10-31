@@ -1,0 +1,27 @@
+mode lib
+
+KillRing := struct {
+    items := Vec(Str).new()
+    selected: USize = 0
+    last_clipboard := ""
+namespace:
+    add := func(mut ring: KillRing, text: Str, append: Bool = false, before: Bool = false) {
+        if text.len() == 0 { return }
+        if append && ring.items.len() > 0 {
+            mut joined := format(ring.items[0], text)
+            if before { joined = format(text, ring.items[0]) }
+            ring.items.set(0, own joined)!
+        } else {
+            mut items := Vec(Str).new(); items.push(own text.clone())
+            for i in 0..ring.items.len() { if items.len() == 60 { break }; items.push(own ring.items[i].clone()) }
+            ring.items = items
+        }
+        ring.selected = 0
+    }
+    current := func(ring: KillRing) returns Str {
+        if ring.items.len() == 0 { return "" }; return ring.items[ring.selected].clone()
+    }
+}
+editor_kill_command := func(name: Str) returns Bool {
+    return name == "kill-line" || name == "kill-word" || name == "backward-kill-word" || name == "kill-region" || name == "cut"
+}

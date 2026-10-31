@@ -39,6 +39,17 @@ apply_editor_defaults := proc() {
     tiled_bind("text", "C-n", "down", true)
     tiled_bind("text", "C-s", "isearch-forward")
     tiled_bind("text", "C-r", "isearch-backward")
+    tiled_bind("text", "C-k", "kill-line", true)
+    tiled_bind("text", "C-y", "yank", true)
+    tiled_bind("text", "M-y", "yank-pop", true)
+    tiled_bind("text", "M-d", "kill-word", true)
+    tiled_bind("text", "M-Backspace", "backward-kill-word", true)
+    tiled_bind("text", "C-Delete", "kill-word", true)
+    tiled_bind("text", "C-Backspace", "backward-kill-word", true)
+    for key : Str in array(Str, "M-f", "M-S-f", "C-Right", "C-S-Right") { tiled_bind("text", key, "forward-word", true) }
+    for key : Str in array(Str, "M-b", "M-S-b", "C-Left", "C-S-Left") { tiled_bind("text", key, "backward-word", true) }
+    for key : Str in array(Str, "C-Down", "C-S-Down") { tiled_bind("text", key, "forward-paragraph", true) }
+    for key : Str in array(Str, "C-Up", "C-S-Up") { tiled_bind("text", key, "backward-paragraph", true) }
     // C-x C-s saves. C-x h selects the whole buffer.
-    // Page movement and a kill ring are not implemented yet.
+    // Page movement is not implemented yet.
 }

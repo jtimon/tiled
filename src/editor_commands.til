@@ -21,6 +21,8 @@ namespace:
         c.bind("text", "C-z", "undo", true)
         c.bind("text", "C-S-z", "redo", true)
         for name : Str in array(Str, "beginning-of-buffer", "end-of-buffer", "select-all", "goto-line") { c.keys.declare(name) }
+        for name : Str in array(Str, "forward-word", "backward-word", "forward-paragraph", "backward-paragraph",
+            "kill-line", "kill-word", "backward-kill-word", "kill-region", "yank", "yank-pop") { c.keys.declare(name) }
         c.bind("text", "C-Home", "beginning-of-buffer")
         c.bind("text", "C-End", "end-of-buffer")
         c.bind("text", "C-S-Home", "beginning-of-buffer")

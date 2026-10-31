@@ -54,9 +54,11 @@ compatibility review.
   per-window. Tiled retains its existing per-view image policy; saved workspaces
   now preserve both scopes, including hidden view history (#40). This scope is
   a model choice rather than a configurable binding. See [[file:../../doc/zoom.org][zoom]].
-- Clipboard commands currently use the system clipboard, not an Emacs kill
-  ring. Treat a richer kill/yank history as a possible extension, not something
-  deliberately prohibited by the architecture.
+- Text panes now share a 60-entry runtime kill ring (#51), with consecutive
+  forward/backward kills, clipboard interop, yank and immediate yank-pop.
+  Mode-independent Unicode word classification and blank-line paragraphs are
+  implemented; major-mode syntax/paragraph tables, prefix arguments and a
+  kill-ring chooser remain temporary limitations. See [[file:../../doc/editing.org][editing semantics]].
 
 *** Terminal, startup and extension policy
 

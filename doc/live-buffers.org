@@ -20,7 +20,7 @@ append_newline := proc() throws TiledBufferError {
 }
 init := proc() {
     tiled_command("append-newline", "append_newline")
-    tiled_bind("text", "C-k n", "append-newline")
+    tiled_bind("text", "C-x j n", "append-newline")
 }
 #+end_src
 

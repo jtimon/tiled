@@ -1,0 +1,107 @@
+* Word/paragraph editing and the kill ring
+
+[[file:configuration.org][Configuration]] | [[file:keybindings.org][Keymaps]] | [[file:unicode.org][Unicode]] | [[file:undo.org][Undo]]
+
+** Movement and selection
+
+| Keys                       | Command                 |
+|----------------------------+-------------------------|
+| M-f, Ctrl+Right             | forward-word            |
+| M-b, Ctrl+Left              | backward-word           |
+| Ctrl+Down                  | forward-paragraph       |
+| Ctrl+Up                    | backward-paragraph      |
+| M-d, Ctrl+Delete            | kill-word               |
+| M-Backspace, Ctrl+Backspace  | backward-kill-word      |
+| C-k                        | kill-line               |
+| C-w                        | cut (also kill-region)  |
+| M-w                        | copy                    |
+| C-y                        | yank                    |
+| M-y                        | yank-pop                |
+
+These bindings apply in editable text panes, including image source views.
+Plain Up/Down still move by logical line. Shift with word/paragraph movement
+extends the selection; an explicit =C-Space= mark extends it without Shift.
+All commands are available through =M-x= and can be rebound in init/reload.
+Terminal panes retain child key forwarding and their existing system-clipboard
+paste commands; minibuffers retain their own editing map.
+
+A word is a run of graphemes beginning with Unicode letters, marks, numbers,
+extended pictographs or regional indicators. Forward movement skips separators
+then reaches the next word's end; backward movement reaches a word's start.
+Underscores, apostrophes and hyphens separate words. Combining sequences, flag
+pairs and emoji ZWJ sequences remain whole. This is a mode-independent policy,
+without Emacs major-mode syntax tables or script-specific word segmentation.
+
+Paragraphs are separated by empty or whitespace-only logical lines (spaces,
+tabs, CR and form feed). Forward movement stops at the beginning of a separating
+line or EOF. Backward movement returns to the preceding paragraph boundary;
+repeated separators and whitespace-only separator positions follow Emacs's
+ordinary text behavior. No major-mode paragraph regexes or filling commands
+are involved.
+
+** Kill, copy and yank
+
+=C-k= kills from point through the remaining line text, leaving its newline.
+At the end of a line, or when only spaces/tabs/CR remain, it includes the
+newline. Thus two consecutive kills remove a line and its newline. At EOF
+with nothing remaining, it reports that there is nothing to kill.
+
+Word and line kills act from point; =cut=/=kill-region= acts on the selection.
+Consecutive kills form one entry: forward kills append and backward kills
+prepend, preserving document order. Movement, ordinary editing, buffer/view/
+frame changes, cancelled prompts and other commands end the sequence. Invoking
+consecutive kills via =M-x= works as with direct keys. Ordinary Backspace and
+Delete never add to the ring. Copy records a new entry and clears the selection
+without editing the document.
+
+One ring holds up to 60 entries, shared by every text buffer, layout tab and
+frame in the running Tiled process. It is runtime-only, not saved in session
+checkpoints or shared with independently launched processes.
+
+=C-y= inserts the current ring entry, replacing an active selection, and leaves
+an inactive mark at its start. Immediately following =M-y= replaces exactly
+those inserted bytes with the next older entry; repeated =M-y= wraps around.
+The ring pointer remains at that entry for a subsequent yank. Other movement,
+editing or context changes invalidate yank-pop, so it cannot replace unrelated
+text. Each kill, yank and yank-pop is an atomic branching-undo step. Yank-pop
+also handles inserted bytes which join an adjacent combining sequence.
+
+Kills and copies publish the newest entry to the system clipboard. Before a
+yank, newly observed nonempty clipboard text is imported once as a new entry;
+CRLF and CR become LF, matching existing paste behavior. =C-v=/=C-S-v= always
+paste the clipboard, even after =M-y= has selected an older entry. With an
+empty/unavailable clipboard, =C-y= can still use the ring; clipboard paste
+does nothing. Terminal copy/paste uses the system clipboard rather than this
+text-editing history.
+
+Numeric prefix arguments, a kill-ring chooser outside a yank sequence,
+rectangles, text properties and Emacs yank handlers are not implemented.
+=M-y= outside a valid yank sequence reports that it must follow yank/yank-pop.
+
+** Implementation and verification
+
+=src/text_motion.til= contains the pure motions, =src/kill_ring.til= the bounded
+history, and =EditorState= owns shared runtime history and checked yank ranges.
+Host clipboard operations stay in =src/editor.til=. The implementation is Til;
+Emacs reference sources were consulted for behavior, not copied into Tiled.
+
+Letter/mark/number ranges are generated from Unicode 17.0.0 =UnicodeData.txt=;
+grapheme segmentation and pictographic properties come from Til's matching
+=std/unicode=. The checked-in table makes ordinary builds offline. See
+[[file:unicode.org][Unicode data regeneration and licensing]].
+
+#+begin_src sh
+./make.til
+til run --usize=64 --asan -o tmp/text_editing -c tmp/text_editing.c test/text_editing.til
+til interpret --usize=64 test/text_editing.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/text_editing_gui -c tmp/text_editing_gui.c test/text_editing_gui.til
+#+end_src
+
+Model checks cover Unicode and repeated/whitespace paragraph boundaries,
+selection, forward/backward kill chaining, clipping/import, ring capacity,
+shared-buffer/frame history, invalidation, combining joins and undo. The real
+GUI driver uses a private HOME, interpreted Emacs helper and empty compiler PATH;
+it verifies keys, plain arrows, named commands, cancellation, clipboard
+normalization/rotation, undo and history across buffers. Paragraph movement
+was also checked against Emacs 29.3 at every position in 216 three-line
+documents (2,484 forward/backward position pairs), with no differences.

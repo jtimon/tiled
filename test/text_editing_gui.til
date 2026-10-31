@@ -1,0 +1,107 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(60) }
+chord := proc(display: Dynamic, key: UPtr, modifier: UPtr = 65507, shift: Bool = false) {
+    send(display, modifier, 1); if shift { send(display, 65505, 1) }
+    tap(display, key)
+    if shift { send(display, 65505, 0) }; send(display, modifier, 0); sleep_ms(60)
+}
+named := proc(display: Dynamic, name: Str) { chord(display, 120, 65513); type_text(display, name) }
+reset := proc(display: Dynamic, seed: Str, text: Str, end: Bool = false) {
+    File.writefile(seed, text); tap(display, 65477)
+    if !end { chord(display, 65360) }
+}
+snapshot := proc(app: Cmd, pid: I64, display: Dynamic, report: Str, text: Str, point: USize, count: USize = 0) {
+    if File.exists(report) { File.remove(report) }
+    tap(display, 65478)
+    expected := format(point.to_str(), ":", count.to_str(), "\n", text)
+    for _ in 0..100 {
+        BeginDrawing(); EndDrawing() // Serve this driver's external clipboard.
+        if File.exists(report) { if File.readfile(report) == expected { return } }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    mut actual := "<missing>"; if File.exists(report) { actual = File.readfile(report) }
+    require(app, pid, false, format("editing snapshot expected [", expected, "] got [", actual, "]"))
+}
+main := proc() {
+    home := format(get_cwd_str(), "/tmp/text-editing-gui-", process_id().to_str())
+    config := format(home, "/.config/tiled"); assert(mkdir_p(config) == 0)
+    file := format(home, "/editing.txt"); seed := format(home, "/seed"); report := format(home, "/report")
+    File.writefile(file, ""); File.writefile(seed, "")
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    File.writefile(format(config, "/emacs_defaults.til"), File.readfile("defaults/emacs_defaults.til"))
+    File.writefile(format(config, "/commands.til"), format("mode lib\nimport(\"std/file\")\n",
+        "reset := proc() { h := tiled_current_buffer()!; text := tiled_buffer_text(h)!; tiled_buffer_replace(h, 0, text.len(), File.readfile(", fixture_quote(seed), "))! }\n",
+        "report := proc() { h := tiled_current_buffer()!; s := tiled_buffer_selection(h)!; File.writefile(", fixture_quote(report), ", format(s.start.to_str(), \":\", s.count.to_str(), \"\\n\", tiled_buffer_text(h)!)) }\n"))
+    File.writefile(format(config, "/init.til"), format("mode lib\nimport(\"commands\")\nimport(\"emacs_defaults\")\n",
+        "init := proc() { mut c := tiled_options(); c.session.enabled = false; c.tile_left = false; c.font_path = ", fixture_quote(query.out()), "; tiled_configure(c); apply_editor_defaults(); ",
+        "tiled_command(\"reset-fixture\", \"reset\"); tiled_command(\"report-fixture\", \"report\"); tiled_bind(\"text\", \"F8\", \"reset-fixture\"); tiled_bind(\"text\", \"F9\", \"report-fixture\") }\n"))
+    InitWindow(80, 80, "editing clipboard owner".c_str); SetWindowPosition(1100, 1000); SetExitKey(0)
+    display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str)
+    if is_null(display) { panic("run under xvfb-run") }
+    app := Cmd.new("./bin/tiled", "--no-session", file)
+    app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "")
+    app.stdout_to(format(home, "/app.log")).stderr_to_stdout()
+    pid := app.start(); window := wait_window(app, pid, "Tiled - editing.txt")
+    sleep_ms(250); XSetInputFocus(display, window, 2, 0); XFlush(display)
+
+    paragraphs := "é one\nline\n\nsecond words\nend"
+    reset(display, seed, paragraphs)
+    chord(display, 65364); snapshot(app, pid, display, report, paragraphs, "é one\nline\n".len())
+    tap(display, 65362); snapshot(app, pid, display, report, paragraphs, "é one\n".len())
+    tap(display, 65364); snapshot(app, pid, display, report, paragraphs, "é one\nline\n".len())
+    chord(display, 65364); chord(display, 65362, 65507, true)
+    snapshot(app, pid, display, report, paragraphs, "é one\nline\n".len(), "\nsecond words\nend".len())
+    reset(display, seed, paragraphs)
+    chord(display, 65363, 65507, true); chord(display, 65363, 65507, true)
+    snapshot(app, pid, display, report, paragraphs, 0, "é one".len())
+    reset(display, seed, "é one two")
+    chord(display, 102, 65513); chord(display, 100, 65513); chord(display, 121)
+    snapshot(app, pid, display, report, "é one two", "é one".len())
+
+    // Seed an older entry, then combine text/newline/word kills into one entry.
+    reset(display, seed, ""); SetClipboardText("older".c_str); chord(display, 118)
+    snapshot(app, pid, display, report, "older", 5)
+    reset(display, seed, "first line\nsecond line\nlast")
+    chord(display, 107); chord(display, 107); chord(display, 100, 65513)
+    chord(display, 121); chord(display, 121, 65513)
+    snapshot(app, pid, display, report, "older line\nlast", 5)
+    // CUA paste still uses the system clipboard after rotating the yank pointer.
+    chord(display, 118)
+    snapshot(app, pid, display, report, "olderfirst line\nsecond line\nlast", "olderfirst line\nsecond".len())
+    reset(display, seed, "one two three", true)
+    chord(display, 65288, 65513); chord(display, 65288, 65513)
+    chord(display, 121); chord(display, 121, 65513)
+    snapshot(app, pid, display, report, "one first line\nsecond", "one first line\nsecond".len())
+
+    // M-x typing/completion does not interrupt consecutive kill/yank commands.
+    reset(display, seed, "named\nnext")
+    named(display, "kill-line"); named(display, "kill-line"); named(display, "yank")
+    named(display, "yank-pop")
+    snapshot(app, pid, display, report, "two threenext", "two three".len())
+    reset(display, seed, "a\nb")
+    chord(display, 107); chord(display, 120, 65513); chord(display, 103)
+    chord(display, 107); chord(display, 121); chord(display, 121, 65513)
+    snapshot(app, pid, display, report, "ab", 1)
+    reset(display, seed, "a\nb")
+    chord(display, 107); chord(display, 121); tap(display, 65361); chord(display, 121, 65513)
+    type_keys(display, "!"); snapshot(app, pid, display, report, "!a\nb", 1)
+    reset(display, seed, "")
+    SetClipboardText("é\r\nline\r".c_str); chord(display, 121); chord(display, 121, 65513)
+    snapshot(app, pid, display, report, "a", 1)
+    chord(display, 118); snapshot(app, pid, display, report, "aé\nline\n", "aé\nline\n".len())
+    reset(display, seed, "one two")
+    chord(display, 107); chord(display, 121); chord(display, 122); chord(display, 122)
+    snapshot(app, pid, display, report, "one two", 0)
+
+    // The ring survives buffer changes; a new draft receives the latest kill.
+    reset(display, seed, "shared"); chord(display, 107); named(display, "new-draft")
+    wait_window(app, pid, "Tiled - *draft*"); chord(display, 121)
+    snapshot(app, pid, display, report, "shared", 6)
+    reset(display, seed, "")
+    close_app(app, pid, display, window)
+    XCloseDisplay(display); CloseWindow()
+    println("PASS: real interpreted defaults, word/paragraph keys, plain arrows, kill chaining, M-x, yank/pop, clipboard, undo and shared-buffer history")
+}

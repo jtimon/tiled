@@ -15,6 +15,7 @@ main := proc() {
     mut d := CommandDiscovery()
     d.begin(commands.keys, "pane", "text", false, true, true, commands.user_names(), false)
     assert(d.available("reload-config"))
+    assert(d.available("kill-line") && d.available("yank-pop") && d.available("forward-paragraph"))
     d.mini.insert("marker")
     result := d.event(commands.keys, KeyDispatch(kind = 1, command = "accept"), 257, 0, 1)
     assert(result.kind == 1 && result.named && result.command == "marker" && !d.active())
@@ -55,7 +56,8 @@ main := proc() {
     d.event(commands.keys, KeyDispatch(), 257, 0, 1)
     assert(d.message == "Enter -> accept [minibuffer]")
     d.begin(commands.keys, "pane", "terminal", false, true, false, commands.user_names(), false)
-    assert(!d.available("reload-config"))
+    assert(d.available("reload-config")) // Both hosts support interpreted reload.
+    assert(!d.available("kill-line") && !d.available("yank-pop") && !d.available("forward-paragraph"))
     assert(d.available("scroll-page-up"))
     d.refresh(commands.keys, "pane", "terminal", false, false)
     assert(!d.available("scroll-page-up"))
