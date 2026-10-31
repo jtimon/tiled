@@ -1,0 +1,34 @@
+# priority: medium
+# category: cleanups
+** FIXED #50 Verify installed Til variadic callback upgrade
+
+Resolution: /usr/local/bin/til reports 0.0.1-f2ad7b5ca and its matching installed
+SDK builds both hosts without compatibility changes. make.til regenerated the
+dependency record from that actual revision.
+
+Added guest_variadic_callbacks: a checked retained variadic operation edits the
+real live buffer using fixed mutable prefix, flattened Str tail and mutable
+trailing keyword slot. ASAN with empty runtime PATH covers no tail, 70 Unicode
+tail elements, typed failure after an edit with undo, fixed/keyword copy-back,
+wrong-tail rejection before execution and results/errors after VM teardown.
+Documented direct SDK support while keeping application registration contracts.
+
+Verification:
+- ./make.til built both C hosts with installed Til f2ad7b5ca.
+- ASAN/empty runtime PATH: guest_variadic_callbacks, guest_nested_callbacks,
+  config_reload_model, tilminal_init_model and frames passed.
+- Xvfb: frames_gui and config_reload_gui passed.
+- Expanded install_gui passed both relocated applications with private build
+  inputs/SDK removed, spaces in prefix, empty runtime compiler PATH, separate
+  init/API libraries, live commands/reload, PTY profile/geometry and preserved
+  terminal state/processes. All fixtures are private under tmp/.
+- git diff --check passed. MLIR-specific code generation is outside this check.
+
+*** Original scope
+
+Verify installed Til 0.0.1-f2ad7b5ca and matching SDK with both hosts, existing
+callback/configuration/frame ownership checks and variadic retained callbacks.
+Exercise real live-buffer calls, empty/large tails, mutable fixed/keyword slots,
+typed failure/undo, bad-tail rejection before execution and post-VM lifetimes.
+Keep application command contracts explicit and record actual generated build
+dependency provenance. MLIR backend changes are outside these C-host checks.

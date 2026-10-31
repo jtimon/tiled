@@ -1,0 +1,50 @@
+mode gui
+import("../src/tiled_init")
+import("../gen/tiled_runtime")
+
+VariadicBufferAction := proc(mut Str, parts: ..Str, mut ending: Str = "!") returns Str throws TiledBufferError
+ReadVariadicCalls := proc() returns I64
+
+main := proc() {
+    root := format(get_cwd_str(), "/tmp/guest-variadic-", process_id().to_str()); assert(mkdir_p(root) == 0)
+    path := format(root, "/init.til")
+    File.writefile(path, format("mode lib\nmut calls := 0\nread_calls := proc() returns I64 { noop_proc(); return calls }\n",
+        "append_parts := proc(mut prefix: Str, parts: ..Str, mut ending: Str = \"!\") returns Str throws TiledBufferError { calls++; action := ending.clone(); prefix = format(prefix, \"+\"); ending = format(ending, \"?\"); ",
+        "mut text := prefix.clone(); for part: Str in parts { text = format(text, part) }; tilde := tiled_current_buffer()?; tiled_buffer_insert(tilde, text)?; ",
+        "if action == \"fail\" { throw TiledBufferError(message = text.clone()) }; return format(text, ending) }\ninit := proc() { noop_proc() }\n"))
+    mut vm := TilVm.new(TILED_SDK); mut guests := EditorGuestCommands()
+    failure := tiled_load_init(vm, guests, path); if failure.is_some() { panic(failure.unwrap().to_str()) }
+    mut callback := vm.lookup("append_parts", VariadicBufferAction)!
+    mut reader := vm.lookup("read_calls", ReadVariadicCalls)!
+    live_editor_begin("", "base"); ref mut editor: EditorState = live_editor_state()
+    mut wrong := Tuple.new(); wrong.push(Str, own "prefix"); wrong.push(I64, own 9); wrong.push(Str, own "!")
+    mut rejected := false
+    call_throwing(VariadicBufferAction)(callback, wrong)?
+    catch (err: TiledBufferError) { panic(err.message) }
+    catch (err: TilVmError) { rejected = err.to_str().contains("type/width mismatch") }
+    before := reader.call()!; ref count: I64 = before.get(0); assert(rejected && count == 0 && editor.buffers[0].text == "base")
+    mut saved := Vec(Tuple).new(); mut kept := TiledBufferError()
+    for tail in 0..3 {
+        mut args := Tuple.new(); args.push(Str, own format("pre", "fix"))
+        mut expected := "prefix+"
+        if tail == 1 { for _ in 0..70 { args.push(Str, own format("é", "界")); expected = format(expected, "é界") } }
+        mut ending := "!"; if tail == 2 { args.push(Str, own "partial"); expected = format(expected, "partial"); ending = "fail" }
+        args.push(Str, own ending.clone())
+        editor.begin_edit_command("variadic")
+        mut caught := false
+        result := call_throwing(VariadicBufferAction)(callback, args)?
+        catch (err: TiledBufferError) { kept = err.clone(); caught = true }
+        catch (err: TilVmError) { panic(err.to_str()) }
+        editor.end_edit_command()
+        assert(editor.buffers[0].text == format(expected, "base") && editor.undo_edit() && editor.buffers[0].text == "base")
+        ref prefix: Str = args.get(0); ref copied_ending: Str = args.get(args.len() - 1)
+        assert(prefix == "prefix+" && copied_ending == format(ending, "?"))
+        if tail == 2 { assert(caught) } else { assert(!caught); saved.push(own result) }
+    }
+    after := reader.call()!; ref calls: I64 = after.get(0); assert(calls == 3)
+    own reader.delete(); own callback.delete(); own guests.delete(); own vm.delete(); live_editor_close()
+    ref empty: Str = saved[0].get(0); assert(empty == "prefix+!?")
+    ref large: Str = saved[1].get(0); assert(large.starts_with("prefix+é界") && large.ends_with("!?"))
+    assert(kept.message == "prefix+partial")
+    println("PASS: variadic retained live-buffer callbacks, empty/large Unicode tails, fixed/keyword copy-back, partial-edit undo, pre-execution type rejection and post-VM ownership")
+}

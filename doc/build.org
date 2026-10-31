@@ -42,6 +42,11 @@ mutable copy-back and deep schema rejection. Existing callback/reload/frame/sess
 models and real multi-frame/reload/guest-command/relocated-install GUI checks pass.
 See [[file:../issues/fixed/47.org][the installed-SDK verification record]].
 
+Installed =f2ad7b5ca= builds both C hosts and passes ASAN variadic/nested
+callbacks, both hosts' configuration ownership, frame models, real frame/reload
+GUI and both relocated applications. These checks use the C host backend;
+the compiler's separate MLIR backend changes are not covered here. See [[file:../issues/fixed/50.org][verification]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

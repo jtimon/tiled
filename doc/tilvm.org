@@ -130,7 +130,7 @@ library, prelude and zero-argument command contracts; see [[file:tilminal-config
 
 *** Throwing retained callbacks
 
-Installed Til =0.0.1-3515db554= supports both =call_throwing(E)= for one shared
+Installed Til =0.0.1-f2ad7b5ca= supports both =call_throwing(E)= for one shared
 declared error schema and =call_throwing(Signature)= for a named callback
 signature with multiple declared errors. The SDK checks the signature, error
 order, type names, fields and layout, then raises an owned host error through
@@ -224,6 +224,19 @@ command registration contracts remain explicit as above.
 #+begin_src sh
 til build --usize=64 --asan -o tmp/guest_nested_callbacks -c tmp/guest_nested_callbacks.c test/guest_nested_callbacks.til
 env PATH= ./tmp/guest_nested_callbacks
+#+end_src
+
+The installed SDK also supports variadic retained signatures. Checked host
+tuples contain the fixed arguments, flattened tail elements, then explicit
+trailing keyword slots; mutable fixed/keyword values copy back as usual.
+=test/guest_variadic_callbacks.til= exercises a live-buffer operation with empty
+and 70-element Unicode tails, type rejection before guest execution, successful
+and failed partial edits/undo, copy-back and owned results/errors after VM teardown.
+The zero-argument application command registries retain their existing contracts.
+
+#+begin_src sh
+til build --usize=64 --asan -o tmp/guest_variadic_callbacks -c tmp/guest_variadic_callbacks.c test/guest_variadic_callbacks.til
+env PATH= ./tmp/guest_variadic_callbacks
 #+end_src
 
 ** Interpreted startup
