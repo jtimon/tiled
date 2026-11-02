@@ -26,7 +26,7 @@ LC_ALL=C sort "$raw" > "$sorted"
 if [ ! -f bin/make ] || [ ! -f gen/make.c ] || [ ! -f gen/make.inputs ] || ! cmp -s "$sorted" gen/make.inputs; then
     # Delete the success stamp first; failed compilation must never bless outputs.
     rm -f gen/make.inputs
-    til build --usize=64 -o bin/make -c gen/make.c "$source"
+    til build -o bin/make -c gen/make.c "$source"
     cp "$sorted" gen/make.inputs
 fi
 rm -f "$raw" "$sorted"

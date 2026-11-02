@@ -193,18 +193,18 @@ Rendering accepts an explicit viewport and clips wide cells at its boundary.
 Run from this repository's root after building the applications:
 
 #+begin_src sh
-til build --usize=64 -o tmp/check_terminal_font_gui -c tmp/check_terminal_font_gui.c test/terminal_font_gui.til
+til build -o tmp/check_terminal_font_gui -c tmp/check_terminal_font_gui.c test/terminal_font_gui.til
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/check_terminal_font_gui
-til run --usize=64 -o tmp/check_terminal_scrollback -c tmp/check_terminal_scrollback.c test/terminal_scrollback.til
-til run --usize=64 -o tmp/check_terminal_selection -c tmp/check_terminal_selection.c test/terminal_selection.til
-til run --usize=64 -o tmp/check_editor_selection -c tmp/check_editor_selection.c test/editor_selection.til
-til build --usize=64 -o tmp/check_clipboard_gui -c tmp/check_clipboard_gui.c test/clipboard_gui.til
+til run -o tmp/check_terminal_scrollback -c tmp/check_terminal_scrollback.c test/terminal_scrollback.til
+til run -o tmp/check_terminal_selection -c tmp/check_terminal_selection.c test/terminal_selection.til
+til run -o tmp/check_editor_selection -c tmp/check_editor_selection.c test/editor_selection.til
+til build -o tmp/check_clipboard_gui -c tmp/check_clipboard_gui.c test/clipboard_gui.til
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/check_clipboard_gui
-til build --usize=64 -o tmp/check_terminal_scrollback_gui -c tmp/check_terminal_scrollback_gui.c test/terminal_scrollback_gui.til
+til build -o tmp/check_terminal_scrollback_gui -c tmp/check_terminal_scrollback_gui.c test/terminal_scrollback_gui.til
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/check_terminal_scrollback_gui
-til run --usize=64 -o tmp/check_terminal_alternate -c tmp/check_terminal_alternate.c test/terminal_alternate.til
-til run --usize=64 -o tmp/check_terminal_fullscreen -c tmp/check_terminal_fullscreen.c test/terminal_fullscreen.til
-til build --usize=64 -o tmp/check_terminal_fullscreen_gui -c tmp/check_terminal_fullscreen_gui.c test/terminal_fullscreen_gui.til
+til run -o tmp/check_terminal_alternate -c tmp/check_terminal_alternate.c test/terminal_alternate.til
+til run -o tmp/check_terminal_fullscreen -c tmp/check_terminal_fullscreen.c test/terminal_fullscreen.til
+til build -o tmp/check_terminal_fullscreen_gui -c tmp/check_terminal_fullscreen_gui.c test/terminal_fullscreen_gui.til
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/check_terminal_fullscreen_gui
 til run -o tmp/check_terminal_input -c tmp/check_terminal_input.c test/terminal_input.til
 til run -o tmp/check_terminal_model -c tmp/check_terminal_model.c test/terminal_model.til

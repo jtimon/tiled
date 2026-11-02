@@ -73,8 +73,8 @@ cross-platform packaging work remains tracked separately.
 
 #+begin_src sh
 ./make.til
-til run --usize=64 --asan -o tmp/autorevert -c tmp/autorevert.c test/autorevert.til
-xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/autorevert_gui -c tmp/autorevert_gui.c test/autorevert_gui.til
+til run --asan -o tmp/autorevert -c tmp/autorevert.c test/autorevert.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/autorevert_gui -c tmp/autorevert_gui.c test/autorevert_gui.til
 #+end_src
 
 The Til tests cover dirty protection, undo/redo, shared and hidden positions,

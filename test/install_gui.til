@@ -29,7 +29,7 @@ main := proc(support_root: Str) {
     for path : Str in array(Str, format(build_root, "/bin"), format(build_root, "/gen"), format(build_root, "/doc"),
         format(toolchain, "/bin"), format(toolchain, "/lib"), format(home, "/.config/tiled"), work) { assert(mkdir_p(path) == 0) }
     terminal_driver := format(base, "/tilminal-init-driver")
-    Cmd.new("til", "build", "--usize=64", "-o", terminal_driver, "-c", format(base, "/tilminal-init-driver.c"), "test/tilminal_init_gui.til").run_checked()
+    Cmd.new("til", "build", "-o", terminal_driver, "-c", format(base, "/tilminal-init-driver.c"), "test/tilminal_init_gui.til").run_checked()
     // Compile with a private installed SDK so removing it proves that runtime
     // lookup cannot fall back to the SDK used to build the executable.
     query := Cmd.new("sh", "-c", "command -v til"); query.capture_out(); query.run_checked()

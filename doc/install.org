@@ -13,7 +13,7 @@ The first application installer targets Linux and a fresh application prefix:
 #+end_src
 
 =--opt=0|2|3= is also accepted. The installer builds with installed Til using
-baseline CPU and 64-bit USize, and builds both development hosts before staging
+baseline CPU and Til's default compact layout, and builds both development hosts before staging
 both installed executables. It needs the usual compiler/build dependencies
 plus binutils =readelf=. No elevated privileges are needed for a writable prefix.
 
@@ -147,7 +147,7 @@ terminfo locations. Generated assets are produced by the build, not hand-edited.
 
 #+begin_src sh
 ./make.til
-xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/check_install_gui -c tmp/check_install_gui.c test/install_gui.til /usr/local/lib/til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/check_install_gui -c tmp/check_install_gui.c test/install_gui.til /usr/local/lib/til
 #+end_src
 
 Pass the matching installed SDK root for a nondefault Til prefix. The test:

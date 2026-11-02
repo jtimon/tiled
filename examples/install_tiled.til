@@ -64,7 +64,7 @@ install_tiled := proc(prefix: Str, opt: Str, sdk: Str) {
         assert(binding.contains(absolute_link))
         File.writefile(format(work, "/gen/", host, "_startup_api.til"), binding.replace(absolute_link, format("link(\"", host, "_startup\")")))
         File.writefile(format(runtime, "/", host, "_startup_api.til"), binding.replace(absolute_link, format("link(\"./", library, "\")")))
-        build := Cmd.new("til", "build", "--cpu=baseline", "--usize=64", opt, "-o", format("bin/", host), "-c", format("gen/", host, ".c"), format("src/", host, ".til"))
+        build := Cmd.new("til", "build", "--cpu=baseline", opt, "-o", format("bin/", host), "-c", format("gen/", host, ".c"), format("src/", host, ".til"))
         build.cwd(work).env("LIBRARY_PATH", format(work, "/gen/lib")).env("LD_LIBRARY_PATH", format(work, "/gen/lib"))
         build.env("LD_RUN_PATH", "$ORIGIN/../lib/tiled"); build.run_checked()
         elf := Cmd.new("readelf", "-d", format(work, "/bin/", host)); elf.capture_out(); elf.run_checked(); dynamic := elf.out()

@@ -196,7 +196,7 @@ contracts outside its supported API. Run with the installed SDK and no compiler
 on the runtime PATH:
 
 #+begin_src sh
-til build --usize=64 --asan -o tmp/check_guest_multiple_errors -c tmp/check_guest_multiple_errors.c test/guest_multiple_errors.til
+til build --asan -o tmp/check_guest_multiple_errors -c tmp/check_guest_multiple_errors.c test/guest_multiple_errors.til
 env PATH= ./tmp/check_guest_multiple_errors
 #+end_src
 
@@ -208,7 +208,7 @@ This verifies the SDK boundary; the production command registration contracts
 above remain explicit.
 
 #+begin_src sh
-til build --usize=64 --asan -o tmp/guest_enum_callbacks -c tmp/guest_enum_callbacks.c test/guest_enum_callbacks.til
+til build --asan -o tmp/guest_enum_callbacks -c tmp/guest_enum_callbacks.c test/guest_enum_callbacks.til
 env PATH= ./tmp/guest_enum_callbacks
 #+end_src
 
@@ -222,7 +222,7 @@ and declared errors, including a field after a recursive edge. The production
 command registration contracts remain explicit as above.
 
 #+begin_src sh
-til build --usize=64 --asan -o tmp/guest_nested_callbacks -c tmp/guest_nested_callbacks.c test/guest_nested_callbacks.til
+til build --asan -o tmp/guest_nested_callbacks -c tmp/guest_nested_callbacks.c test/guest_nested_callbacks.til
 env PATH= ./tmp/guest_nested_callbacks
 #+end_src
 
@@ -244,7 +244,7 @@ foreign C pointers retain their native representation; compact owned-field
 storage is not a promise of arbitrary 32-bit native ABI pointers.
 
 #+begin_src sh
-til build --usize=64 --asan -o tmp/guest_variadic_callbacks -c tmp/guest_variadic_callbacks.c test/guest_variadic_callbacks.til
+til build --asan -o tmp/guest_variadic_callbacks -c tmp/guest_variadic_callbacks.c test/guest_variadic_callbacks.til
 env PATH= ./tmp/guest_variadic_callbacks
 #+end_src
 
@@ -274,9 +274,9 @@ values, bindings, init/GUI process identity, errors and version bypass.
 
 #+begin_src sh
 ./make.til
-til build --usize=64 --asan -o tmp/check_init_model -c tmp/check_init_model.c test/init_model.til
+til build --asan -o tmp/check_init_model -c tmp/check_init_model.c test/init_model.til
 env PATH= ./tmp/check_init_model
-xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/check_init_gui -c tmp/check_init_gui.c test/init_gui.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/check_init_gui -c tmp/check_init_gui.c test/init_gui.til
 #+end_src
 
 ** Live configuration reload
@@ -315,9 +315,9 @@ The relocated install test also edits/reloads init after removing build inputs.
 
 #+begin_src sh
 ./make.til
-til build --usize=64 --asan -o tmp/config_reload_model -c tmp/config_reload_model.c test/config_reload_model.til
+til build --asan -o tmp/config_reload_model -c tmp/config_reload_model.c test/config_reload_model.til
 env PATH= ./tmp/config_reload_model
-xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/config_reload_gui -c tmp/config_reload_gui.c test/config_reload_gui.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/config_reload_gui -c tmp/config_reload_gui.c test/config_reload_gui.til
 #+end_src
 
 ** Live guest text commands
@@ -366,9 +366,9 @@ below now pass the installed-SDK recheck; changing registry design is separate w
 
 #+begin_src sh
 ./make.til
-til build --usize=64 --asan -o tmp/check_guest_commands_model -c tmp/check_guest_commands_model.c test/guest_commands_model.til
+til build --asan -o tmp/check_guest_commands_model -c tmp/check_guest_commands_model.c test/guest_commands_model.til
 env PATH= ./tmp/check_guest_commands_model
-xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/check_guest_commands_gui -c tmp/check_guest_commands_gui.c test/guest_commands_gui.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/check_guest_commands_gui -c tmp/check_guest_commands_gui.c test/guest_commands_gui.til
 #+end_src
 
 The model tests registration/replacement, partial-load cleanup, captures,
@@ -405,7 +405,7 @@ state, selection, undo and key-resolution code is used directly.
 #+begin_src sh
 ./make.til
 # Supply the matching installed SDK root; adjust for a nondefault prefix.
-til run --usize=64 -o tmp/check_guest_transform -c tmp/check_guest_transform.c test/guest_transform.til /usr/local/lib/til
+til run -o tmp/check_guest_transform -c tmp/check_guest_transform.c test/guest_transform.til /usr/local/lib/til
 #+end_src
 
 Expected: a PASS line covering retained commands, captures, undo, error/exit
@@ -427,7 +427,7 @@ with private HOME and empty PATH.
 
 #+begin_src sh
 ./make.til
-til run --usize=64 -o tmp/check_guest_shared -c tmp/check_guest_shared.c test/guest_shared.til /usr/local/lib/til
+til run -o tmp/check_guest_shared -c tmp/check_guest_shared.c test/guest_shared.til /usr/local/lib/til
 #+end_src
 
 The Linux test verifies:

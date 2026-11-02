@@ -17,6 +17,8 @@ From the repository root, using installed Til (see [[file:../../doc/til-dependen
 
 =library= builds the library only; =static= and =shared= also build both
 applications. With no arguments, =make.til= uses static linking and =--opt=0=.
+The library and hosts follow Til's default compact layout without a width
+override; current 64-bit C targets use U32 containers and compressed own fields.
 The current archive/shared build staging targets Linux x86-64. The source
 control build remains available with =./make.til source=.
 
@@ -46,7 +48,7 @@ Keep both artifacts available for building or interpreted consumers.
 An unprivileged staging install and consumer build:
 
 #+begin_src sh
-til install --cpu=baseline --opt=2 --usize=64 --prefix="$PWD/tmp/libterminal-install" lib/libterminal/terminal.til
+til install --cpu=baseline --opt=2 --prefix="$PWD/tmp/libterminal-install" lib/libterminal/terminal.til
 ./make.til shared --opt=2 --lib-prefix="$PWD/tmp/libterminal-install"
 til run -o tmp/check_library_install -c tmp/check_library_install.c test/library_install.til
 #+end_src
@@ -146,7 +148,8 @@ clipping so natural glyph bearings are not cut off by per-cell scissors.
 
 This is an experimental ABI, not a stable cross-version binary contract.
 Library and consumers use the same Til revision, target, CPU profile and
-=--usize=64=. Current builds pin =--cpu=baseline=; optimization level can be
+layout (Til's default compact layout for repository builds). Current builds
+pin =--cpu=baseline=; optimization level can be
 0, 2 or 3 and is applied to both library and consumers. Til qualifies its
 runtime/core names by revision/target/width. Rebuild consumers with regenerated
 bindings when changing the library API or compiler; do not mix old bindings

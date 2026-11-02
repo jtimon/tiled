@@ -91,11 +91,11 @@ own window's decoration measurements rather than the renderer frame's.
 
 #+begin_src sh
 ./make.til
-til run --usize=64 --asan -o tmp/frames -c tmp/frames.c test/frames.til
-xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/frames_gui -c tmp/frames_gui.c test/frames_gui.til
-til run --usize=64 --asan -o tmp/window_layout -c tmp/window_layout.c test/window_layout.til
-til interpret --usize=64 test/window_layout.til
-dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/window_restore_gui -c tmp/window_restore_gui.c test/window_restore_gui.til decorated
+til run --asan -o tmp/frames -c tmp/frames.c test/frames.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/frames_gui -c tmp/frames_gui.c test/frames_gui.til
+til run --asan -o tmp/window_layout -c tmp/window_layout.c test/window_layout.til
+til interpret test/window_layout.til
+dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/window_restore_gui -c tmp/window_restore_gui.c test/window_restore_gui.til decorated
 #+end_src
 
 The ASAN model check covers reuse versus creation, shared edits/undo, frame-local

@@ -4,6 +4,13 @@
 
 ** Implemented and exercised
 
+- Both hosts now follow Til's default compact layout, including the build
+  driver, native libraries, packaging, benchmark harness and compiled fixtures.
+  Installed =c721fbbf2= passes ASAN session/callback checks, external compiled/
+  interpreted library consumers, real frame/Unicode GUIs and both relocated
+  applications. Current verification commands use the matching default too.
+  See [[file:../issues/fixed/53.org][the switch record]] and [[file:build.org][build defaults]].
+
 - Installed Til =b14d7825a= (#313) passes both hosts with native and compact
   layouts. Native Str field accesses now use the SDK's layout-aware accessors;
   terminal/session temporary buffers use the matching allocator. ASAN and
@@ -347,7 +354,7 @@ cover =draft_text= and the legacy =scratch_text= configuration alias.
 til run -o tmp/check_exit -c tmp/check_exit.c test/exit.til
 til build -o tmp/check_exit_input -c tmp/check_exit_input.c test/exit_input.til
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/check_exit_input
-til build --usize=64 -o tmp/check_draft_save_gui -c tmp/check_draft_save_gui.c test/draft_save_gui.til
+til build -o tmp/check_draft_save_gui -c tmp/check_draft_save_gui.c test/draft_save_gui.til
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/check_draft_save_gui
 til build -o tmp/check_buffer_input -c tmp/check_buffer_input.c test/buffer_input.til
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/check_buffer_input remapped exit

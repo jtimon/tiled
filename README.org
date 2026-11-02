@@ -22,6 +22,8 @@ From the repository root:
 
 The executable build entry point caches its Til driver and unchanged host
 builds using installed Til; no GNU Make or compiler bootstrap is needed here.
+Both hosts and their libraries follow Til's default compact 32-bit container/
+owned-pointer layout on 64-bit C targets.
 =./make.til clean= removes build outputs
 and =tmp/=, preserving reference repositories under =.inspirations/=.
 

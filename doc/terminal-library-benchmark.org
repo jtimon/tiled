@@ -129,6 +129,9 @@ CPU-appropriate instruction/data-cache events as well as these generic events.
 ** Reproducing
 
 Run from the repository root. The harnesses and workloads are written in Til.
+Current harnesses follow Til's default compact layout along with the hosts;
+the earlier linking measurements above were recorded with explicit U64 layout.
+Rerunning now measures the current default, not that historical configuration.
 They build sequentially and leave raw CSV, build logs, ELF dependencies and
 host information under the ignored =tmp/terminal-bench/= directory.
 Shared benchmark consumers use a private =tmp/terminal-bench/sdk/= install,
@@ -137,9 +140,9 @@ so rebuilding the normal application libraries cannot change their code.
 #+begin_src sh
 til run -o tmp/compare_terminal -c tmp/compare_terminal.c bench/compare.til 7 1000 0
 til run -o tmp/parser_memory -c tmp/parser_memory.c bench/parser_memory.til
-til build --opt=2 --usize=64 -o tmp/terminal_memory -c tmp/terminal_memory.c bench/memory.til
+til build --opt=2 -o tmp/terminal_memory -c tmp/terminal_memory.c bench/memory.til
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/terminal_memory 3 0
-til build --opt=2 --usize=64 -o tmp/terminal_gui_latency -c tmp/terminal_gui_latency.c bench/gui_latency.til
+til build --opt=2 -o tmp/terminal_gui_latency -c tmp/terminal_gui_latency.c bench/gui_latency.til
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/terminal_gui_latency 5
 ./make.til
 #+end_src

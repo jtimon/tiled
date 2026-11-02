@@ -1,0 +1,52 @@
+# priority: medium
+# category: optimizations
+** FIXED #53 Use Til's default compact layout for both hosts
+
+Resolution:
+- Removed explicit --usize=64 overrides from the cached build driver, both
+  hosts, terminal/startup libraries and relocated package builds. The installed
+  compiler's default now controls all of them (currently compact U32 containers
+  and 32-bit owned-field offsets on 64-bit C targets), rather than a new knob.
+- Updated compiled fixture helpers, external library/guest test builds and
+  benchmark consumers to use that same default. Current documentation commands
+  match; historical measured layouts and prior verification records retain
+  their original widths. Cache fingerprints already include compiler/SDK and
+  build inputs, so the changed layout triggers a normal rebuild.
+- Installed compiler and matching SDK verified: 0.0.1-c721fbbf2. Native/reference
+  pointer ABIs remain native; this is a compact data-layout switch, not a
+  32-bit OS/process target or a session-format change.
+
+Verification (all commands without a width override):
+- ./make.til built both hosts and matching libraries, with U32-qualified shared
+  runtime/core artifacts. Repeating it printed Up to date and reused outputs.
+  Layout probe: USize/owned field = 4 bytes, reference field/UPtr = 8 bytes,
+  Str/Vec = 12 bytes, Map = 24 bytes.
+- ASAN session_store, autorevert, guest_variadic_callbacks,
+  guest_nested_callbacks, tilminal_init_model, frames, text_editing and
+  install_config passed. terminal_session passed real PTYs, large input/output,
+  cwd/env/signals and the installed compiler REPL. Expected guest panic/exit
+  recovery fixtures remained contained.
+- library_install passed all compiled external model/input/alternate/scrollback/
+  selection/session/directory consumers and interpreted model/alternate/
+  scrollback/selection checks outside the implementation tree.
+- guest_transform and guest_shared passed their native ASAN child hosts,
+  retained callbacks, captures, shared-library state, throws and VM teardown
+  without a runtime compiler PATH.
+- frames_gui and unicode_gui passed real shared-frame rendering/undo/session
+  restoration and native Unicode/grapheme/clipboard/filename/prompt behavior.
+- install_gui passed both relocated compact applications with removed private
+  compiler/SDK/build inputs, one shared matching runtime closure, compiler-free
+  startup/commands/reload, SVG/Unicode/undo, terminal state/profile/geometry,
+  shell preservation and shipped starter configuration.
+- git diff --check passed. Tests use private tmp/ state; personal configuration
+  and checkpoints were not changed.
+
+Remove the explicit 64-bit layout overrides from application/library builds,
+packaging, native test fixtures and current verification commands. Follow the
+installed Til compiler's default (currently U32 containers and compressed owned
+pointer fields on 64-bit C targets), with matching layouts across library/VM
+boundaries. Preserve historical benchmark and verification records.
+
+Verify the newly installed 0.0.1-c721fbbf2 SDK: build both hosts, exercise native
+sessions and guest callbacks, run real GUI/reload/frame checks, validate external
+library consumers and relocated installation, and check build-cache behavior.

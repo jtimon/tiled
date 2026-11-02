@@ -67,8 +67,8 @@ branches consume memory proportional to their edit payloads and metadata.
 
 #+begin_src sh
 ./make.til
-til run --usize=64 --asan -o tmp/undo_tree -c tmp/undo_tree.c test/undo_tree.til
-xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/undo_gui -c tmp/undo_gui.c test/undo_gui.til
+til run --asan -o tmp/undo_tree -c tmp/undo_tree.c test/undo_tree.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/undo_gui -c tmp/undo_gui.c test/undo_gui.til
 #+end_src
 
 The model checks retained branches and cross-branch jumps, grouping/boundaries,

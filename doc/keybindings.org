@@ -213,11 +213,11 @@ replacement GUI process. See [[file:configuration.org][startup configuration]] a
 
 #+begin_src sh
 ./make.til
-til run --usize=64 -o tmp/check_keymap -c tmp/check_keymap.c test/keymap.til
-til build --usize=64 -o tmp/check_keymap_gui -c tmp/check_keymap_gui.c test/keymap_gui.til
+til run -o tmp/check_keymap -c tmp/check_keymap.c test/keymap.til
+til build -o tmp/check_keymap_gui -c tmp/check_keymap_gui.c test/keymap_gui.til
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/check_keymap_gui
-til run --asan --usize=64 -o tmp/check_command_discovery -c tmp/check_command_discovery.c test/command_discovery.til
-til build --usize=64 -o tmp/check_command_discovery_gui -c tmp/check_command_discovery_gui.c test/command_discovery_gui.til
+til run --asan -o tmp/check_command_discovery -c tmp/check_command_discovery.c test/command_discovery.til
+til build -o tmp/check_command_discovery_gui -c tmp/check_command_discovery_gui.c test/command_discovery_gui.til
 xvfb-run -a -s "-screen 0 1600x1200x24" ./tmp/check_command_discovery_gui
 #+end_src
 

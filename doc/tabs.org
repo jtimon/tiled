@@ -122,8 +122,8 @@ Tilminal continues writing version-2 checkpoints.
 
 #+begin_src sh
 ./make.til
-til run --asan --usize=64 -o tmp/check_tabs -c tmp/check_tabs.c test/tabs.til
-xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/check_tabs_gui -c tmp/check_tabs_gui.c test/tabs_gui.til
+til run --asan -o tmp/check_tabs -c tmp/check_tabs.c test/tabs.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/check_tabs_gui -c tmp/check_tabs_gui.c test/tabs_gui.til
 #+end_src
 
 Model checks cover layout/focus sharing, independent points, inactive edits,

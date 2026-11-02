@@ -99,12 +99,12 @@ configuration policy are implemented in Til.
 
 #+begin_src sh
 ./make.til
-til run --usize=64 --asan -o tmp/zoom -c tmp/zoom.c test/zoom.til
-til interpret --usize=64 test/zoom.til
-xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/zoom_render -c tmp/zoom_render.c test/zoom_render.til
-xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/zoom_gui -c tmp/zoom_gui.c test/zoom_gui.til
-til run --usize=64 --asan -o tmp/session_zoom -c tmp/session_zoom.c test/session_zoom.til
-xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/session_zoom_gui -c tmp/session_zoom_gui.c test/session_zoom_gui.til
+til run --asan -o tmp/zoom -c tmp/zoom.c test/zoom.til
+til interpret test/zoom.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/zoom_render -c tmp/zoom_render.c test/zoom_render.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/zoom_gui -c tmp/zoom_gui.c test/zoom_gui.til
+til run --asan -o tmp/session_zoom -c tmp/session_zoom.c test/session_zoom.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/session_zoom_gui -c tmp/session_zoom_gui.c test/session_zoom_gui.til
 #+end_src
 
 Private fixtures verify rendered glyph/image bounds, non-default font reset,

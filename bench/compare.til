@@ -45,7 +45,7 @@ main := proc(args: ..Str) {
     version := Cmd.new("til", "-v"); version.capture_out(); version.run_checked()
     host := Cmd.new("lscpu"); host.capture_out(); host.run_checked()
     File.writefile(format(dir, "/environment.txt"), format("Til: ", version.out(),
-        "Flags: --cpu=baseline --opt=2 --usize=64; no LTO\nPinned CPU: ", cpu,
+        "Flags: --cpu=baseline --opt=2; Til default layout; no LTO\nPinned CPU: ", cpu,
         "\nTrials: ", trials.to_str(), "\nIterations: ", iterations.to_str(), "\n", host.out()))
     modes := array(Str, "source", "static", "shared")
     for mode : Str in modes {
@@ -56,7 +56,7 @@ main := proc(args: ..Str) {
             // Pin benchmark DSOs in their own install prefix. A later normal
             // --opt=0 build must not silently change the measured shared binary.
             sdk := format(get_cwd_str(), "/", dir, "/sdk")
-            install := Cmd.new("til", "install", "--cpu=baseline", "--opt=2", "--usize=64",
+            install := Cmd.new("til", "install", "--cpu=baseline", "--opt=2",
                 format("--prefix=", sdk), "lib/libterminal/terminal.til")
             install.stdout_to(format(target, "/install.log")).stderr_to_stdout()
             install.run_checked()
@@ -64,7 +64,7 @@ main := proc(args: ..Str) {
         }
         build.stdout_to(format(target, "/build.log")).stderr_to_stdout()
         build.run_checked()
-        Cmd.new("til", "build", "--cpu=baseline", "--opt=2", "--usize=64",
+        Cmd.new("til", "build", "--cpu=baseline", "--opt=2",
             "-o", format(target, "/parser"), "-c", format(target, "/parser.c"), "bench/terminal_bench.til").run_checked()
         copy_checked("bin/tiled", format(target, "/tiled"))
         copy_checked("bin/tilminal", format(target, "/tilminal"))

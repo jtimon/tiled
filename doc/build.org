@@ -63,6 +63,13 @@ checks passed at both widths, plus compact Unicode GUI input and native-layout
 relocated packaging. See [[file:../issues/fixed/52.org][the verification record]] and
 [[file:terminal-library-benchmark.org][the measured compact/native parser comparison]].
 
+With installed =c721fbbf2=, repository builds now follow Til's default compact
+layout throughout: the build driver, both applications, libraries, packaging,
+benchmark harness and native fixtures no longer override it with U64. The
+default build, ASAN callback/session checks, real Unicode/frame GUI checks,
+external compiled/interpreted library consumers and both relocated applications
+passed. An unchanged build reuses the cache. See [[file:../issues/fixed/53.org][the default-layout switch]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s
@@ -143,7 +150,11 @@ live in Git-ignored =.inspirations/= (Emacs, Neovim, tmux, Ghostty and Conkeror)
 
 This builds =libterminal= independently and statically links =bin/tiled= and
 =bin/tilminal= sequentially, using the installed compiler. Defaults are
-=--cpu=baseline --usize=64 --opt=0=. Generated C, bindings and libraries go
+=--cpu=baseline --opt=0= with Til's default layout (currently =--usize=32=:
+U32 containers and compressed owned-pointer fields on 64-bit C targets).
+The build driver, both hosts, terminal/startup libraries, packaged executables
+and native test fixtures all follow that same default without a width override.
+Generated C, bindings and libraries go
 under =gen/=. These build outputs
 are ignored by Git. Each host's interpreted init configures its own shared
 startup options and [[file:keybindings.org][keymaps]]. The build generates both startup API bindings
@@ -208,7 +219,7 @@ See [[file:configuration.org][configuration]] and [[file:tilminal-config.org][ti
 To use an already installed library rather than rebuilding its implementation:
 
 #+begin_src sh
-til install --cpu=baseline --opt=2 --usize=64 --prefix="$PWD/tmp/libterminal-install" lib/libterminal/terminal.til
+til install --cpu=baseline --opt=2 --prefix="$PWD/tmp/libterminal-install" lib/libterminal/terminal.til
 ./make.til shared --opt=2 --lib-prefix="$PWD/tmp/libterminal-install"
 #+end_src
 

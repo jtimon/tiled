@@ -21,6 +21,6 @@ fixture_native_editor := proc(home: Str, source: Str) returns Str {
     File.writefile(format(work, "/main.til"), format("mode gui\nimport(", fixture_quote(format(get_cwd_str(), "/src/editor")), ")\n",
         "import(\"config\")\nmain := proc(args: ..Str) { mut config := TiledConfig(); config.session.enabled = false; config.session.restore = false; init(config); start_editor(config, ..args) }\n"))
     binary := format(work, "/editor")
-    Cmd.new("til", "build", "--usize=64", "-o", binary, "-c", format(work, "/main.c"), format(work, "/main.til")).run_checked()
+    Cmd.new("til", "build", "-o", binary, "-c", format(work, "/main.c"), format(work, "/main.til")).run_checked()
     return binary
 }

@@ -11,7 +11,7 @@ main := proc() {
     if mkdir_p(format(consumer, "/test")) != 0 || mkdir_p(format(consumer, "/tmp")) != 0 {
         panic("cannot create isolated consumer")
     }
-    Cmd.new("til", "install", "--cpu=baseline", "--opt=2", "--usize=64",
+    Cmd.new("til", "install", "--cpu=baseline", "--opt=2",
         format("--prefix=", prefix), "lib/libterminal/terminal.til").run_checked()
     binding := format(prefix, "/lib/til/lib/terminal")
     escaped := binding.replace("\\", "\\\\").replace("\"", "\\\"")
@@ -25,7 +25,7 @@ main := proc() {
     compiler.capture_out(); compiler.run_checked()
     path := compiler.out().replace("\n", "")
     for name : Str in array(Str, "terminal_model", "terminal_input", "terminal_alternate", "terminal_scrollback", "terminal_selection", "terminal_session", "session_directory") {
-        cmd := Cmd.new(path, "run", "--cpu=baseline", "--opt=2", "--usize=64",
+        cmd := Cmd.new(path, "run", "--cpu=baseline", "--opt=2",
             "-o", format("tmp/", name), "-c", format("tmp/", name, ".c"), format("test/", name, ".til"))
         if name == "terminal_session" { cmd.arg(path) }
         cmd.cwd(consumer).env("LIBRARY_PATH", format(prefix, "/lib"))
@@ -35,16 +35,16 @@ main := proc() {
     // The executable's embedded runpath, not the build environment, must be
     // sufficient. No terminal implementation source is present in this cwd.
     Cmd.new(format(consumer, "/tmp/terminal_model")).cwd(consumer).run_checked()
-    interpreted := Cmd.new(path, "interpret", "--usize=64", "test/terminal_model.til")
+    interpreted := Cmd.new(path, "interpret", "test/terminal_model.til")
     interpreted.cwd(consumer).env("LD_LIBRARY_PATH", format(prefix, "/lib"))
     interpreted.run_checked()
-    alternate := Cmd.new(path, "interpret", "--usize=64", "test/terminal_alternate.til")
+    alternate := Cmd.new(path, "interpret", "test/terminal_alternate.til")
     alternate.cwd(consumer).env("LD_LIBRARY_PATH", format(prefix, "/lib"))
     alternate.run_checked()
-    scrollback := Cmd.new(path, "interpret", "--usize=64", "test/terminal_scrollback.til")
+    scrollback := Cmd.new(path, "interpret", "test/terminal_scrollback.til")
     scrollback.cwd(consumer).env("LD_LIBRARY_PATH", format(prefix, "/lib"))
     scrollback.run_checked()
-    selection := Cmd.new(path, "interpret", "--usize=64", "test/terminal_selection.til")
+    selection := Cmd.new(path, "interpret", "test/terminal_selection.til")
     selection.cwd(consumer).env("LD_LIBRARY_PATH", format(prefix, "/lib"))
     selection.run_checked()
     println("PASS: installed libterminal model/input/alternate/scrollback/selection/session consumers outside the source tree")

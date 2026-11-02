@@ -92,9 +92,9 @@ grapheme segmentation and pictographic properties come from Til's matching
 
 #+begin_src sh
 ./make.til
-til run --usize=64 --asan -o tmp/text_editing -c tmp/text_editing.c test/text_editing.til
-til interpret --usize=64 test/text_editing.til
-xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/text_editing_gui -c tmp/text_editing_gui.c test/text_editing_gui.til
+til run --asan -o tmp/text_editing -c tmp/text_editing.c test/text_editing.til
+til interpret test/text_editing.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/text_editing_gui -c tmp/text_editing_gui.c test/text_editing_gui.til
 #+end_src
 
 Model checks cover Unicode and repeated/whitespace paragraph boundaries,

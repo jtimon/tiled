@@ -104,13 +104,13 @@ for the process lifetime through TilVm's existing global-library loader.
 
 #+begin_src sh
 ./make.til
-til run --usize=64 --asan -o tmp/image_svg -c tmp/image_svg.c test/image_svg.til
-til interpret --usize=64 test/image_svg.til
-til run --usize=64 -o tmp/image_svg_text -c tmp/image_svg_text.c test/image_svg_text.til
-til interpret --usize=64 test/image_svg_text.til
-xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/images -c tmp/images.c test/images.til
-xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/images_gui -c tmp/images_gui.c test/images_gui.til
-xvfb-run -a -s "-screen 0 1600x1200x24" til run --usize=64 -o tmp/install_gui -c tmp/install_gui.c test/install_gui.til /usr/local/lib/til
+til run --asan -o tmp/image_svg -c tmp/image_svg.c test/image_svg.til
+til interpret test/image_svg.til
+til run -o tmp/image_svg_text -c tmp/image_svg_text.c test/image_svg_text.til
+til interpret test/image_svg_text.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/images -c tmp/images.c test/images.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/images_gui -c tmp/images_gui.c test/images_gui.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/install_gui -c tmp/install_gui.c test/install_gui.til /usr/local/lib/til
 #+end_src
 
 Use your installed SDK root as the final install-test argument. Tests use
