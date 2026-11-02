@@ -47,6 +47,22 @@ callbacks, both hosts' configuration ownership, frame models, real frame/reload
 GUI and both relocated applications. These checks use the C host backend;
 the compiler's separate MLIR backend changes are not covered here. See [[file:../issues/fixed/50.org][verification]].
 
+Installed =b14d7825a= adds Til #313's compact owned-pointer storage. On 64-bit
+C targets, =--usize=32= selects U32 container widths and 32-bit owned-field
+offsets into a shared 4 GiB allocation cage; =--usize=64= selects native U64
+widths/pointers. Borrowed/reference pointers, Dynamic values and UPtr remain
+native-sized. The short-lived separate =--cptr= flag is no longer accepted.
+Native C bridges now use =TIL_OWN_GET/SET= for Str fields and keep temporary
+allocations in the matching allocator, supporting both layouts.
+
+Both hosts and their native startup/terminal libraries passed consistent U64
+and isolated U32 builds with the matching installed SDK. ASAN checks cover
+session I/O, auto-revert, PTYs, retained variadic/nested callbacks, terminal
+init/reload, frames and editing at both widths. Real frame/terminal-reload GUI
+checks passed at both widths, plus compact Unicode GUI input and native-layout
+relocated packaging. See [[file:../issues/fixed/52.org][the verification record]] and
+[[file:terminal-library-benchmark.org][the measured compact/native parser comparison]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

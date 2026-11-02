@@ -234,6 +234,15 @@ and 70-element Unicode tails, type rejection before guest execution, successful
 and failed partial edits/undo, copy-back and owned results/errors after VM teardown.
 The zero-argument application command registries retain their existing contracts.
 
+With installed =b14d7825a= (Til #313), these variadic and nested/recursive
+checks pass under ASAN in both =--usize=32= compact and =--usize=64= native
+host/library configurations. A VM and its prebuilt Til libraries must use the
+same layout; rebuild the complete native API/runtime set when changing width.
+The compact case verifies process-shared cage ownership across live API calls,
+mutable copy-back and results/errors retained after VM teardown. Reference and
+foreign C pointers retain their native representation; compact owned-field
+storage is not a promise of arbitrary 32-bit native ABI pointers.
+
 #+begin_src sh
 til build --usize=64 --asan -o tmp/guest_variadic_callbacks -c tmp/guest_variadic_callbacks.c test/guest_variadic_callbacks.til
 env PATH= ./tmp/guest_variadic_callbacks

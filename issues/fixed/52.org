@@ -1,0 +1,64 @@
+# priority: medium
+# category: backends
+** FIXED #52 Verify the installed Til pointer-compression upgrade
+
+Resolution:
+- Adapted the three existing native Str bridges (PTY sessions, checkpoint
+  storage and auto-revert) to TIL_OWN_GET/SET instead of assuming a native
+  c_str field. No generated C/bindings were edited. Removed libc strdup
+  allocations from buffers freed by the Til allocator; matching malloc/calloc
+  copies work in both the cage and native layout.
+- Final installed compiler/SDK: 0.0.1-b14d7825a. --usize=32 now means compact
+  U32 containers plus 32-bit own-field offsets; --usize=64 means native U64
+  containers/pointers. Reference/Dynamic/UPtr representations remain native.
+  The separate --cptr flag used by initial bed923730 is gone.
+- Built the normal U64 hosts and all API libraries, then a private consistent
+  U32 copy under tmp/pointer-u32-234652 using the same installed SDK and build
+  entry point with width substitutions. Native test fixture compiles in that
+  private copy also used U32. This assessment did not change the normal build's
+  explicit width selection or add a build flag/cache/install format.
+- Documented measured layout sizes, complete-layout parser performance and
+  host/library layout matching. No compiler checkout was changed.
+
+Verification with b14d7825a:
+- ./make.til built both normal hosts and startup/terminal libraries. The private
+  U32 build also built both hosts and all matching libraries.
+- Compiled ASAN checks passed at both widths: session_store, autorevert,
+  terminal_session (real PTYs, large input/output, cwd/env/foreground signals,
+  installed compiler REPL), guest_variadic_callbacks, guest_nested_callbacks,
+  tilminal_init_model, frames and text_editing. Compact text_editing also passed
+  interpreted, exercising the installed compiler's own compact interpreter.
+- Real frames_gui and tilminal_init_gui passed at both widths with private
+  HOME/session state and empty runtime compiler PATH. Compact unicode_gui
+  passed native character input, grapheme/clipboard/undo and both hosts' prompts.
+- Native-layout install_gui passed both relocated applications after removal
+  of their private build/SDK inputs: one shared dependency closure, startup,
+  callbacks, reload, Unicode/undo/SVG, terminals and shell preservation.
+- Layout probes: compact/native Str and Vec = 12/24 bytes, Map = 24/48,
+  own-box field = 4/8, reference field and UPtr = 8/8.
+- Seven alternating, non-ASAN source-parser trials, baseline/O2, CPU 0,
+  2,995,000 input bytes and 257-byte chunks: compact/native median time
+  742/880 ms; median peak RSS 20244/24004 KiB. All checksums matched
+  15332081183660024344. Both reductions are 15.7% for this workload, not an
+  isolated compression-only or whole-GUI claim. Raw log: tmp/pointer-benchmark.log.
+- Initial bed923730 U32 variadic integration requested a 4 GiB malloc from
+  interpreted format code (GDB trace retained in tool output). After the user
+  installed b14d7825a and the complete U32 API/runtime set was rebuilt, the
+  original test and reduced embedded string/variadic probe passed. No current
+  reproducible upstream failure remains from this investigation, so no stale
+  upstream bug report or speculative compiler fix was created.
+
+Verify installed Til and its matching SDK, concentrating on
+upstream #313: compressed owned-pointer storage, shared runtime/cage ownership,
+native ABI access and retained/interpreted callbacks.
+
+Build both hosts with the normal installed-compiler build entry point. Inspect
+actual layout behavior and assess a consistent 32-bit-container/pointer-storage
+build in isolation. Exercise native terminal/session/image interfaces, guest
+callbacks, reload, frame/session ownership and relocated runtime use as relevant.
+Measure layout/performance with equivalent workloads rather than inferring
+application speedups from compiler benchmarks. Isolate concrete failures before
+reporting upstream; distinguish application bridge adaptations from compiler bugs.
+
+The installation advanced during verification: initial bed923730 exposed
+separate USize/cptr flags; b14d7825a is the final tested single-flag layout.

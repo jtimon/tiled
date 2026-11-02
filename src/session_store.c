@@ -30,18 +30,19 @@ typedef struct WorkspaceLock {
 static Str *workspace_string(const char *bytes, size_t length) {
     Str *s = calloc(1, sizeof(*s));
     if (!s) abort();
-    s->c_str = calloc(length + 1, 1);
-    if (!s->c_str) abort();
-    if (length) memcpy(s->c_str, bytes, length);
+    I8 *data = calloc(length + 1, 1);
+    if (!data) abort();
+    TIL_OWN_SET(s->c_str, data);
+    if (length) memcpy(data, bytes, length);
     s->count = s->cap = (USize)length;
     return s;
 }
 
 static char *workspace_path(const Str *path, int32_t *error) {
-    if (path->count && memchr(path->c_str, '\0', path->count)) { *error = EINVAL; return NULL; }
+    if (path->count && memchr(TIL_OWN_GET(I8, path->c_str), '\0', path->count)) { *error = EINVAL; return NULL; }
     char *name = calloc((size_t)path->count + 1, 1);
     if (!name) abort();
-    if (path->count) memcpy(name, path->c_str, path->count);
+    if (path->count) memcpy(name, TIL_OWN_GET(I8, path->c_str), path->count);
     return name;
 }
 static int workspace_add_name(char **bytes, size_t *length, size_t *capacity, const char *name) {
@@ -166,14 +167,14 @@ int32_t workspace_lock_open(void *handle, const Str *path) {
     WorkspaceLock *s = handle;
     workspace_unlock(s);
 #if defined(_WIN32)
-    s->file = CreateFileA(path->c_str, GENERIC_READ | GENERIC_WRITE, 0, NULL,
+    s->file = CreateFileA((const char *)TIL_OWN_GET(I8, path->c_str), GENERIC_READ | GENERIC_WRITE, 0, NULL,
                          OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (s->file == INVALID_HANDLE_VALUE) {
         DWORD error = GetLastError();
         return error == ERROR_SHARING_VIOLATION ? 0 : -(int32_t)error;
     }
 #else
-    s->fd = open(path->c_str, O_CREAT | O_RDWR, 0600);
+    s->fd = open((const char *)TIL_OWN_GET(I8, path->c_str), O_CREAT | O_RDWR, 0600);
     if (s->fd < 0) return -errno;
     if (fcntl(s->fd, F_SETFD, FD_CLOEXEC) != 0) {
         int error = errno;
@@ -200,7 +201,7 @@ void workspace_lock_free(void *handle) {
 // absent; other errors retain errno-style codes. Bound input before allocation.
 Str *workspace_read(const Str *path, int32_t *error) {
     *error = 0;
-    FILE *f = fopen(path->c_str, "rb");
+    FILE *f = fopen((const char *)TIL_OWN_GET(I8, path->c_str), "rb");
     if (!f) { *error = errno == ENOENT ? -1 : errno; return workspace_string("", 0); }
     if (fseek(f, 0, SEEK_END) != 0) { *error = EIO; fclose(f); return workspace_string("", 0); }
     long length = ftell(f);
@@ -209,17 +210,18 @@ Str *workspace_read(const Str *path, int32_t *error) {
     }
     rewind(f);
     Str *out = workspace_string("", 0);
-    free(out->c_str);
-    out->c_str = calloc((size_t)length + 1, 1);
-    if (!out->c_str) abort();
+    free(TIL_OWN_GET(I8, out->c_str));
+    I8 *data = calloc((size_t)length + 1, 1);
+    if (!data) abort();
+    TIL_OWN_SET(out->c_str, data);
     out->count = out->cap = (USize)length;
-    if (fread(out->c_str, 1, (size_t)length, f) != (size_t)length) *error = EIO;
+    if (fread(data, 1, (size_t)length, f) != (size_t)length) *error = EIO;
     if (fclose(f) != 0) *error = EIO;
     return out;
 }
 int64_t workspace_hash(const Str *text) {
     uint64_t h = UINT64_C(14695981039346656037);
-    for (USize i = 0; i < text->count; ++i) h = (h ^ (unsigned char)text->c_str[i]) * UINT64_C(1099511628211);
+    for (USize i = 0; i < text->count; ++i) h = (h ^ (unsigned char)TIL_OWN_GET(I8, text->c_str)[i]) * UINT64_C(1099511628211);
     return (int64_t)(h & INT64_MAX);
 }
 
@@ -234,11 +236,12 @@ static int workspace_rename(const char *from, const char *to) {
 int32_t workspace_write(void *handle, const Str *path, const Str *bytes, Bool rotate) {
     WorkspaceLock *s = handle;
     if (s->state != 1) return EPERM;
-    size_t n = strlen(path->c_str);
+    const char *filename = (const char *)TIL_OWN_GET(I8, path->c_str);
+    size_t n = strlen(filename);
     char *temporary = malloc(n + 16), *previous = malloc(n + 16);
     if (!temporary || !previous) abort();
-    snprintf(temporary, n + 16, "%s.tmp", path->c_str);
-    snprintf(previous, n + 16, "%s.previous", path->c_str);
+    snprintf(temporary, n + 16, "%s.tmp", filename);
+    snprintf(previous, n + 16, "%s.previous", filename);
     int error = 0;
 #if defined(_WIN32)
     FILE *f = fopen(temporary, "wb");
@@ -249,7 +252,7 @@ int32_t workspace_write(void *handle, const Str *path, const Str *bytes, Bool ro
 #endif
     if (!f) error = errno ? errno : EIO;
     if (f) {
-        if (fwrite(bytes->c_str, 1, bytes->count, f) != bytes->count || fflush(f) != 0) error = EIO;
+        if (fwrite(TIL_OWN_GET(I8, bytes->c_str), 1, bytes->count, f) != bytes->count || fflush(f) != 0) error = EIO;
 #if defined(_WIN32)
         if (!error && _commit(_fileno(f)) != 0) error = EIO;
 #else
@@ -258,14 +261,15 @@ int32_t workspace_write(void *handle, const Str *path, const Str *bytes, Bool ro
         if (fclose(f) != 0 && !error) error = EIO;
     }
     if (!error && rotate) {
-        error = workspace_rename(path->c_str, previous);
+        error = workspace_rename(filename, previous);
         if (error == ENOENT) error = 0; // Previous generation still protects a failed publish.
     }
-    if (!error) error = workspace_rename(temporary, path->c_str);
+    if (!error) error = workspace_rename(temporary, filename);
 #if !defined(_WIN32)
     if (!error) {
-        char *parent = strdup(path->c_str);
+        char *parent = malloc(n + 1);
         if (!parent) abort();
+        memcpy(parent, filename, n + 1);
         char *slash = strrchr(parent, '/');
         if (slash) *slash = 0;
         int dir = open(slash ? parent : ".", O_RDONLY);

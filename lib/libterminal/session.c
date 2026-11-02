@@ -91,8 +91,8 @@ static void *terminal_alloc(size_t size) {
 }
 static Str *terminal_str(const char *data, size_t len) {
     Str *s = terminal_alloc(sizeof(*s));
-    s->c_str = terminal_alloc(len + 1);
-    memcpy(s->c_str, data, len);
+    TIL_OWN_SET(s->c_str, terminal_alloc(len + 1));
+    memcpy(TIL_OWN_GET(I8, s->c_str), data, len);
     s->count = (USize)len;
     s->cap = (USize)len;
     return s;
@@ -110,14 +110,14 @@ void *terminal_session_new(void) {
 }
 void terminal_session_arg(const void *handle, const Str *arg) {
     TerminalNative *s = (TerminalNative *)handle;
-    if (s->started || s->closed || memchr(arg->c_str, 0, arg->count)) {
+    if (s->started || s->closed || memchr(TIL_OWN_GET(I8, arg->c_str), 0, arg->count)) {
         terminal_error(s, "invalid terminal argv/state", EINVAL); return;
     }
     char **args = realloc(s->argv, (s->argc + 2) * sizeof(*args));
     if (!args) { terminal_error(s, "allocate argv", ENOMEM); return; }
     s->argv = args;
     char *copy = terminal_alloc((size_t)arg->count + 1);
-    memcpy(copy, arg->c_str, arg->count);
+    memcpy(copy, TIL_OWN_GET(I8, arg->c_str), arg->count);
     s->argv[s->argc++] = copy;
     s->argv[s->argc] = NULL;
 }
@@ -125,7 +125,7 @@ void terminal_session_arg(const void *handle, const Str *arg) {
 void terminal_session_profile(const void *handle, const Str *term, const Str *database) {
     TerminalNative *s = (TerminalNative *)handle;
     if (s->started || s->closed || !term->count ||
-        memchr(term->c_str, 0, term->count) || memchr(database->c_str, 0, database->count)) {
+        memchr(TIL_OWN_GET(I8, term->c_str), 0, term->count) || memchr(TIL_OWN_GET(I8, database->c_str), 0, database->count)) {
         terminal_error(s, "invalid terminal profile/state", EINVAL); return;
     }
 #if defined(_WIN32)
@@ -133,12 +133,12 @@ void terminal_session_profile(const void *handle, const Str *term, const Str *da
 #else
     char *term_env = terminal_alloc((size_t)term->count + 6);
     memcpy(term_env, "TERM=", 5);
-    memcpy(term_env + 5, term->c_str, term->count);
+    memcpy(term_env + 5, TIL_OWN_GET(I8, term->c_str), term->count);
     char *info_env = NULL;
     if (database->count) {
         info_env = terminal_alloc((size_t)database->count + 10);
         memcpy(info_env, "TERMINFO=", 9);
-        memcpy(info_env + 9, database->c_str, database->count);
+        memcpy(info_env + 9, TIL_OWN_GET(I8, database->c_str), database->count);
     }
     free(s->term_env); free(s->terminfo_env);
     s->term_env = term_env; s->terminfo_env = info_env;
@@ -147,12 +147,12 @@ void terminal_session_profile(const void *handle, const Str *term, const Str *da
 
 void terminal_session_directory_set(const void *handle, const Str *directory) {
     TerminalNative *s = (TerminalNative *)handle;
-    if (s->started || s->closed || !directory->count || memchr(directory->c_str, 0, directory->count)) {
+    if (s->started || s->closed || !directory->count || memchr(TIL_OWN_GET(I8, directory->c_str), 0, directory->count)) {
         terminal_error(s, "invalid terminal directory/state", EINVAL); return;
     }
     free(s->directory);
     s->directory = terminal_alloc((size_t)directory->count + 1);
-    memcpy(s->directory, directory->c_str, directory->count);
+    memcpy(s->directory, TIL_OWN_GET(I8, directory->c_str), directory->count);
 }
 Str *terminal_session_directory(const void *handle) {
     TerminalNative *s = (TerminalNative *)handle;
@@ -163,8 +163,8 @@ Str *terminal_session_directory(const void *handle) {
         ssize_t n = readlink(proc, path, sizeof(path) - 1);
         if (n > 0) {
             path[n] = 0;
-            free(s->directory); s->directory = strdup(path);
-            if (!s->directory) abort();
+            free(s->directory); s->directory = terminal_alloc((size_t)n + 1);
+            memcpy(s->directory, path, (size_t)n + 1);
         }
     }
 #endif
@@ -353,8 +353,10 @@ void terminal_session_start(const void *handle, I64 columns, I64 rows) {
     if (grantpt(s->master) || unlockpt(s->master)) { terminal_error(s, "grantpt/unlockpt", errno); return; }
     const char *slave = ptsname(s->master);
     if (!slave) { terminal_error(s, "ptsname", errno); return; }
-    char *slave_name = strdup(slave);
+    size_t slave_len = strlen(slave);
+    char *slave_name = malloc(slave_len + 1);
     if (!slave_name) { terminal_error(s, "allocate slave name", ENOMEM); return; }
+    memcpy(slave_name, slave, slave_len + 1);
     struct winsize size = {0};
     size.ws_col = (unsigned short)columns; size.ws_row = (unsigned short)rows;
     if (ioctl(s->master, TIOCSWINSZ, &size)) { terminal_error(s, "TIOCSWINSZ", errno); free(slave_name); return; }
@@ -441,7 +443,7 @@ Bool terminal_session_send(const void *handle, const Str *bytes) {
         char *buf = realloc(s->input, size);
         if (!buf) { terminal_error(s, "allocate terminal input", ENOMEM); terminal_unlock(s); return false; }
         s->input = buf;
-        memcpy(buf + s->input_len, bytes->c_str, bytes->count);
+        memcpy(buf + s->input_len, TIL_OWN_GET(I8, bytes->c_str), bytes->count);
         s->input_len = size;
     }
 #if defined(_WIN32)

@@ -4,6 +4,14 @@
 
 ** Implemented and exercised
 
+- Installed Til =b14d7825a= (#313) passes both hosts with native and compact
+  layouts. Native Str field accesses now use the SDK's layout-aware accessors;
+  terminal/session temporary buffers use the matching allocator. ASAN and
+  real GUI checks cover callbacks, PTYs, reload, shared frames and Unicode.
+  The compact source-compiled parser used 15.7% less median time and peak RSS
+  than native layout in seven alternating trials; this is a parser result,
+  not a whole-application speedup. See [[file:terminal-library-benchmark.org][measurements]] and [[file:../issues/fixed/52.org][verification]].
+
 - [[file:frames.org][Saved window placement]] now selects among runtime monitor work areas by
   saved-rectangle overlap before clamping, preserving valid secondary/negative
   desktop coordinates and falling back to primary after a monitor disappears.

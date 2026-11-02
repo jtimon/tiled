@@ -165,6 +165,38 @@ the exported-call/inlining boundary and repeat on representative workloads
 with hardware counters available. Repository separation remains useful for
 ownership and independent development, regardless of cache results.
 
+** Compact versus native layout (Til #313)
+
+Installed =0.0.1-b14d7825a= was checked with the same canonical terminal parser
+workload above, source-compiled directly from =lib/libterminal/model.til= and
+=text.til=. These measurements compare layouts, not the archive/shared/source
+linking modes in the earlier table. Both use =--cpu=baseline --opt=2=, no ASAN,
+one CPU (logical CPU 0), 1,000 iterations, 257-byte chunks and 2,995,000 input
+bytes. One 100-iteration warm-up per layout preceded seven alternating trials.
+The desktop was not an exclusively reserved benchmark host.
+
+| Layout                       | Parser median/range (ms) | Peak RSS median/range (KiB) |
+|------------------------------+--------------------------+----------------------------|
+| --usize=32, compact owned fields | 742 / 740-752         | 20244 / 20184-20276         |
+| --usize=64, native pointers   | 880 / 872-894            | 24004 / 23944-24104         |
+
+The compact configuration took 15.7% less parser time and 15.7% less peak RSS
+in this workload. Every run produced checksum =15332081183660024344=. This
+compares the complete compact/native layouts (container widths plus owned-field
+storage); it does not isolate the pointer-compression contribution or establish
+a whole-GUI speedup. Raw results are in ignored =tmp/pointer-benchmark.log=.
+
+Measured layout sizes on the x86-64 C target:
+
+| Type/field              | Compact bytes | Native bytes |
+|-------------------------+---------------+--------------|
+| USize                   |             4 |            8 |
+| An owned I64 box field   |             4 |            8 |
+| A borrowed I64 reference |             8 |            8 |
+| UPtr                    |             8 |            8 |
+| Str / Vec(Str)          |            12 |           24 |
+| Map(Str, I64)           |            24 |           48 |
+
 ** Planned scaling comparisons
 
 Keep static as the default while investigating these follow-ups. They have

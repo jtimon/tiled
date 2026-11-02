@@ -27,17 +27,18 @@
 static Str *ar_string(const char *bytes, size_t length) {
     Str *s = calloc(1, sizeof(*s));
     if (!s) abort();
-    s->c_str = calloc(length + 1, 1);
-    if (!s->c_str) abort();
-    if (length) memcpy(s->c_str, bytes, length);
+    I8 *data = calloc(length + 1, 1);
+    if (!data) abort();
+    TIL_OWN_SET(s->c_str, data);
+    if (length) memcpy(data, bytes, length);
     s->count = s->cap = (USize)length;
     return s;
 }
 static char *ar_path(const Str *path, int32_t *error) {
-    if (path->count && memchr(path->c_str, '\0', path->count)) { *error = EINVAL; return NULL; }
+    if (path->count && memchr(TIL_OWN_GET(I8, path->c_str), '\0', path->count)) { *error = EINVAL; return NULL; }
     char *name = calloc((size_t)path->count + 1, 1);
     if (!name) abort();
-    if (path->count) memcpy(name, path->c_str, path->count);
+    if (path->count) memcpy(name, TIL_OWN_GET(I8, path->c_str), path->count);
     return name; // Str views need not be NUL-terminated.
 }
 static size_t ar_stamp(char *out, size_t cap, const struct ar_stat *s) {
@@ -57,7 +58,7 @@ static size_t ar_stamp(char *out, size_t cap, const struct ar_stat *s) {
 static int ar_matches(const struct ar_stat *s, const Str *expected) {
     char bytes[256];
     size_t n = ar_stamp(bytes, sizeof(bytes), s);
-    return ar_regular(s->st_mode) && n == expected->count && memcmp(bytes, expected->c_str, n) == 0;
+    return ar_regular(s->st_mode) && n == expected->count && memcmp(bytes, TIL_OWN_GET(I8, expected->c_str), n) == 0;
 }
 Str *editor_revert_stamp(const Str *path, int32_t *error) {
     struct ar_stat s;
