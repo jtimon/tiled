@@ -1,0 +1,53 @@
+# priority: medium
+# category: backends
+** FIXED #54 Reassess the installed Til SDK and compact host integration
+
+Resolution:
+- Reviewed installed 0.0.1-742677606 against the previously verified c721fbbf2
+  compiler. Host-relevant changes are the internal load_program/root cleanup,
+  table-driven compact literal/source-location pool initialization, and
+  consistent forward-header inclusion for link_c sources. FASM/JNI/compiler
+  suite organization changes do not expand the verified C-host scope.
+- Rebuilt both hosts and terminal/startup libraries against the matching
+  installed SDK, retaining Til's default compact U32 layout. Existing public
+  TilVm root handling and layout-aware C bridges passed without an application
+  compatibility patch. Updated generated dependency and verification notes;
+  no compiler checkout or generated bindings were edited.
+
+Verification:
+- ./make.til built both hosts successfully with U32 runtime/core artifacts;
+  a repeated unchanged build reused the cache. Final til -v: 0.0.1-742677606.
+- Compiled ASAN session_store and autorevert passed native Str ownership,
+  checkpoint recovery/writes, view paths, stamps, replacements and unstable
+  files. terminal_session passed real PTYs, large input/output, directory/env
+  state, foreground signals and the installed compiler's REPL.
+- ASAN init_model and config_reload_model passed implicit preludes, original
+  diagnostic locations, deduplicated imports, owned snapshots, retry, fresh
+  configuration generations, rollback and repeated VM teardown.
+- ASAN guest_nested_callbacks and guest_variadic_callbacks passed native live
+  API calls, nested/recursive payloads, empty/large Unicode tails, mutable
+  copy-back, typed errors, panic/exit recovery and post-VM ownership.
+- ASAN tilminal_init_model passed actual terminal API/PTY commands, shared
+  settings, stable VM owners, reload rollback and stale-handle rejection.
+- Real frames_gui and unicode_gui passed with private HOME/Xvfb state and no
+  runtime compiler PATH: shared rendering/undo, per-frame input/prompts,
+  original-frame close with live shell, multi-frame session restore, Unicode
+  scalar/grapheme/clipboard behavior, filenames and both hosts' prompts.
+- install_gui passed both relocated compact applications after removing their
+  private build tree and SDK: executable-relative compiler-root resolution,
+  startup/commands/reload, SVG/Unicode/undo, terminal profile/geometry and shell
+  preservation, with a single matching dependency closure.
+- All observed panic/exit messages were expected recovery fixtures. No current
+  integration failure requiring an upstream report was found. Personal config
+  and checkpoints were not changed; scratch data remain under ignored tmp/.
+
+Verify installed Til 0.0.1-742677606 and its matching SDK after c721fbbf2.
+Relevant changes include compiler-root resolution through import_support_dir,
+compact literal/source-location pool initialization, and consistent forward
+header inclusion for link_c units. Keep both hosts and their libraries on the
+compiler's default compact layout.
+
+Build both hosts with ./make.til, adapt actual incompatibilities if found, and
+exercise native string/session bridges, retained callbacks, startup/reload,
+frame ownership, Unicode and relocated SDK/runtime resolution. Record the exact
+tested scope rather than treating compiler-suite/backend changes as host checks.

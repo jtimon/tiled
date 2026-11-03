@@ -4,6 +4,12 @@
 
 ** Implemented and exercised
 
+- Installed Til =742677606= passes the default compact C builds, ASAN
+  native bridges/startup/reload/retained callbacks, real frame/Unicode GUIs and
+  both relocated hosts. Verification covers the changed SDK-root resolution
+  and literal/source-location initialization through actual host integrations.
+  See [[file:../issues/fixed/54.org][the SDK reassessment]].
+
 - Both hosts now follow Til's default compact layout, including the build
   driver, native libraries, packaging, benchmark harness and compiled fixtures.
   Installed =c721fbbf2= passes ASAN session/callback checks, external compiled/

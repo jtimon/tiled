@@ -70,6 +70,15 @@ default build, ASAN callback/session checks, real Unicode/frame GUI checks,
 external compiled/interpreted library consumers and both relocated applications
 passed. An unchanged build reuses the cache. See [[file:../issues/fixed/53.org][the default-layout switch]].
 
+Installed =742677606= also passes both compact C hosts. Its compiler-root
+resolution and compact literal/source-location initializer changes were checked
+through ASAN startup/reload, nested/variadic retained callbacks, native Str/PTY
+bridges, real frame/Unicode GUIs and both relocated applications with removed
+build/SDK inputs. The existing TilVm SDK-root interface and layout-aware C
+bridges remain compatible; the upgrade required dependency/verification records
+rather than a host API change. Compiler-side FASM/JNI and test-organization
+changes are outside these C-host checks. See [[file:../issues/fixed/54.org][the reassessment record]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s
