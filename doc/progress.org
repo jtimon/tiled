@@ -12,6 +12,12 @@ user-defined codegen support; the current built-in remains owned by Til.
 
 ** Implemented and exercised
 
+- Installed Til =4190f4ae3= passes compact builds, ASAN native/guest lexical
+  shadowing and typed error checks, borrowed callback/reference-slot lifetimes,
+  runtime registration/removal and reload, native sessions, real GUIs and both
+  relocated applications. Stored references remain native-width. See
+  [[file:../issues/fixed/62.org][the reassessment]], including rechecked compiler diagnostics from #59.
+
 - Installed Til =959dff083= passes both compact hosts after explicit preferred-ID
   cloning and shared VM heap-owner factory construction. ASAN and interpreted
   checks verify buffer choices, retained callbacks/captures, registration/removal,

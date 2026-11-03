@@ -1,0 +1,60 @@
+# priority: medium
+# category: backends
+** FIXED #62 Reassess lexical scopes, global getters and callback slots with installed Til
+
+Resolution:
+- Reviewed installed 4190f4ae3 against 959dff083: getter-mediated global-retention
+  destinations, lexical indexing/shadowing in nested bodies (#471), lexical
+  throw identifiers (#476), and layout-width callback reference copying (#313).
+  Reference slots and borrowed enum payloads remain native-width; this does not
+  complete stored-reference compression. JNI/MLIR/FASM backend coverage is not
+  implied by these compact C-host checks.
+- Extended literal_editing with native Str/Vec/Array shadowing, indexed access
+  and cleanup, and guest scalar/Vec shadowing with retained outer values.
+- Extended runtime_commands_model so both hosts receive the correct checked
+  error from an inner variable shadowing an outer scalar. Exact messages and
+  existing registration/removal rollback and recovery assertions pass.
+- Both hosts and their current unique-VM factory construction remain compatible;
+  no production-source adaptation was required. Rechecked both reduced compiler
+  failures from #59: nested construction still diagnoses use of the transferred
+  hoisted TilVm temporary, and alias-only factory use still omits Owned_new from
+  generated C. Keep the concrete GuestVmOwner.new factory. The packets remain
+  in [[file:59.org][#59]] for upstream review; no compiler code or tracker was modified.
+- Updated dependency/build, callback-lifetime, Unicode and progress records.
+
+Verification (Til 0.0.1-4190f4ae3, matching installed SDK, default compact C):
+- ./make.til built both hosts and matching libraries without layout overrides.
+- ASAN literal_editing passed native/guest lexical scopes, binary literal
+  fidelity, selection/undo/session/file round trips and destructor identity,
+  including execution with empty PATH.
+- ASAN runtime_commands_model, config_reload_model and tilminal_init_model passed
+  typed failures, rollback/recovery, retained captures, self-registration/removal,
+  key cleanup, candidate adoption, successful/failed reload and VM teardown.
+- ASAN guest_reference_callbacks passed record fields, nested enum/error
+  payloads, variadic/keyword borrows, immediate mutation and borrowed host owners
+  remaining valid after callback/VM teardown. No extended referent lifetime is
+  claimed for an owned carrier or native/erased boundary.
+- buffers passed ASAN and interpreted. guest_transform passed its ASAN native
+  child and capture checks with empty runtime compiler PATH.
+- ASAN frames, session_store, autorevert and terminal_session passed native
+  ownership/string, checkpoint, PTY/cwd/env/signal and installed Til REPL checks.
+- Real frames_gui and unicode_gui passed under Xvfb with private configuration
+  and files, including shared-buffer frames, Unicode input/clipboard and prompts.
+- install_gui passed both relocated hosts after removing private compiler/SDK/
+  build inputs: one shared runtime closure, first-run configuration, compiler-free
+  init/runtime commands/reload, Unicode/undo/SVG and terminal/shell preservation.
+  Final GUI logs are tmp/scopes_unicode_final.log and tmp/scopes_install_final.log.
+- ./make.til summary regenerated the tracker; git diff --check passed. Personal
+  configuration/checkpoints were not changed; scratch work stays under tmp/.
+
+Original scope:
+
+Verify installed 0.0.1-4190f4ae3 after 959dff083. Review getter-mediated global
+retention, lexical shadowing in nested bodies/indexed accesses (#471) and throw
+identifiers (#476), and layout-width reference copying in the callback bridge
+(#313). The latter does not yet change stored reference representation.
+
+Build both compact hosts, adapt concrete failures, extend existing native/guest
+scope/error checks, recheck the reduced diagnostics from #59, and verify runtime
+registration/removal, borrowed lifetimes, reload and relocated applications.
+Theme/file-mode planning in #60/#61 remains a separate task.

@@ -17,7 +17,7 @@ fixture := func(report: Str, editor: Bool) returns Str {
     return format("mode lib\nimport(\"std/file\")\nAction := proc()\n",
         "emit := proc(text: Str) { File.appendfile(", fixture_quote(report), ", text) }\n",
         "make := proc(label: Str) returns Action { noop_proc(); calls := 0; return proc() [own label, own mut calls] { calls++; emit(format(label, calls.to_str(), \";\")) } }\n",
-        "mut action := make(\"old\")\nlate := proc() { emit(\"L\") }\n",
+        "mut action := make(\"old\")\nmut should_fail := true\nlate := proc() { emit(\"L\") }\n",
         "wrap := proc(text: Str) returns Str { noop_proc(); return format(\"<\", text, \">\") }\n",
         "wrong := proc(value: I64) { noop_proc(); assert(value >= 0) }\n",
         "install := proc() { ", api, "_command(\"late\", \"late\"); ", api, "_bind(\"", map, "\", \"F6\", \"late\"); ", install, "}\n",
@@ -41,7 +41,7 @@ fixture := func(report: Str, editor: Bool) returns Str {
         "bad_reserved := proc() { ", api, "_command(\"quit\", \"late\") }\n",
         "bad_empty := proc() { ", api, "_command(\"\", \"late\") }\n",
         "bad_binding := proc() { ", api, "_command(\"transient\", \"late\"); ", api, "_bind(\"", map, "\", \"not-a-key\", \"transient\") }\n",
-        "fail := proc() throws ", error, " { ", api, "_unregister_command(\"late\"); ", api, "_command(\"lost\", \"late\"); emit(\"P\"); throw ", error, "(message = \"runtime failure\") }\n",
+        "fail := proc() throws ", error, " { error := 73; ", api, "_unregister_command(\"late\"); ", api, "_command(\"lost\", \"late\"); emit(\"P\"); if should_fail { error := ", error, "(message = \"runtime failure\"); throw error }; assert(error == 73) }\n",
         "crash := proc() { ", api, "_unregister_command(\"late\"); ", api, "_command(\"lost\", \"late\"); panic(\"runtime panic\") }\n",
         "leave := proc() { ", api, "_unregister_command(\"late\"); ", api, "_command(\"lost\", \"late\"); exit(0) }\n", extra,
         "init := proc() { for name: Str in array(Str, \"install\", \"replace_self\", \"action\", \"assign_only\", \"rebind\", \"rekey\", \"wire_removal\", \"remove_late\", \"register_late\", \"self_remove\", \"forget_unknown\", \"bad_remove\", \"bad_remove_reserved\", \"bad_remove_empty\", \"reuse_prefix\", \"remove_and_bind\", \"replace_batch\", \"bad_missing\", \"bad_signature\", \"bad_reserved\", \"bad_empty\", \"bad_binding\", \"fail\", \"crash\", \"leave\") { ", api, "_command(name, name) }; ", initial, "}\n")
@@ -105,6 +105,7 @@ editor_case := proc(root: Str) {
     }
     for bad: Str in array(Str, "fail", "crash", "leave") {
         assert(loader.invoke(config, guests, bad, editor, false, message) && guests.failed)
+        if bad == "fail" { assert(message == "fail: runtime failure") }
         assert(!config.commands.keys.known("lost") && !loader.runtime_changed && guests.entries.len() == count)
     }
     assert(loader.invoke(config, guests, "edit_fail", editor, false, message) && guests.failed)
@@ -209,6 +210,7 @@ terminal_case := proc(root: Str) {
     }
     for bad: Str in array(Str, "fail", "crash", "leave") {
         assert(loader.invoke(config, guests, bad, false, message) && guests.failed)
+        if bad == "fail" { assert(message == "fail: runtime failure") }
         assert(!config.commands.keys.known("lost") && !loader.runtime_changed && guests.entries.len() == count)
     }
     assert(loader.invoke(config, guests, "late", true, message) && message.contains("prompt"))

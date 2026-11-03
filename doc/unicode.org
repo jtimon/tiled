@@ -127,7 +127,11 @@ unknown escapes, short hex escapes followed by hex digits, actual multiline
 text and Unicode. Expected bytes are constructed independently with numeric
 byte/codepoint operations; native literals and interpreted guest source must
 produce exactly those bytes. This also checks bare-block throwing access and
-borrowed-parameter destructor identity with the updated SDK:
+borrowed-parameter destructor identity with the updated SDK.
+
+The same test now shadows a Str with a Vec and then an Array in native nested
+blocks, and a scalar with a Vec in guest code, checking lexical indexing and
+cleanup without altering the outer values (Til #471).
 
 #+begin_src sh
 til build --asan -o tmp/literal_editing -c tmp/literal_editing.c test/literal_editing.til

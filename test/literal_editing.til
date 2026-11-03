@@ -28,8 +28,8 @@ line2é界"
     assert(workspace_hash(format(compiled, "X")) != workspace_hash(compiled)) // Include bytes after NUL.
     path := format(root, "/init.til")
     spelling := format("A\\x0FB\\0Z\\x0Q\\xffA??/", "\\e\\a\\141", "\\\"", "\\\\", "\\t\\r\\nline1\nline2é界")
-    File.writefile(path, format("mode lib\nbytes := proc(_text: Str) returns Str { noop_proc(); {\n",
-        "mut pieces := Vec(Str).new(); pieces.push(own \"", spelling, "\"); ref result: Str = pieces.get(0)!; return result.clone() } }\n",
+    File.writefile(path, format("mode lib\nbytes := proc(_text: Str) returns Str { noop_proc(); pieces := 23; mut output := \"\"; {\n",
+        "mut pieces := Vec(Str).new(); pieces.push(own \"", spelling, "\"); ref result: Str = pieces.get(0)!; output = result.clone() }; assert(pieces == 23); return output }\n",
         "init := proc() { tiled_text_command(\"literal-bytes\", \"bytes\") }\n"))
     mut vm := TilVm.new(TILED_SDK); mut guests := EditorGuestCommands()
     failure := tiled_load_init(vm, guests, path); if failure.is_some() { panic(failure.unwrap().to_str()) }
@@ -45,16 +45,19 @@ line2é界"
     assert(File.readfile(file) == expected)
     own guests.delete(); own vm.delete()
     assert(editor.buffers[0].text == expected && restored.editor.buffers[0].text == expected)
+    values := expected.clone()
     {
         // #468: checked access must execute after this block's local declarations.
         mut values := Vec(Str).new(); values.push(own expected.clone())
         ref value: Str = values.get(0)!; assert(value == expected)
         {
-            mut nested := Array(I64).new(1); nested[0] = 17
-            assert(nested.get(0)! == 17)
+            mut values := Array(I64).new(1); values[0] = 17
+            assert(values.get(0)! == 17)
         }
+        assert(values.len() == 1 && values.get(0)! == expected)
     }
+    assert(values == expected)
     counter := DropCounter(); observe_drop(counter)
     assert(counter.count == 1) // #467: the destructor wrote through to the caller, not a parameter copy.
-    println("PASS: native/guest literal bytes, NUL/high-byte/escape/multiline fidelity, selection/undo/session/file round trips, bare-block checked access and borrowed destructor identity")
+    println("PASS: native/guest literal bytes, NUL/high-byte/escape/multiline fidelity, selection/undo/session/file round trips, lexical shadowing/bare-block access and borrowed destructor identity")
 }

@@ -201,6 +201,17 @@ a reference-bearing carrier does not make its local referents long-lived;
 the checks follow actual source owners rather than carrier ownership alone. Native/erased calls
 still require their callers to uphold borrowed lifetimes. This is compile-time
 analysis, not a new VM address whitelist or a proof of every callback borrow.
+Installed =4190f4ae3= additionally preserves global destinations through
+ref-returning getters, wrappers and local reference aliases/rebinding, while an
+owned clone of a returned carrier remains local storage. Native/erased boundary
+lifetimes retain the same caller-owned responsibility.
+
+The callback copier now uses each reference slot's layout width, including
+borrowed enum payloads. This is preparation for future reference compression,
+not a stored-reference representation change: references are still native-width
+in the compact layout. The existing reference-bearing callback integration
+checks cover record fields, nested payloads, variadic/keyword borrows and live
+host owners across VM teardown.
 
 Tiled's command registry checks its specific shared =TiledBufferError=
 contract; arbitrary additional error types are not part of =tiled_command=

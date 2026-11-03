@@ -106,6 +106,15 @@ buffer checks, real frame/Unicode GUIs and relocated applications passed.
 Two compiler-facing constructor/alias reproducers are retained in
 [[file:../issues/fixed/59.org][the verification record]] for upstream review.
 
+Installed =4190f4ae3= passes the compact hosts with getter-mediated global
+retention checks, layout-aware reference-slot copying and lexical scope/throw
+fixes. Native/guest literal checks now include differently typed shadowed
+containers; runtime callback tests throw an inner checked error that shadows
+an outer scalar, validating typed recovery and registry rollback. Existing VM
+owner construction remains valid. Both reduced compiler diagnostics from #59
+still reproduce, so the concrete factory construction remains in use. See
+[[file:../issues/fixed/62.org][the upgrade verification record]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s
