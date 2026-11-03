@@ -9,7 +9,7 @@ BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine, Sear
 
 editor_buffer_choices := func(editor: EditorState, preferred: USize) returns Vec(MinibufferChoice) {
     mut ids := Vec(USize).new()
-    ids.push(own preferred)
+    ids.push(own preferred.clone())
     for id : USize in editor.live_buffers() {
         if id != preferred { ids.push(own id.clone()) }
     }

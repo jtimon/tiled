@@ -195,6 +195,13 @@ storage requires that guest owner/VM to survive. Schema validation does not
 prove address lifetimes. Explicit owned-pointer record fields, raw Dynamic
 pointer fields and callable payloads remain outside this marshaller.
 
+With installed =959dff083=, the common typer also follows known global-retention
+effects through typed helpers, closures and container deposits. Cloning/moving
+a reference-bearing carrier does not make its local referents long-lived;
+the checks follow actual source owners rather than carrier ownership alone. Native/erased calls
+still require their callers to uphold borrowed lifetimes. This is compile-time
+analysis, not a new VM address whitelist or a proof of every callback borrow.
+
 Tiled's command registry checks its specific shared =TiledBufferError=
 contract; arbitrary additional error types are not part of =tiled_command=
 registration. The native buffer dispatcher continues to return reply values so
@@ -390,6 +397,11 @@ changed command descriptors, and publishes new handles/maps together. Snapshot
 restore preserves revisions across failed reloads instead of inadvertently
 refreshing existing callbacks. Old/rejected handles are destroyed before their
 VM owner. Declaration changes do not reapply settings or require another compiler.
+Both hosts create that unique heap owner through =GuestVmOwner.new(sdk)= before
+loading callbacks. Only the owner wrapper moves between candidates/generations;
+the loaded TilVm does not move or clone. The concrete factory namespace is used
+because this installed compiler can omit a factory reached through a type alias.
+Reduced constructor/alias diagnostics are recorded in [[file:../issues/fixed/59.org][the SDK reassessment]].
 Removal markers retain the final declaration state. Explicit unbind cleanup
 is inserted before new bindings that reuse a removed command's keys/prefixes,
 and after bindings still targeting a finally removed name. Startup loading and

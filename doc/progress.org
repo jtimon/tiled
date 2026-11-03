@@ -4,6 +4,13 @@
 
 ** Implemented and exercised
 
+- Installed Til =959dff083= passes both compact hosts after explicit preferred-ID
+  cloning and shared VM heap-owner factory construction. ASAN and interpreted
+  checks verify buffer choices, retained callbacks/captures, registration/removal,
+  reload and native sessions; real and relocated GUIs pass. Global-retention
+  checking is documented separately from native/erased lifetime responsibility.
+  See [[file:../issues/fixed/59.org][the reassessment and reduced compiler reproducers]].
+
 - Installed Til =b114fe56c= passes the compact host/runtime checks. A literal
   audit fixed form-feed paragraph detection so =f=-only lines remain content.
   New ASAN checks pin native/guest literal byte fidelity through editing,

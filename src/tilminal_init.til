@@ -133,13 +133,13 @@ priv tilminal_evaluate := proc(mut candidate: TilminalConfigCandidate, path: Str
 TilminalConfiguration := struct {
     path := ""
     sdk := ""
-    vm := GuestVmOwner(vm = TilVm.new(""))
+    vm := GuestVmOwner.new("")
     snapshot := TilminalStartupSnapshot()
     runtime_changed := false
 namespace:
     priv clone := func(_loader: TilminalConfiguration) returns TilminalConfiguration { panic("configuration VMs cannot be cloned") }
     prepare := proc(loader: TilminalConfiguration) returns TilminalConfigCandidate {
-        mut candidate := TilminalConfigCandidate(vm = GuestVmOwner(vm = TilVm.new(loader.sdk)))
+        mut candidate := TilminalConfigCandidate(vm = GuestVmOwner.new(loader.sdk))
         if loader.path.len() == 0 { candidate.reject(loader.path, "No user configuration directory available"); return candidate }
         previous := TilminalStartupSnapshot.capture(); writable := live_tilminal_write_mode(false)
         startup.tilminal_reset()

@@ -1,0 +1,145 @@
+# priority: medium
+# category: backends
+** FIXED #59 Reassess global retention and ownership transfers with installed Til
+
+Resolution:
+- Reviewed installed 959dff083 against b114fe56c: common typed global-retention
+  analysis, rejection of shallow parameters reused after own transfer (#469/
+  #470), and direct ownership of cloned values in core containers. FASM closure
+  work is outside this compact C-host assessment.
+- Fixed a real application transfer error: editor_buffer_choices pushed its
+  preferred ID by ownership, then reused it while building the remaining list.
+  It now pushes preferred.clone(), retaining the original scalar for comparison.
+- Centralized fresh, unloaded TilVm construction in GuestVmOwner.new. Both
+  loaders establish that unique heap owner before callbacks borrow its session,
+  then move only the wrapper. No VM clone or loaded-VM move was introduced.
+- The original nested construction plus helper-deposited callbacks was rejected
+  at candidate return as a use of a moved compiler-generated TilVm temporary.
+  The factory form compiles and passes ASAN, including invoking a retained
+  callback after the candidate returns. Calling the factory through the old
+  TiledVmOwner alias then exposed a missing generated C definition; using the
+  concrete GuestVmOwner namespace resolves host compilation. Reproducers follow.
+- Documented typed global-retention checks without claiming native/erased
+  lifetime proof. No compiler checkout, compiler issue tracker or generated
+  bindings were edited; these packets are for upstream review, not claimed fixes.
+
+Verification (Til 0.0.1-959dff083, matching SDK, default compact C layout):
+- ./make.til built both hosts and matching libraries after the adaptations.
+- ASAN init_model, config_reload_model, tilminal_init_model and
+  runtime_commands_model passed candidate return/adoption, failed/successful
+  reload, retained captures, self/same-symbol registration/removal, key cleanup,
+  rollback and VM teardown.
+- ASAN guest_reference_callbacks and literal_editing passed ordinary borrowing,
+  post-VM host-owned referents, owned result contents, byte/session/file round
+  trips, bare blocks and destructor identity.
+- buffers passed ASAN and interpreted, including preferred buffer ordering.
+  guest_transform passed its ASAN native child/capture cloning test with empty
+  runtime PATH. ASAN frames, session_store, autorevert and terminal_session
+  passed ownership, native strings, PTYs, cwd/env/signals and installed Til REPL.
+- Real frames_gui and unicode_gui passed with private HOME/Xvfb state and
+  empty runtime compiler PATH.
+- install_gui passed both relocated compact applications with removed private
+  compiler/SDK/build inputs, including registration/unregistration drivers,
+  init/reload, Unicode/SVG/undo, terminal state and shell preservation.
+- Compiler-facing failures were reduced with the installed compiler rather
+  than hidden by guards or invalid VM cloning. Personal config/checkpoints
+  were not changed; scratch probes remain under ignored tmp/.
+
+*** Upstream packet: nested VM owner and returned callbacks
+
+Save as tmp/ownership_nested_repro.til and run:
+
+#+begin_src sh
+til build --asan -o tmp/ownership_nested_repro -c tmp/ownership_nested_repro.c tmp/ownership_nested_repro.til
+#+end_src
+
+959dff083 reports use of hoisted__TilVm_1 after ownership transfer at the final
+return, with the nested constructor as the transfer site. The intended owner
+is the returned candidate's heap VM; callbacks are released before that VM.
+Factoring Owner construction into Owner.new(root), as in the application,
+compiles and executes a callback after return under ASAN. Cloning TilVm is not
+a valid response to the diagnostic. The SDK root is a runtime argument for the
+accepted/fixed version; no installation prefix is hard-coded in the source.
+The factory comparison adds this namespace method to Owner and uses
+Candidate(vm = Owner.new(root)) in prepare:
+
+#+begin_src til
+new := func(root: Str) returns Owner { return Owner(vm = TilVm.new(root)) }
+#+end_src
+
+#+begin_src til
+mode cli
+import("std/tilvm")
+import("std/file")
+Owner := struct {
+    own vm: TilVm
+namespace:
+    priv clone := func(_owner: Owner) returns Owner { panic("unique owner") }
+}
+Candidate := struct {
+    vm: Owner
+    callbacks := Vec(TilVmCallback).new()
+    failed := false
+namespace:
+    priv clone := func(_candidate: Candidate) returns Candidate { panic("unique candidate") }
+    delete := func(own candidate: Candidate, call_free: Bool = true) {
+        own candidate.callbacks.delete(false); own candidate.vm.delete(false)
+        if call_free { free(own candidate) }
+    }
+}
+collect := proc(mut vm: TilVm, mut callbacks: Vec(TilVmCallback)) {
+    vm.load_file("tmp/ownership_nested_guest.til")!
+    callback := vm.lookup("ping")!
+    callbacks.push(own callback)
+}
+prepare := proc(root: Str, fail: Bool) returns Candidate {
+    noop_proc()
+    mut candidate := Candidate(vm = Owner(vm = TilVm.new(root)))
+    if fail { candidate.failed = true; return candidate }
+    collect(candidate.vm.vm, candidate.callbacks)
+    return candidate
+}
+main := proc(root: Str) {
+    File.writefile("tmp/ownership_nested_guest.til", "mode lib\nping := proc() { noop_proc() }\n")
+    mut candidate := prepare(root, false)
+    ref mut callback: TilVmCallback = candidate.callbacks[0]
+    callback.call()!
+}
+#+end_src
+
+*** Upstream packet: alias factory omitted from generated C
+
+Save as tmp/ownership_alias_probe.til and run:
+
+#+begin_src sh
+til run --asan -o tmp/ownership_alias_probe -c tmp/ownership_alias_probe.c tmp/ownership_alias_probe.til
+#+end_src
+
+The front end accepts the call, but generated C calls Owned_new without emitting
+its declaration/definition, causing implicit-function-declaration and
+integer-to-pointer errors. The application invokes its concrete factory name.
+This was discovered while adapting; it is not claimed to have been introduced
+by this particular upstream revision.
+
+#+begin_src til
+mode cli
+Payload := struct { value: I64 = 7 }
+Owned := struct {
+    own payload: Payload
+namespace:
+    new := func() returns Owned { return Owned(payload = Payload()) }
+}
+Alias := Owned
+main := proc() {
+    value := Alias.new()
+    assert(value.payload.value == 7)
+}
+#+end_src
+
+Verify installed 0.0.1-959dff083 and its matching SDK after b114fe56c. Focus
+on global-retention checking through reference-bearing carriers/closures,
+use-after-transfer checks for shallow parameters (#469/#470), and container
+clone ownership transfers. Rebuild both compact hosts, adapt concrete failures,
+and verify retained callbacks, snapshots, runtime registration/unregistration,
+native sessions and relocated applications. Keep native/erased boundary lifetime
+responsibility explicit rather than assuming the new analysis proves it.

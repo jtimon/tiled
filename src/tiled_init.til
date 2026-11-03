@@ -101,6 +101,7 @@ namespace:
 }
 // Callbacks borrow the VM's session address. Move this owning pointer, never
 // the loaded TilVm value itself, when returning/adopting a candidate.
+// Construct through GuestVmOwner.new; this SDK can omit alias-reached factories.
 TiledVmOwner := GuestVmOwner
 TiledConfigCandidate := struct {
     vm : TiledVmOwner
@@ -124,13 +125,13 @@ namespace:
 TiledConfiguration := struct {
     path := ""
     sdk := ""
-    vm := TiledVmOwner(vm = TilVm.new(""))
+    vm := GuestVmOwner.new("")
     snapshot := TiledStartupSnapshot()
     runtime_changed := false
 namespace:
     priv clone := func(_loader: TiledConfiguration) returns TiledConfiguration { panic("configuration VMs cannot be cloned") }
     prepare := proc(loader: TiledConfiguration) returns TiledConfigCandidate {
-        mut candidate := TiledConfigCandidate(vm = TiledVmOwner(vm = TilVm.new(loader.sdk)))
+        mut candidate := TiledConfigCandidate(vm = GuestVmOwner.new(loader.sdk))
         if loader.path.len() == 0 { candidate.reject(loader.path, "No user configuration directory available"); return candidate }
         previous := TiledStartupSnapshot.capture()
         writable := live_editor_write_mode(false)

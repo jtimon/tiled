@@ -7,4 +7,9 @@ GuestVmOwner := struct {
     own vm : TilVm
 namespace:
     priv clone := func(_owner: GuestVmOwner) returns GuestVmOwner { panic("configuration VMs cannot be cloned") }
+    new := func(support_root: Str) returns GuestVmOwner {
+        // Establish the heap owner before a candidate borrows its session.
+        // Callers move this wrapper; they never clone or move a loaded TilVm.
+        return GuestVmOwner(vm = TilVm.new(support_root))
+    }
 }

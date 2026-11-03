@@ -96,6 +96,16 @@ destructor counter also verify the #468/#467 fixes. Both compact hosts, ASAN
 callback/runtime/native-bridge checks, real GUIs and relocated applications
 passed; see [[file:../issues/fixed/58.org][the reassessment record]].
 
+Installed =959dff083= strengthens global-retention and use-after-transfer checks
+and simplifies core-container clone transfers. Buffer-choice construction now
+transfers a clone of its preferred ID before reusing the parameter. Both hosts
+construct their VM heap owner through the concrete =GuestVmOwner.new= factory,
+then borrow it for callbacks; VM cloning and loaded-VM moves remain invalid.
+Compact builds, ASAN ownership/callback/registration/session checks, interpreted
+buffer checks, real frame/Unicode GUIs and relocated applications passed.
+Two compiler-facing constructor/alias reproducers are retained in
+[[file:../issues/fixed/59.org][the verification record]] for upstream review.
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s
