@@ -100,6 +100,23 @@ namespace:
         }
         d.mini.refresh()
     }
+    registry_changed := func(mut d: CommandDiscovery, maps: Keymaps, custom: Vec(Str), text_commands: Vec(Str) = Vec(Str).new(), general_commands: Vec(Str) = Vec(Str).new()) {
+        if !d.active() { return }
+        d.custom = custom.clone(); d.text_commands = text_commands.clone(); d.general_commands = general_commands.clone()
+        if d.reading {
+            d.inspection.cancel(); d.sequence = ""; d.mini.input = ""; d.mini.cursor = 0; return
+        }
+        mut selected := ""; choice := d.mini.choice()
+        if choice >= 0 { selected = d.mini.choices[choice.to_usize()].name.clone() }
+        mut choices := Vec(MinibufferChoice).new()
+        for i in 0..maps.names.len() {
+            name := maps.names[i].clone()
+            choices.push(own MinibufferChoice(id = i, name = name.clone(), detail = d.details(maps, name)))
+        }
+        d.mini.choices = choices; d.mini.refresh()
+        matches := d.mini.matches()
+        for i in 0..matches.len() { if d.mini.choices[matches[i]].name == selected { d.mini.selected = i.clone(); break } }
+    }
     event := func(mut d: CommandDiscovery, maps: Keymaps, dispatch: KeyDispatch, key: I32, mods: I32, action: I32) returns KeyDispatch {
         d.message = ""
         if d.reading {

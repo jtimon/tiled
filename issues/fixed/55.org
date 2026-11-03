@@ -1,0 +1,56 @@
+# priority: medium
+# category: features
+** FIXED #55 Register guest commands and bindings after startup
+
+Resolution:
+- Existing tiled_command/text_command, tilminal_command and bind/unbind APIs
+  now work from running guest commands. Both hosts resolve changed public
+  symbols in the active VM and atomically publish validated callbacks/keymaps
+  after invocation, preserving context rules and native/built-in reservations.
+- Declaration revisions distinguish same-symbol re-registration from unchanged
+  callbacks. An epoch avoids reconciliation for ordinary invocations. Snapshot
+  restoration preserves revisions during failed reloads; unrelated retained
+  captures are not refreshed. Callback handles are replaced after return and
+  always released before their VM, including self-replacement and reload.
+- Failed callbacks discard their declarations. Missing/incompatible symbols,
+  invalid bindings or reserved/empty names reject the whole declaration batch;
+  prior callbacks and keymaps remain working. Buffer/global/native side effects
+  retain their existing semantics, including command-level undo for partial edits.
+- M-x/describe-key metadata refreshes after runtime adoption. Tiled updates open
+  searches across frames while preserving input/selection and resets pending
+  prefixes/inspection sequences. Successful reload keeps its existing prompt
+  cancellation behavior, rebuilds a fresh generation and drops runtime-only
+  declarations; failed reload preserves active registrations.
+- Documented both hosts' usage, loaded-symbol/capture rules, settings boundary
+  and runtime lifetime. Parent #5 remains open for broader extension work.
+
+Verification (installed Til 0.0.1-742677606, default compact layout):
+- ./make.til built both hosts and matching native API libraries.
+- test/runtime_commands_model.til passed ASAN for both hosts: late registration,
+  self/same-symbol replacement, untouched captures, keymap-only changes,
+  text/general replacement, discovery/inspection refresh, invalid-batch rollback,
+  typed errors/panic/exit recovery, partial edit undo, prompting guards and
+  failed/successful reload ownership.
+- Existing ASAN init_model, config_reload_model, tilminal_init_model,
+  guest_commands_model and command_discovery regressions passed.
+- test/runtime_commands_gui.til passed against the real binaries, private HOME
+  and empty compiler PATH: keys/M-x, retained captures, atomic invalid replacement,
+  unbind, selected-text undo and generation replacement. Tiled registers a name
+  in one frame while another already has that name's M-x search open; the search
+  refreshes and executes correctly. Fresh palettes after reload omit old names.
+- install_gui now builds/reuses that runtime driver for both relocated binaries.
+  It passed after removal of private compiler/SDK/build inputs, along with the
+  existing startup/reload, Unicode/SVG/undo, terminal/PID/profile/geometry and
+  starter-config checks. Runtime registrations work through the bundled API/SDK.
+- Personal configuration/checkpoints were not changed. Generated bindings and
+  binaries were regenerated through the normal build, not edited manually.
+
+Continue #5 with runtime use of the existing tiled_command/text_command and
+tilminal_command APIs, plus bind/unbind. Resolve symbols in the active VM and
+publish validated registry/keymap changes after the running callback returns.
+Support replacing guest commands, including self-replacement and re-registering
+the same symbol after rebinding its callable. Preserve working registrations
+when a batch fails, and keep callback/VM teardown ordering correct on reload.
+
+Verify discovery/key dispatch, typed errors, selection/prompt contexts,
+cross-frame visibility, private GUI workflows and compiled ASAN ownership.

@@ -37,8 +37,9 @@ Using the same language does not by itself provide a live embedding API.
   callbacks, and replaces the working generation only on success (#42).
   Live buffers/undo/layout/zoom/terminals and the current session writer remain;
   fonts, watching and checkpoint timing update live. #48 adds the same validated
-  reload model to tilminal without restarting shells. Registration outside init
-  remains a follow-up.
+   reload model to tilminal without restarting shells. Running guest commands
+   can now register/replace commands and bind/unbind keys after startup (#55),
+   with atomic validation at callback return and the active VM as owner.
 - M-x now searches/runs built-in and registered user commands through the same
   executor as keybindings. Effective shortcuts account for selection and prefix
   shadowing. Describe-key reports the actual winning map/command without executing
@@ -118,7 +119,8 @@ native EditorAction bridge is used.
 The selected-text implementation is tracked in #19. #20 adds general commands
 and live buffer operations through stable handles, while retaining that snapshot
 contract for text transforms. #42 implements explicit configuration reload;
-runtime registration outside init remains open.
+#55 adds runtime registration/replacement and binding adoption outside init,
+including discovery refresh and failed-batch/reload preservation.
 
 *** Live buffer boundary
 

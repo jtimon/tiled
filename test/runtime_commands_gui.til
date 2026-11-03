@@ -1,0 +1,107 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(90) }
+chord := proc(display: Dynamic, key: UPtr, modifier: UPtr = 65507) {
+    send(display, modifier, 1); tap(display, key); send(display, modifier, 0); sleep_ms(90)
+}
+named := proc(display: Dynamic, command: Str) { chord(display, 120, 65513); type_text(display, command); sleep_ms(150) }
+focus := proc(display: Dynamic, window: UPtr) { XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(150) }
+wait_text := proc(app: Cmd, pid: I64, path: Str, expected: Str) {
+    for _ in 0..100 {
+        if File.exists(path) { if File.readfile(path) == expected { return } }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    mut actual := "<missing>"; if File.exists(path) { actual = File.readfile(path) }
+    require(app, pid, false, format("runtime command expected [", expected, "] got [", actual, "]"))
+}
+another := proc(app: Cmd, pid: I64, old: UPtr) returns UPtr {
+    for _ in 0..100 {
+        query := Cmd.new("xwininfo", "-root", "-tree", "-int"); query.capture_out(); query.run_checked()
+        for line: Str in query.out().split("\n") {
+            if line.contains("\"Tiled - commands.txt\"") {
+                fields := line.trim().split(" "); window := fields[0].to_i64().cast(UPtr)
+                if window != old { return window }
+            }
+        }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, "runtime fixture second frame did not open"); return 0
+}
+main := proc(args: ..Str) {
+    if args.len() != 0 && args.len() != 2 { panic("usage: runtime_commands_gui [tiled-binary tilminal-binary]") }
+    root := format(get_cwd_str(), "/tmp/runtime-commands-gui-", process_id().to_str()); assert(mkdir_p(root) == 0)
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str)
+    if is_null(display) { panic("run under xvfb-run") }
+    for host: Str in array(Str, "tiled", "tilminal") {
+        editor := host == "tiled"; home := format(root, "/", host); config := format(home, "/.config/", host)
+        assert(mkdir_p(config) == 0)
+        path := format(config, "/init.til"); report := format(home, "/report"); state := format(home, "/state")
+        file := format(home, "/commands.txt"); File.writefile(file, "base"); File.writefile(report, "")
+        mut map := "terminal"; mut settings := ""; mut extra := ""; mut installed := ""
+        if editor {
+            map = "text"; settings = "c.tile_left = false; c.width = 800; c.height = 600; "
+            extra = format("wrap := proc(text: Str) returns Str { noop_proc(); return format(\"<\", text, \">\") }\ninspect := proc() { File.writefile(", fixture_quote(state), ", tiled_buffer_text(tiled_current_buffer()!)!) }\n")
+            installed = "tiled_text_command(\"wrap\", \"wrap\"); tiled_bind(\"text\", \"F7\", \"wrap\"); "
+        }
+        mut initial := ""; if editor { initial = "tiled_command(\"inspect\", \"inspect\"); tiled_bind(\"global\", \"F12\", \"inspect\"); " }
+        source := format("mode lib\nimport(\"std/file\")\nAction := proc()\n",
+            "make := proc(label: Str) returns Action { noop_proc(); calls := 0; return proc() [own label, own mut calls] { calls++; File.appendfile(", fixture_quote(report), ", format(label, calls.to_str(), \";\")) } }\n",
+            "mut late := make(\"A\")\n", extra,
+            "install := proc() { ", host, "_bind(\"", map, "\", \"F6\", \"late\"); ", host, "_command(\"late\", \"late\"); ", installed, "}\n",
+            "replace := proc() { late = make(\"B\"); ", host, "_command(\"late\", \"late\") }\n",
+            "bad := proc() { late = make(\"bad\"); ", host, "_command(\"late\", \"late\"); ", host, "_command(\"transient\", \"missing\"); ", host, "_bind(\"", map, "\", \"F6\", \"quit\") }\n",
+            "rekey := proc() { ", host, "_unbind(\"", map, "\", \"F6\"); ", host, "_bind(\"", map, "\", \"F4\", \"late\") }\n",
+            "init := proc() { mut c := ", host, "_options(); c.session.enabled = false; c.font_path = ", fixture_quote(query.out()), "; ", settings, host, "_configure(c); ", initial,
+            host, "_command(\"install\", \"install\"); ", host, "_command(\"replace\", \"replace\"); ", host, "_command(\"bad\", \"bad\"); ", host, "_command(\"rekey\", \"rekey\"); ",
+            host, "_bind(\"global\", \"F5\", \"install\"); ", host, "_bind(\"global\", \"F8\", \"replace\"); ", host, "_bind(\"global\", \"F9\", \"bad\"); ", host, "_bind(\"global\", \"F10\", \"rekey\") }\n")
+        File.writefile(path, source)
+        mut binary := format("./bin/", host)
+        if args.len() == 2 { if editor { binary = args[0].clone() } else { binary = args[1].clone() } }
+        app := Cmd.new(binary, "--no-session"); if editor { app.arg(file) }
+        app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "").env("SHELL", "/bin/sh").env("ENV", "")
+        app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout(); pid := app.start()
+        mut title := "tilminal"; if editor { title = "Tiled - commands.txt" }
+        first := wait_window(app, pid, title); sleep_ms(250); focus(display, first)
+        mut current := first
+        if editor {
+            chord(display, 120); tap(display, 53); tap(display, 50); current = another(app, pid, first); focus(display, current)
+            chord(display, 120, 65513); type_keys(display, "late")
+            focus(display, first); tap(display, 65474) // F5 registers while another frame's M-x remains open.
+            focus(display, current); tap(display, 65293)
+        } else { tap(display, 65474); named(display, "late") }
+        wait_text(app, pid, report, "A1;")
+        tap(display, 65475); wait_text(app, pid, report, "A1;A2;") // Newly bound F6.
+        named(display, "late"); wait_text(app, pid, report, "A1;A2;A3;")
+        tap(display, 65477); tap(display, 65475); wait_text(app, pid, report, "A1;A2;A3;B1;")
+        tap(display, 65478); tap(display, 65475); wait_text(app, pid, report, "A1;A2;A3;B1;B2;")
+        tap(display, 65479); tap(display, 65475); sleep_ms(150)
+        require(app, pid, File.readfile(report) == "A1;A2;A3;B1;B2;", "runtime unbind retained the old host command")
+        tap(display, 65473); wait_text(app, pid, report, "A1;A2;A3;B1;B2;B3;")
+        if editor {
+            chord(display, 97); tap(display, 65476); tap(display, 65481); wait_text(app, pid, state, "<base>")
+            chord(display, 122); tap(display, 65481); wait_text(app, pid, state, "base")
+        }
+        File.writefile(path, "%%% invalid reload\n"); named(display, "reload-config"); sleep_ms(250)
+        tap(display, 65473); wait_text(app, pid, report, "A1;A2;A3;B1;B2;B3;B4;")
+        File.writefile(path, source.replace("make(\"A\")", "make(\"R\")"))
+        named(display, "reload-config"); sleep_ms(250)
+        if editor {
+            // A fresh palette after reload must no longer offer a runtime-only
+            // name. Enter stays in that prompt instead of dispatching a stale row.
+            chord(display, 120, 65513); type_keys(display, "late")
+            tap(display, 65293); type_keys(display, "x"); chord(display, 103)
+            tap(display, 65481); wait_text(app, pid, state, "base")
+        }
+        tap(display, 65473); sleep_ms(150)
+        require(app, pid, File.readfile(report) == "A1;A2;A3;B1;B2;B3;B4;", "reload retained an old runtime binding")
+        tap(display, 65474); tap(display, 65475); wait_text(app, pid, report, "A1;A2;A3;B1;B2;B3;B4;R1;")
+        named(display, "quit")
+        for _ in 0..100 { if app.poll() { break }; sleep_ms(50) }
+        require(app, pid, app.poll(), "runtime command fixture did not exit"); assert(app.wait() == 0)
+        println("PASS: ", host, " runtime keys/M-x, same-symbol captures, invalid-batch rollback, unbind, failed/successful reload and fresh-generation registration")
+    }
+    XCloseDisplay(display)
+}

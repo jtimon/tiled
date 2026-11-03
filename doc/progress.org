@@ -4,6 +4,13 @@
 
 ** Implemented and exercised
 
+- Both hosts now adopt [[file:keybindings.org][guest command registrations and bind/unbind changes]]
+  after successful running callbacks. Validation is atomic; self/same-symbol
+  replacement keeps VM ownership safe, unchanged callbacks retain captures,
+  and failed batches/reloads preserve working commands. Tiled refreshes open
+  discovery prompts across frames. Compiled ASAN and real/private/relocated
+  GUI checks cover registration, rollback, context, keymap and reload behavior.
+
 - Installed Til =742677606= passes the default compact C builds, ASAN
   native bridges/startup/reload/retained callbacks, real frame/Unicode GUIs and
   both relocated hosts. Verification covers the changed SDK-root resolution

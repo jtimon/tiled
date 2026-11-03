@@ -63,6 +63,27 @@ name, including captured state, and validates its signature before adoption.
 Commands run through keys or M-x in the active terminal. Typed errors and VM
 panic/exit failures produce notices/diagnostics and leave the host usable.
 
+Registration and bind/unbind also work inside a running guest command. Reusing
+the greeting procedure above:
+
+#+begin_src til
+enable_greeting := proc() {
+    tilminal_command("paste-greeting", "paste_greeting")
+    tilminal_bind("terminal", "F8", "paste-greeting")
+}
+// Register this installer in init(), then run M-x enable-greeting later:
+tilminal_command("enable-greeting", "enable_greeting")
+#+end_src
+
+The host validates and adopts the batch after the callback returns. Guest names
+can be replaced, including the running command or the same symbol rebound to a
+new callable. Missing/wrong signatures, reserved names and invalid bindings
+leave all prior commands/maps intact. Failed callbacks discard their declaration
+changes; queued terminal input or other native side effects are not undone.
+Successful reload replaces the generation and its runtime-only registrations;
+failed reload retains them. Settings still use the validated startup/reload path.
+See [[file:keybindings.org][the shared runtime registration rules]].
+
 - =tilminal_current_terminal()=: opaque stable handle for the active terminal.
 - =tilminal_terminal_text(handle)=: owned output/scrollback snapshot; other live
   tabs can be read as well.

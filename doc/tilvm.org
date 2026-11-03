@@ -346,11 +346,22 @@ built-in command names are rejected. Re-registering a guest name during
 init replaces its earlier symbol; the last registration wins.
 
 Each registered command retains one typed callback, including its captured
-state, for repeated invocation. These are startup registrations: calling the
-registration/configuration functions later does not reconfigure the running
-editor. Zero-argument =tiled_command= callbacks can now use the
+state, for repeated invocation. Running guest commands can register or replace
+commands and bind/unbind keys in that same VM. The host adopts a validated batch
+after the callback returns, so replacing the executing command cannot release
+its handle in flight. Invalid batches or failed callbacks preserve the working
+registry/maps. Same-symbol re-registration refreshes a rebound callable; other
+retained callbacks keep their captures. See [[file:keybindings.org][runtime registration semantics]].
+Zero-argument =tiled_command= callbacks can use the
 [[file:live-buffers.org][live buffer API]] without a selection. =M-x reload-config= reevaluates init and
 replaces the registrations through a validated fresh VM.
+
+The native declaration stores carry command revisions and a mutation epoch.
+The host skips reconciliation when the epoch has not changed, resolves only
+changed command descriptors, and publishes new handles/maps together. Snapshot
+restore preserves revisions across failed reloads instead of inadvertently
+refreshing existing callbacks. Old/rejected handles are destroyed before their
+VM owner. Declaration changes do not reapply settings or require another compiler.
 
 M-x lists guest commands with their effective bindings, marking them unavailable
 without a nonempty text region or inside terminal/minibuffer contexts. Bound
@@ -376,6 +387,19 @@ selection/context restrictions, discovery, undo and error recovery under ASAN.
 The GUI test runs the real application with private HOME and empty PATH, invokes
 commands by key and M-x after startup, checks Unicode file results and undo/redo,
 survives guest panic/exit and verifies terminal isolation and rejected registrations.
+
+Runtime registration has compiled ASAN and real GUI coverage in both hosts:
+
+#+begin_src sh
+til run --asan -o tmp/runtime_commands_model -c tmp/runtime_commands_model.c test/runtime_commands_model.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/runtime_commands_gui -c tmp/runtime_commands_gui.c test/runtime_commands_gui.til
+#+end_src
+
+These check self/same-symbol replacement, retained captures, text/general context
+changes, keymap-only updates, open discovery prompts, rejected batches, partial
+edit undo and failed/successful reload ownership. The GUI also checks a new name
+appearing in another frame's already-open M-x search. The relocated-install test
+reruns the GUI driver against both installed binaries after removing build inputs.
 
 ** Text-transform adapter contract
 

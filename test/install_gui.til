@@ -30,6 +30,8 @@ main := proc(support_root: Str) {
         format(toolchain, "/bin"), format(toolchain, "/lib"), format(home, "/.config/tiled"), work) { assert(mkdir_p(path) == 0) }
     terminal_driver := format(base, "/tilminal-init-driver")
     Cmd.new("til", "build", "-o", terminal_driver, "-c", format(base, "/tilminal-init-driver.c"), "test/tilminal_init_gui.til").run_checked()
+    runtime_driver := format(base, "/runtime-commands-driver")
+    Cmd.new("til", "build", "-o", runtime_driver, "-c", format(base, "/runtime-commands-driver.c"), "test/runtime_commands_gui.til").run_checked()
     // Compile with a private installed SDK so removing it proves that runtime
     // lookup cannot fall back to the SDK used to build the executable.
     query := Cmd.new("sh", "-c", "command -v til"); query.capture_out(); query.run_checked()
@@ -188,6 +190,12 @@ main := proc(support_root: Str) {
     File.writefile(format(base, "/tilminal-driver.log"), format(terminal_check.out(), terminal_check.err()))
     if terminal_status != 0 { panic("relocated tilminal verification failed:\n", terminal_check.out(), terminal_check.err()) }
     assert(terminal_check.out().contains("PASS: compiler-free same-process tilminal"))
+    runtime_check := Cmd.new(runtime_driver, binary, format(relocated, "/bin/tilminal"))
+    runtime_check.cwd(root).env("LD_LIBRARY_PATH", "").capture()
+    runtime_status := runtime_check.run()
+    File.writefile(format(base, "/runtime-driver.log"), format(runtime_check.out(), runtime_check.err()))
+    if runtime_status != 0 { panic("relocated runtime registration verification failed:\n", runtime_check.out(), runtime_check.err()) }
+    assert(runtime_check.out().contains("PASS: tiled runtime keys/M-x") && runtime_check.out().contains("PASS: tilminal runtime keys/M-x"))
     XCloseDisplay(display)
-    println("PASS: both relocated applications share one SDK/terminfo/library closure; first-run configuration, compiler-free init/commands/reload, native terminal state/profile/geometry, removed build inputs, Tiled Unicode/undo/SVG and tilminal shell preservation")
+    println("PASS: both relocated applications share one SDK/terminfo/library closure; first-run configuration, compiler-free init/runtime registration/commands/reload, native terminal state/profile/geometry, removed build inputs, Tiled Unicode/undo/SVG and tilminal shell preservation")
 }

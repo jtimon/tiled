@@ -3,26 +3,34 @@ mode lib
 TilminalSessionSettings := struct { enabled := true; restore := true; name := "default"; interval_ms: I64 = 2000 }
 TilminalSettings := struct { font_path := ""; font_size: I32 = 28; tabs_visible := true; session: TilminalSessionSettings }
 TilminalBinding := struct { map := ""; keys := ""; command := ""; repeat := false; remove := false }
-TilminalCommand := struct { name := ""; symbol := "" }
+TilminalCommand := struct { name := ""; symbol := ""; revision: I64 = 0 }
 priv mut settings := TilminalSettings(session = TilminalSessionSettings())
 priv mut bindings := Vec(TilminalBinding).new()
 priv mut commands := Vec(TilminalCommand).new()
+priv mut command_serial: I64 = 0
+priv mut epoch: I64 = 0
 
-tilminal_reset := proc() { noop_proc(); settings = TilminalSettings(session = TilminalSessionSettings()); bindings.clear(); commands.clear() }
+tilminal_reset := proc() { noop_proc(); settings = TilminalSettings(session = TilminalSessionSettings()); bindings.clear(); commands.clear(); command_serial = 0; epoch++ }
+tilminal_declaration_epoch := proc() returns I64 { noop_proc(); return epoch }
 tilminal_options := proc() returns TilminalSettings { noop_proc(); return settings.clone() }
-tilminal_configure := proc(value: TilminalSettings) { noop_proc(); settings = value.clone() }
+tilminal_configure := proc(value: TilminalSettings) { noop_proc(); settings = value.clone(); epoch++ }
 tilminal_bind := proc(map: Str, keys: Str, command: Str, repeat: Bool = false) {
-    noop_proc(); bindings.push(own TilminalBinding(map = map.clone(), keys = keys.clone(), command = command.clone(), repeat = repeat))
+    noop_proc(); bindings.push(own TilminalBinding(map = map.clone(), keys = keys.clone(), command = command.clone(), repeat = repeat)); epoch++
 }
 tilminal_unbind := proc(map: Str, keys: Str) {
-    noop_proc(); bindings.push(own TilminalBinding(map = map.clone(), keys = keys.clone(), remove = true))
+    noop_proc(); bindings.push(own TilminalBinding(map = map.clone(), keys = keys.clone(), remove = true)); epoch++
 }
 tilminal_binding_count := proc() returns USize { noop_proc(); return bindings.len() }
 tilminal_binding_at := proc(index: USize) returns TilminalBinding { noop_proc(); return bindings[index].clone() }
+tilminal_restore_command := proc(value: TilminalCommand) {
+    noop_proc(); epoch++
+    if value.revision > command_serial { command_serial = value.revision }
+    for i in 0..commands.len() { if commands[i].name == value.name { commands.set(i, own value.clone())!; return } }
+    commands.push(own value.clone())
+}
 tilminal_command := proc(name: Str, symbol: Str) {
-    noop_proc(); value := TilminalCommand(name = name.clone(), symbol = symbol.clone())
-    for i in 0..commands.len() { if commands[i].name == name { commands.set(i, own value)!; return } }
-    commands.push(own value)
+    noop_proc(); command_serial++
+    tilminal_restore_command(TilminalCommand(name = name.clone(), symbol = symbol.clone(), revision = command_serial))
 }
 tilminal_command_count := proc() returns USize { noop_proc(); return commands.len() }
 tilminal_command_at := proc(index: USize) returns TilminalCommand { noop_proc(); return commands[index].clone() }

@@ -2,13 +2,15 @@
 
 [[file:../README.org][Tiled]] | [[file:build.org][Build and run]] | [[file:configuration.org][Startup and configuration]]
 
-** Startup keymap configuration
+** Keymap and command configuration
 
 Both hosts resolve keyboard input through named commands and contextual
 keymaps. Tiled's interpreted =~/.config/tiled/init.til= records overrides through
 =tiled_bind= and =tiled_unbind= in its shared startup library. Tilminal's
 interpreted =~/.config/tilminal/init.til= uses =tilminal_bind/unbind=. Overrides are applied to
 the native default maps before opening the GUI.
+The same command-registration and bind/unbind functions also work from running
+guest commands, with adoption at the end of a successful callback (below).
 Tiled's =M-x reload-config= rebuilds these maps and guest registrations from init
 and helpers while preserving the live workspace. Removed overrides disappear;
 invalid candidates leave the working maps intact. See [[file:configuration.org][configuration reload]].
@@ -67,6 +69,57 @@ buffer operations; the editor catches and displays that typed error.
 that map, exposing lower-precedence bindings. =ignore= consumes a key without
 an action; =forward-key= bypasses host maps and sends the original event to
 the terminal. There is no recursive key-to-key expansion.
+
+*** Registering commands after startup
+
+Existing =tiled_command=, =tiled_text_command=, =tiled_bind/unbind= and
+=tilminal_command=, =tilminal_bind/unbind= calls can be made inside a running
+guest command. For example, load these definitions in init or a helper:
+
+#+begin_src til
+append_stamp := proc() throws TiledBufferError {
+    tiled_buffer_insert(tiled_current_buffer()?, "runtime")?
+}
+enable_stamp := proc() {
+    tiled_command("append-stamp", "append_stamp")
+    tiled_bind("text", "F6", "append-stamp")
+}
+init := proc() {
+    tiled_command("enable-stamp", "enable_stamp")
+}
+#+end_src
+
+Run =M-x enable-stamp=, then F6 or =M-x append-stamp=. Symbols must be public
+and already loaded in the active configuration VM, including imported helpers.
+Registration retains that callable's current capture state. Re-registering a
+guest name replaces its callback; re-registering the same symbol also refreshes
+it after a mutable callable variable has been rebound. Other commands retain
+their existing captures. A command may replace itself safely.
+
+The host resolves all new/replaced callbacks and validates appended binding
+operations before publishing the batch, after the running callback returns.
+Bindings may refer to commands registered in that same batch. Empty names,
+built-in/native-name collisions, missing/incompatible symbols or invalid
+bindings reject the whole registry/keymap batch with a status diagnostic.
+If the callback throws, panics or exits, its declaration changes are discarded.
+Existing callbacks/maps remain usable. This transaction covers declarations:
+guest globals, native side effects and buffer edits already performed retain
+their normal behavior, including Tiled's command-level undo for partial edits.
+
+New names and contexts appear in M-x/describe-key. In Tiled this is shared across
+frames: open M-x searches retain their input and selection while refreshing.
+Pending key prefixes and incomplete describe-key sequences reset after adoption.
+Selected-text versus general command restrictions still apply, including when
+replacing one command kind with the other. Tilminal uses the same adoption rule;
+see [[file:tilminal-config.org][its runtime example and terminal API]].
+
+Runtime declarations last for the active configuration generation. A successful
+=reload-config= rebuilds registrations/maps from fresh init/helpers and drops
+runtime-only additions and closes command prompts; a failed reload preserves
+the active registrations. Call the installer from
+init too if it should always be enabled. Unbind removes keys, not the registered
+command name. Settings/resource changes still use the startup/reload path;
+runtime adoption here applies to command registrations and bindings.
 
 *** Contexts and precedence
 

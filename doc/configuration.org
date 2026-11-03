@@ -522,9 +522,12 @@ Tiled loads the file through =TilVm= inside the existing process and invokes
 =init()=. No compiler executable, generated entry-point program or replacement
 GUI process is used. A native shared library owns startup settings and keymap
 overrides; the compiled host reads that same instance after init succeeds.
-Registered text commands are checked after init returns. Their typed callbacks
-and VM remain alive through the GUI loop; callbacks are destroyed before the
-VM at shutdown. Startup errors stop with diagnostics and reset staged settings
+Registered text commands are checked after init returns. Commands can also
+be registered/replaced by a running guest command; those changes and
+bind/unbind operations are validated together at its return boundary. See
+[[file:keybindings.org][runtime command registration]]. Callback handles live while registered,
+with replaced handles released after invocation and all handles destroyed before
+their configuration generation's VM. Startup errors stop with diagnostics and reset staged settings
 and registrations; partial results are not adopted.
 
 Runtime assets are the matching Til SDK sources, generated startup binding and

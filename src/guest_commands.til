@@ -16,8 +16,15 @@ namespace:
 }
 EditorGuestCommands := struct {
     entries := Vec(EditorGuestCommand).new()
+    failed := false
 namespace:
     clear := func(mut commands: EditorGuestCommands) { commands.entries.clear() }
+    put := func(mut commands: EditorGuestCommands, own entry: EditorGuestCommand) {
+        for i in 0..commands.entries.len() {
+            if commands.entries[i].name == entry.name { commands.entries.set(i, own entry)!; return }
+        }
+        commands.entries.push(own entry)
+    }
     add := proc(mut commands: EditorGuestCommands, mut vm: TilVm, name: Str, symbol: Str, general: Bool = false) throws TilVmError {
         if general {
             mut callback := TilVmCallback()
@@ -27,10 +34,10 @@ namespace:
                 callback = vm.lookup(symbol, GuestBufferCommand)?
                 throwing = true
             }
-            commands.entries.push(own EditorGuestCommand(name = name.clone(), callback = callback, general = true, throwing = throwing))
+            commands.put(own EditorGuestCommand(name = name.clone(), callback = callback, general = true, throwing = throwing))
         } else {
             callback := vm.lookup(symbol, GuestTextTransform)?
-            commands.entries.push(own EditorGuestCommand(name = name.clone(), callback = callback))
+            commands.put(own EditorGuestCommand(name = name.clone(), callback = callback))
         }
     }
     names := func(commands: EditorGuestCommands) returns Vec(Str) {
@@ -45,6 +52,7 @@ namespace:
     }
     invoke := proc(mut commands: EditorGuestCommands, name: Str, mut editor: EditorState,
         prompting: Bool, mut message: Str) returns Bool {
+        commands.failed = false
         for i in 0..commands.entries.len() {
             ref mut entry : EditorGuestCommand = commands.entries[i]
             if entry.name != name { continue }
@@ -57,12 +65,14 @@ namespace:
                 if started { editor.begin_edit_command(name) }
                 entry.call_general()?
                 catch (err: TiledBufferError) {
+                    commands.failed = true
                     if started { editor.end_edit_command() }
                     message = format(name, ": ", err.message)
                     println(message)
                     return true
                 }
                 catch (err: TilVmError) {
+                    commands.failed = true
                     if started { editor.end_edit_command() }
                     message = guest_command_error(name, err)
                     return true
@@ -74,6 +84,7 @@ namespace:
                 mut applied := false
                 applied = editor_apply_guest_transform(entry.callback, name, editor)?
                 catch (err: TilVmError) {
+                    commands.failed = true
                     live_editor_write_mode(previous_mode)
                     message = guest_command_error(name, err)
                     return true

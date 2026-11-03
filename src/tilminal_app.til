@@ -168,8 +168,13 @@ start_tilminal_configured := proc(mut config: TilminalConfig, mut guests: Tilmin
             if dispatch.kind == 0 { tilminal_forward(tabs, key, mods, action) }
             else if dispatch.kind == 1 {
                 name := dispatch.command
-                if guests.invoke(name, discovery.active(), notice) {
+                if loader.invoke(config, guests, name, discovery.active(), notice) {
                     notice_until = GetTime() + 10.0
+                    if loader.runtime_changed {
+                        key_state.cancel(); mut custom := config.commands.user_names()
+                        for guest: Str in guests.names() { custom.push(own guest.clone()) }
+                        discovery.registry_changed(config.commands.keys, custom)
+                    }
                 } else if tilminal_invoke(config.commands, tabs, name) {
                 } else if name == "execute-command" || name == "describe-key" {
                     mut custom := config.commands.user_names()

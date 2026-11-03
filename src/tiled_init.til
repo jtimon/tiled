@@ -65,12 +65,13 @@ tiled_load_init := proc(mut vm: TilVm, mut guests: EditorGuestCommands, path: St
 // Snapshot the shared declaration store while evaluating a fresh candidate.
 // The active VM/registry are untouched until the host also accepts resources.
 TiledStartupSnapshot := struct {
+    epoch: I64 = 0
     settings := StartupSettings(session = StartupSessionSettings())
     bindings := Vec(StartupBinding).new()
     commands := Vec(StartupCommand).new()
 namespace:
     capture := proc() returns TiledStartupSnapshot {
-        mut snapshot := TiledStartupSnapshot(settings = startup.tiled_options())
+        mut snapshot := TiledStartupSnapshot(settings = startup.tiled_options(), epoch = startup.tiled_declaration_epoch())
         for i in 0..startup.tiled_binding_count() { snapshot.bindings.push(own startup.tiled_binding(i)) }
         for i in 0..startup.tiled_command_count() { snapshot.commands.push(own startup.tiled_command_at(i)) }
         return snapshot
@@ -78,8 +79,7 @@ namespace:
     restore := proc(snapshot: TiledStartupSnapshot) {
         startup.tiled_reset(); startup.tiled_configure(snapshot.settings)
         for command : StartupCommand in snapshot.commands {
-            if command.general { startup.tiled_command(command.name, command.symbol) }
-            else { startup.tiled_text_command(command.name, command.symbol) }
+            startup.tiled_restore_command(command)
         }
         for binding : StartupBinding in snapshot.bindings {
             if binding.remove { startup.tiled_unbind(binding.map, binding.keys) }
@@ -113,6 +113,8 @@ TiledConfiguration := struct {
     path := ""
     sdk := ""
     vm := TiledVmOwner(vm = TilVm.new(""))
+    snapshot := TiledStartupSnapshot()
+    runtime_changed := false
 namespace:
     priv clone := func(_loader: TiledConfiguration) returns TiledConfiguration { panic("configuration VMs cannot be cloned") }
     prepare := proc(loader: TiledConfiguration) returns TiledConfigCandidate {
@@ -142,9 +144,67 @@ namespace:
     adopt := proc(mut loader: TiledConfiguration, mut config: TiledConfig, mut guests: EditorGuestCommands, own mut candidate: TiledConfigCandidate) {
         assert(candidate.error.is_none())
         candidate.snapshot.restore()
+        loader.snapshot = TiledStartupSnapshot.capture()
         guests.clear() // Release old callbacks before their VM.
         swap(TiledVmOwner, loader.vm, candidate.vm)
         swap(EditorGuestCommands, guests, candidate.guests)
         swap(TiledConfig, config, candidate.config)
+    }
+    invoke := proc(mut loader: TiledConfiguration, mut config: TiledConfig, mut guests: EditorGuestCommands,
+        name: Str, mut editor: EditorState, prompting: Bool, mut message: Str) returns Bool {
+        loader.runtime_changed = false
+        if !guests.invoke(name, editor, prompting, message) { return false }
+        if guests.failed {
+            loader.snapshot.restore(); loader.snapshot = TiledStartupSnapshot.capture(); return true
+        }
+        if loader.snapshot.epoch == startup.tiled_declaration_epoch() { return true }
+        proposed := TiledStartupSnapshot.capture(); mut updates := EditorGuestCommands()
+        mut keys := config.commands.keys.clone()
+        tiled_resolve_runtime(loader.vm.vm, loader.path, config.commands.keys, guests, loader.snapshot, proposed, keys, updates)?
+        catch (err: TilVmError) {
+            loader.snapshot.restore(); loader.snapshot = TiledStartupSnapshot.capture()
+            message = guest_command_error("Runtime registration", err); return true
+        }
+        loader.runtime_changed = updates.entries.len() > 0 || proposed.bindings.len() != loader.snapshot.bindings.len()
+        for entry: EditorGuestCommand in updates.entries { guests.put(own entry.clone()) }
+        config.commands.keys = keys; loader.snapshot = proposed
+        return true
+    }
+}
+
+priv tiled_runtime_error := func(path: Str, message: Str) returns TilVmError {
+    mut error := TilVmError(phase = "runtime registration")
+    error.diagnostics.push(own TilVmDiagnostic(path = path.clone(), message = message.clone())); return error
+}
+priv tiled_resolve_runtime := proc(mut vm: TilVm, path: Str, current: Keymaps, guests: EditorGuestCommands,
+    previous: TiledStartupSnapshot, proposed: TiledStartupSnapshot, mut keys: Keymaps, mut updates: EditorGuestCommands) throws TilVmError {
+    if proposed.bindings.len() < previous.bindings.len() { throw tiled_runtime_error(path, "Runtime registration cannot reset declarations; use reload-config") }
+    for i in 0..previous.bindings.len() {
+        a := previous.bindings[i].clone(); b := proposed.bindings[i].clone()
+        if a.map != b.map || a.keys != b.keys || a.command != b.command || a.repeat != b.repeat || a.remove != b.remove {
+            throw tiled_runtime_error(path, "Runtime registration cannot replace declaration history; use bind/unbind")
+        }
+    }
+    for old: StartupCommand in previous.commands {
+        mut found := false; for command: StartupCommand in proposed.commands { if old.name == command.name { found = true; break } }
+        if !found { throw tiled_runtime_error(path, "Runtime registration cannot remove commands; use reload-config") }
+    }
+    for command: StartupCommand in proposed.commands {
+        mut existing := false; mut unchanged := false
+        for entry: EditorGuestCommand in guests.entries { if entry.name == command.name { existing = true; break } }
+        if command.name.len() == 0 || (current.known(command.name) && !existing) {
+            throw tiled_runtime_error(path, format("Guest command name is empty or reserved: ", command.name))
+        }
+        for old: StartupCommand in previous.commands {
+            if old.name == command.name && old.symbol == command.symbol && old.general == command.general && old.revision == command.revision { unchanged = true; break }
+        }
+        if !unchanged { updates.add(vm, command.name, command.symbol, command.general)? }
+        keys.declare(command.name)
+    }
+    for i in previous.bindings.len()..proposed.bindings.len() {
+        binding := proposed.bindings[i].clone()
+        error := keys.binding_error(binding.map, binding.keys, binding.command, binding.repeat, binding.remove)
+        if error.len() > 0 { throw tiled_runtime_error(path, error) }
+        if binding.remove { keys.unbind(binding.map, binding.keys) } else { keys.bind(binding.map, binding.keys, binding.command, binding.repeat) }
     }
 }

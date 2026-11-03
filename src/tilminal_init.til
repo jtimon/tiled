@@ -22,24 +22,31 @@ namespace:
 }
 TilminalGuestCommands := struct {
     entries := Vec(TilminalGuestCommand).new()
+    failed := false
 namespace:
     names := func(commands: TilminalGuestCommands) returns Vec(Str) {
         mut names := Vec(Str).new(); for command : TilminalGuestCommand in commands.entries { names.push(own command.name.clone()) }; return names
+    }
+    put := func(mut commands: TilminalGuestCommands, own entry: TilminalGuestCommand) {
+        for i in 0..commands.entries.len() { if commands.entries[i].name == entry.name { commands.entries.set(i, own entry)!; return } }
+        commands.entries.push(own entry)
     }
     add := proc(mut commands: TilminalGuestCommands, mut vm: TilVm, name: Str, symbol: Str) throws TilVmError {
         mut callback := TilVmCallback(); mut throwing := false
         callback = vm.lookup(symbol)?
         catch (_plain: TilVmError) { callback = vm.lookup(symbol, TilminalGuestAction)?; throwing = true }
-        commands.entries.push(own TilminalGuestCommand(name = name.clone(), callback = callback, throwing = throwing))
+        commands.put(own TilminalGuestCommand(name = name.clone(), callback = callback, throwing = throwing))
     }
     invoke := proc(mut commands: TilminalGuestCommands, name: Str, prompting: Bool, mut message: Str) returns Bool {
+        commands.failed = false
         for i in 0..commands.entries.len() {
             ref mut command : TilminalGuestCommand = commands.entries[i]
             if command.name != name { continue }
             if prompting { message = format("Unavailable in command prompt: ", name); return true }
             command.call()?
-            catch (err: TilminalError) { message = format(name, ": ", err.message); println(message); return true }
+            catch (err: TilminalError) { commands.failed = true; message = format(name, ": ", err.message); println(message); return true }
             catch (err: TilVmError) {
+                commands.failed = true
                 println(err.to_str()); message = format(name, ": ", err.phase)
                 for diagnostic : TilVmDiagnostic in err.diagnostics { message = format(name, ": ", diagnostic.message); break }
                 return true
@@ -50,19 +57,20 @@ namespace:
     }
 }
 TilminalStartupSnapshot := struct {
+    epoch: I64 = 0
     settings := TerminalSettings(session = TerminalSessionSettings())
     bindings := Vec(TerminalBinding).new()
     commands := Vec(TerminalCommand).new()
 namespace:
     capture := proc() returns TilminalStartupSnapshot {
-        mut snapshot := TilminalStartupSnapshot(settings = startup.tilminal_options())
+        mut snapshot := TilminalStartupSnapshot(settings = startup.tilminal_options(), epoch = startup.tilminal_declaration_epoch())
         for i in 0..startup.tilminal_binding_count() { snapshot.bindings.push(own startup.tilminal_binding_at(i)) }
         for i in 0..startup.tilminal_command_count() { snapshot.commands.push(own startup.tilminal_command_at(i)) }
         return snapshot
     }
     restore := proc(snapshot: TilminalStartupSnapshot) {
         startup.tilminal_reset(); startup.tilminal_configure(snapshot.settings)
-        for command : TerminalCommand in snapshot.commands { startup.tilminal_command(command.name, command.symbol) }
+        for command : TerminalCommand in snapshot.commands { startup.tilminal_restore_command(command) }
         for binding : TerminalBinding in snapshot.bindings {
             if binding.remove { startup.tilminal_unbind(binding.map, binding.keys) } else { startup.tilminal_bind(binding.map, binding.keys, binding.command, binding.repeat) }
         }
@@ -114,6 +122,8 @@ TilminalConfiguration := struct {
     path := ""
     sdk := ""
     vm := GuestVmOwner(vm = TilVm.new(""))
+    snapshot := TilminalStartupSnapshot()
+    runtime_changed := false
 namespace:
     priv clone := func(_loader: TilminalConfiguration) returns TilminalConfiguration { panic("configuration VMs cannot be cloned") }
     prepare := proc(loader: TilminalConfiguration) returns TilminalConfigCandidate {
@@ -128,6 +138,65 @@ namespace:
     }
     adopt := proc(mut loader: TilminalConfiguration, mut config: TilminalConfig, mut guests: TilminalGuestCommands, own mut candidate: TilminalConfigCandidate) {
         assert(candidate.error.is_none()); candidate.snapshot.restore(); guests.entries.clear()
+        loader.snapshot = TilminalStartupSnapshot.capture()
         swap(GuestVmOwner, loader.vm, candidate.vm); swap(TilminalConfig, config, candidate.config); swap(TilminalGuestCommands, guests, candidate.guests)
+    }
+    invoke := proc(mut loader: TilminalConfiguration, mut config: TilminalConfig, mut guests: TilminalGuestCommands,
+        name: Str, prompting: Bool, mut message: Str) returns Bool {
+        loader.runtime_changed = false
+        if !guests.invoke(name, prompting, message) { return false }
+        if guests.failed {
+            loader.snapshot.restore(); loader.snapshot = TilminalStartupSnapshot.capture(); return true
+        }
+        if loader.snapshot.epoch == startup.tilminal_declaration_epoch() { return true }
+        proposed := TilminalStartupSnapshot.capture(); mut updates := TilminalGuestCommands(); mut keys := config.commands.keys.clone()
+        tilminal_resolve_runtime(loader.vm.vm, loader.path, config.commands.keys, guests, loader.snapshot, proposed, keys, updates)?
+        catch (err: TilVmError) {
+            loader.snapshot.restore(); loader.snapshot = TilminalStartupSnapshot.capture()
+            println(err.to_str()); message = "Runtime registration failed"
+            for diagnostic: TilVmDiagnostic in err.diagnostics { message = format("Runtime registration: ", diagnostic.message); break }
+            return true
+        }
+        loader.runtime_changed = updates.entries.len() > 0 || proposed.bindings.len() != loader.snapshot.bindings.len()
+        for entry: TilminalGuestCommand in updates.entries { guests.put(own entry.clone()) }
+        config.commands.keys = keys; loader.snapshot = proposed
+        return true
+    }
+}
+
+priv tilminal_runtime_error := func(path: Str, message: Str) returns TilVmError {
+    mut error := TilVmError(phase = "runtime registration")
+    error.diagnostics.push(own TilVmDiagnostic(path = path.clone(), message = message.clone())); return error
+}
+priv tilminal_resolve_runtime := proc(mut vm: TilVm, path: Str, current: Keymaps, guests: TilminalGuestCommands,
+    previous: TilminalStartupSnapshot, proposed: TilminalStartupSnapshot, mut keys: Keymaps, mut updates: TilminalGuestCommands) throws TilVmError {
+    if proposed.bindings.len() < previous.bindings.len() { throw tilminal_runtime_error(path, "Runtime registration cannot reset declarations; use reload-config") }
+    for i in 0..previous.bindings.len() {
+        a := previous.bindings[i].clone(); b := proposed.bindings[i].clone()
+        if a.map != b.map || a.keys != b.keys || a.command != b.command || a.repeat != b.repeat || a.remove != b.remove {
+            throw tilminal_runtime_error(path, "Runtime registration cannot replace declaration history; use bind/unbind")
+        }
+    }
+    for old: TerminalCommand in previous.commands {
+        mut found := false; for command: TerminalCommand in proposed.commands { if old.name == command.name { found = true; break } }
+        if !found { throw tilminal_runtime_error(path, "Runtime registration cannot remove commands; use reload-config") }
+    }
+    for command: TerminalCommand in proposed.commands {
+        mut existing := false; mut unchanged := false
+        for entry: TilminalGuestCommand in guests.entries { if entry.name == command.name { existing = true; break } }
+        if command.name.len() == 0 || (current.known(command.name) && !existing) {
+            throw tilminal_runtime_error(path, format("Guest command name is empty or reserved: ", command.name))
+        }
+        for old: TerminalCommand in previous.commands {
+            if old.name == command.name && old.symbol == command.symbol && old.revision == command.revision { unchanged = true; break }
+        }
+        if !unchanged { updates.add(vm, command.name, command.symbol)? }
+        keys.declare(command.name)
+    }
+    for i in previous.bindings.len()..proposed.bindings.len() {
+        binding := proposed.bindings[i].clone()
+        error := keys.binding_error(binding.map, binding.keys, binding.command, binding.repeat, binding.remove)
+        if error.len() > 0 { throw tilminal_runtime_error(path, error) }
+        if binding.remove { keys.unbind(binding.map, binding.keys) } else { keys.bind(binding.map, binding.keys, binding.command, binding.repeat) }
     }
 }

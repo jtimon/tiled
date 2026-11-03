@@ -116,6 +116,16 @@ EditorFrameUI := struct {
     wheel := WheelSteps()
 }
 
+editor_command_maps_changed := func(mut frames: Vec(EditorFrameUI), active: USize, mut keys: KeyState,
+    mut discovery: CommandDiscovery, maps: Keymaps, custom: Vec(Str), text_commands: Vec(Str), general_commands: Vec(Str)) {
+    keys.cancel(); discovery.registry_changed(maps, custom, text_commands, general_commands)
+    for i in 0..frames.len() {
+        if i == active || !frames[i].surface.active { continue }
+        ref mut other: EditorFrameUI = frames[i]
+        other.keys.cancel(); other.discovery.registry_changed(maps, custom, text_commands, general_commands)
+    }
+}
+
 frame_snapshot := proc(surface: FrameSurface) returns SessionFrame {
     rect := surface.geometry()
     return SessionFrame(x = rect.x.cast(I64), y = rect.y.cast(I64), width = rect.width.cast(I64), height = rect.height.cast(I64),

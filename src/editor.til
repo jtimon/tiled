@@ -652,8 +652,12 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 editor.begin_edit_command(command, command == "backspace" || command == "delete")
                 if undo_prompt.mini.active && command != "execute-command" && command != "describe-key" && command != "quit" {
                     status_msg = undo_prompt.command(editor, command, command_key(command), command_mods.band(1) != 0)
-                } else if guests.invoke(command, editor, prompting, status_msg) {
+                } else if loader.invoke(config, guests, command, editor, prompting, status_msg) {
                     status_timer = 5000
+                    if loader.runtime_changed {
+                        editor_command_maps_changed(frame_ui, frame_id, key_state, discovery, config.commands.keys,
+                            config.commands.user_names(), guests.context_names(false), guests.context_names(true))
+                    }
                 } else if config.commands.invoke(command, editor) {
                     // Registered Til callbacks take precedence over built-ins.
                 } else if command == "execute-command" || command == "describe-key" {
