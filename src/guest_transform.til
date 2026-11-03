@@ -2,7 +2,8 @@ mode lib
 import("std/tilvm")
 import("editor_model")
 
-// Small embedding seam: the guest receives a text snapshot, never EditorState.
+// Small embedding seam: the guest borrows a call-local copied selection packet,
+// never EditorState. It must clone input text to retain it beyond the call.
 // The caller owns the VM; this retained callback must be destroyed before it.
 GuestTextTransform := proc(Str) returns Str
 EditorGuestSelection := struct { text : Str; start : USize; count : USize }
@@ -31,6 +32,8 @@ editor_apply_guest_transform := proc(mut callback: TilVmCallback, name: Str, mut
     if selection.is_none() { return false }
     selected := selection.unwrap()
     mut arguments := Tuple.new()
+    // Keep this application snapshot explicit: the SDK borrows Tuple elements
+    // directly. The packet stays stable through invocation and result copying.
     arguments.push(Str, own selected.text.clone())
     result := callback.call(arguments)?
     ref replacement : Str = result.get(0)

@@ -68,6 +68,9 @@ uncaught guest panic. Panic/exit/evaluation failures retain their separate
 =TilVmError= diagnostics, and subsequent calls can reuse the same callback/VM.
 
 Selected-text transform commands retain their stronger snapshot behavior:
+the application copies the selection into a call-local Tuple which remains
+stable until the SDK has copied the result. Guest parameters borrow that packet;
+clone input text when retaining it beyond invocation. Independently of the SDK,
 direct buffer writes are rejected while such a callback runs, so it cannot
 invalidate the range that will receive its returned text. Buffer reads are
 allowed. The write mode is restored on both success and failure.

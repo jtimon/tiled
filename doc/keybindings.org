@@ -55,7 +55,8 @@ user init registers retained =proc()= / =proc() throws TilminalError= commands
 through =tilminal_command(name, symbol)= and its [[file:tilminal-config.org][checked live terminal API]]. Tiled's
 interpreted init registers selected-text guest commands through =tiled_text_command(name, symbol)=.
 Their callbacks have the checked signature =proc(Str) returns Str=; they receive
-a snapshot and return a replacement. See [[file:tilvm.org][the live guest-command example]].
+a call-local copied selection and return a replacement. Clone input text to
+retain it beyond the callback. See [[file:tilvm.org][the live guest-command example]].
 =tiled_command(name, symbol)= instead registers a zero-argument, no-result
 command. It can use the [[file:live-buffers.org][live buffer API]] without a selection. Both kinds are
 restricted to text context; general commands remain available when no region exists.

@@ -54,5 +54,5 @@ main := proc() {
         catch (err: TilVmError) { rejected = err.to_str().contains("shared callback argument schema") }
         assert(rejected); own bad_guests.delete(); own bad_vm.delete()
     }
-    println("PASS: shared tagged enum arguments/results, Str/record payload ownership, mut copy-back on success/errors, typed enum/native errors and schema validation with real live-buffer calls")
+    println("PASS: shared tagged enum arguments/results, Str/record payload ownership, borrowed mutation on success/errors, typed enum/native errors and schema validation with real live-buffer calls")
 }

@@ -46,5 +46,5 @@ main := proc() {
     ref empty: Str = saved[0].get(0); assert(empty == "prefix+!?")
     ref large: Str = saved[1].get(0); assert(large.starts_with("prefix+é界") && large.ends_with("!?"))
     assert(kept.message == "prefix+partial")
-    println("PASS: variadic retained live-buffer callbacks, empty/large Unicode tails, fixed/keyword copy-back, partial-edit undo, pre-execution type rejection and post-VM ownership")
+    println("PASS: variadic retained live-buffer callbacks, empty/large Unicode tails, fixed/keyword borrowed mutation, partial-edit undo, pre-execution type rejection and post-VM ownership")
 }

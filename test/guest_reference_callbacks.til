@@ -1,0 +1,112 @@
+mode gui
+import("../src/tiled_init")
+import("../gen/tiled_runtime")
+
+BufferBorrowValue := struct { text := ""; edits: I32 = 0 }
+BufferBorrowView := enum { None, Some: ref BufferBorrowValue }
+BufferCounterView := enum { None, Some: ref I64 }
+BufferBorrowPacket := struct { label := ""; ref text: Str; ref value: BufferBorrowValue; view := BufferBorrowView.None }
+BufferBorrowFailure := enum { Empty, Packet: BufferBorrowPacket }
+BorrowBuffer := proc(own mut BufferBorrowPacket, I64) returns BufferBorrowPacket throws BufferBorrowFailure, TiledBufferError
+ReadBorrowedBuffer := func() returns BufferBorrowPacket
+ObserveCounter := proc(mut I64, BufferCounterView) returns I64
+ViewBuffer := func(BufferBorrowValue) returns BufferBorrowView
+InspectBorrowed := proc(values: ..BufferBorrowPacket, options: ...) returns Str
+OwnedBufferChoice := enum { None, Some: BufferBorrowValue }
+
+main := proc() {
+    root := format(get_cwd_str(), "/tmp/guest-references-", process_id().to_str()); assert(mkdir_p(root) == 0)
+    path := format(root, "/init.til")
+    File.writefile(path, format("mode lib\n",
+        "BufferBorrowValue := struct { text := \"\"; edits: I32 = 0 }\n",
+        "BufferBorrowView := enum { None, Some: ref BufferBorrowValue }\nBufferCounterView := enum { None, Some: ref I64 }\n",
+        "BufferBorrowPacket := struct { label := \"\"; ref text: Str; ref value: BufferBorrowValue; view := BufferBorrowView.None }\n",
+        "BufferBorrowFailure := enum { Empty, Packet: BufferBorrowPacket }\nmut saved := Option(BufferBorrowPacket).None\n",
+        "borrow_buffer := proc(own mut packet: BufferBorrowPacket, action: I64) returns BufferBorrowPacket throws BufferBorrowFailure, TiledBufferError {\n",
+        "ref mut text: Str = packet.text; ref mut value: BufferBorrowValue = packet.value; text.push_str(\"!\"); value.edits++; value.text = format(value.text, \"+\");\n",
+        "packet.label = \"guest label\"; packet.view = BufferBorrowView.Some(value); saved = Option(BufferBorrowPacket).Some(packet.clone());\n",
+        "tiled_buffer_insert(tiled_current_buffer()?, format(text, \"/\", value.text))?; if action == 1 { throw BufferBorrowFailure.Packet(packet.clone()) }; return packet.clone() }\n",
+        "read_borrowed := func() returns BufferBorrowPacket { return saved.unwrap() }\n",
+        "observe := proc(mut count: I64, mirror: BufferCounterView) returns I64 { noop_proc(); count = count + 2; switch mirror { case .Some(other): assert(other == count); return other.clone(); case: return -1 } }\n",
+        "view_buffer := func(value: BufferBorrowValue) returns BufferBorrowView { return BufferBorrowView.Some(value) }\n",
+        "inspect := proc(values: ..BufferBorrowPacket, options: ...) returns Str { noop_proc(); ref packet: BufferBorrowPacket = values[0]; ref text: Str = packet.text; ref value: BufferBorrowValue = packet.value; ref view: BufferBorrowView = options.get(\"view\");\n",
+        "switch view { case .Some(other): assert(ptr_eq(other, value)); case: panic(\"missing borrowed keyword\") }; return format(packet.label, \":\", text, \":\", value.text) }\n",
+        "init := proc() { noop_proc() }\n"))
+    mut vm := TilVm.new(TILED_SDK); mut guests := EditorGuestCommands()
+    failure := tiled_load_init(vm, guests, path); if failure.is_some() { panic(failure.unwrap().to_str()) }
+    live_editor_begin("", "base")
+    mut observe := vm.lookup("observe", ObserveCounter)!
+    mut aliases := Tuple.new(); aliases.push(I64, own 8); aliases.push(BufferCounterView, own BufferCounterView.None)
+    // Finish packing before borrowing any Tuple element; growing it can move storage.
+    ref count: I64 = aliases.get(0); ref mut mirror: BufferCounterView = aliases.get(1)
+    move(BufferCounterView, mirror, own BufferCounterView.Some(count))
+    observed := observe.call(aliases)!; ref seen: I64 = observed.get(0)
+    assert(seen == 10 && count == 10) // The guest observed the mutation during the call.
+
+    mut view_buffer := vm.lookup("view_buffer", ViewBuffer)!
+    mut packet_owner := Tuple.new(); packet_owner.push(BufferBorrowValue, own BufferBorrowValue(text = "packet"))
+    packet_view := view_buffer.call(packet_owner)!
+    ref mut packet_value: BufferBorrowValue = packet_owner.get(0); packet_value.edits = 7
+
+    mut text := Str.with_capacity(64); text.push_str("host text")
+    mut value := BufferBorrowValue(text = format("host", " value"))
+    mut arguments := Tuple.new()
+    arguments.push(BufferBorrowPacket, own BufferBorrowPacket(label = "host label", text = text, value = value))
+    arguments.push(I64, own 0)
+    mut edit := vm.lookup("borrow_buffer", BorrowBuffer)!
+    result := call_throwing(BorrowBuffer)(edit, arguments)!
+    ref original: BufferBorrowPacket = arguments.get(0)
+    assert(original.label == "host label" && text == "host text!" && value.text == "host value+" && value.edits == 1)
+    assert(live_editor_state().buffers[0].text == "host text!/host value+base")
+    assert(live_editor_state().undo_edit() && live_editor_state().buffers[0].text == "base")
+
+    mut error_arguments := Tuple.new()
+    error_arguments.push(BufferBorrowPacket, own original.clone()); error_arguments.push(I64, own 1)
+    mut kept := BufferBorrowFailure.Empty; mut caught := false
+    call_throwing(BorrowBuffer)(edit, error_arguments)?
+    catch (err: BufferBorrowFailure) { kept = err.clone(); caught = true }
+    catch (err: TiledBufferError) { panic(err.message) }
+    catch (err: TilVmError) { panic(err.to_str()) }
+    assert(caught && text == "host text!!" && value.edits == 2)
+    assert(live_editor_state().undo_edit() && live_editor_state().buffers[0].text == "base")
+    mut read := vm.lookup("read_borrowed", ReadBorrowedBuffer)!; retained := read.call()!
+    mut inspect := vm.lookup("inspect", InspectBorrowed)!
+    mut tail := Tuple.new(); tail.push(BufferBorrowPacket, own original.clone())
+    mut keywords := KwargsMap.new(); keywords.set("view", "BufferBorrowView", BufferBorrowView.size(), own BufferBorrowView.Some(value))
+    summary := inspect.call(tail, keywords = keywords)!; ref summary_text: Str = summary.get(0)
+    assert(summary_text == "host label:host text!!:host value++")
+    own inspect.delete(); own read.delete(); own edit.delete(); own view_buffer.delete(); own observe.delete()
+    own guests.delete(); own vm.delete(); live_editor_close()
+
+    // Only the carriers belong to results/errors. All borrowed owners stay live
+    // through these post-VM uses, including the packet behind a returned view.
+    ref returned: BufferBorrowPacket = result.get(0); ref stored: BufferBorrowPacket = retained.get(0)
+    ref returned_text: Str = returned.text; ref returned_value: BufferBorrowValue = returned.value
+    assert(ptr_eq(returned_text, text) && ptr_eq(returned_value, value) && returned.label == "guest label")
+    ref retained_text: Str = stored.text; assert(ptr_eq(retained_text, text))
+    text.push_str(" later"); value.edits = 99
+    assert(returned_text == "host text!! later" && returned_value.edits == 99)
+    switch returned.view {
+    case .Some(borrowed): assert(ptr_eq(borrowed, value) && borrowed.edits == 99)
+    case: panic("missing nested returned borrow")
+    }
+    switch kept {
+    case .Packet(error):
+        ref error_text: Str = error.text; assert(ptr_eq(error_text, text) && error_text == text && error.label == "guest label")
+    case: panic("missing borrowed declared error")
+    }
+    ref borrowed_view: BufferBorrowView = packet_view.get(0)
+    switch borrowed_view {
+    case .Some(borrowed): assert(ptr_eq(borrowed, packet_value) && borrowed.text == "packet" && borrowed.edits == 7)
+    case: panic("missing packet borrow")
+    }
+    assert(summary_text == "host label:host text!!:host value++") // This returned Str owns its bytes.
+    assert(text == "host text!! later" && value.edits == 99 && packet_owner.len() == 1 && aliases.len() == 2)
+
+    // The installed C emitter must replace the owner slot, not rebind this alias (#466).
+    mut slots := Array(OwnedBufferChoice).new(1)
+    slots[0] = OwnedBufferChoice.Some(BufferBorrowValue(text = format("owned", " payload")))
+    ref mut slot: OwnedBufferChoice = slots[0]; slot = OwnedBufferChoice.None
+    assert(slots[0].is(OwnedBufferChoice.None))
+    println("PASS: ordinary callback aliasing, owned-carrier isolation, nested/variadic/keyword borrows, live edits/undo, borrowed results/errors after VM teardown with live owners, and enum slot replacement")
+}

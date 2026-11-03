@@ -79,6 +79,13 @@ bridges remain compatible; the upgrade required dependency/verification records
 rather than a host API change. Compiler-side FASM/JNI and test-organization
 changes are outside these C-host checks. See [[file:../issues/fixed/54.org][the reassessment record]].
 
+Installed =e9c9d59e7= changes callback borrowing to ordinary ref/own semantics:
+borrowed fixed arguments alias the caller's Tuple, while copied carriers retain
+their nested borrows. The selected-text adapter keeps its explicit application
+snapshot and call-local packet lifetime. See [[file:tilvm.org][callback ownership and verification]]
+and [[file:../issues/fixed/56.org][the upgrade record]] for the new alias/lifetime checks, native bridges,
+runtime registration/reload and relocated application verification.
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

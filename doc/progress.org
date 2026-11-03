@@ -4,6 +4,13 @@
 
 ** Implemented and exercised
 
+- Installed Til =e9c9d59e7= uses ordinary callback borrowing: fixed ref arguments
+  alias caller packets, while returned/copied carriers preserve nested borrowed
+  lifetimes. The editor still supplies its own copied selection packet. New
+  ASAN checks cover immediate alias visibility, borrowed results/errors with
+  live host owners, live edits/undo and the enum-reference slot replacement fix.
+  See [[file:tilvm.org][the callback contract]] and [[file:../issues/fixed/56.org][verification]].
+
 - Both hosts now adopt [[file:keybindings.org][guest command registrations and bind/unbind changes]]
   after successful running callbacks. Validation is atomic; self/same-symbol
   replacement keeps VM ownership safe, unchanged callbacks retain captures,

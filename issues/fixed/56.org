@@ -1,0 +1,56 @@
+# priority: medium
+# category: backends
+** FIXED #56 Adapt and verify ordinary callback borrowing with the installed Til SDK
+
+Resolution:
+- Reviewed the installed e9c9d59e7 changes, especially callback direct borrowing,
+  owned-content copies with preserved nested borrows, removal of the VM-cell
+  whitelist/copy-back phase, and the C enum-reference slot replacement fix (#466).
+- Confirmed that the application's general commands have no input arguments,
+  and selected-text transforms already create their own copied selection Tuple.
+  That call-local packet stays stable through invocation/result materialization;
+  no implicit SDK snapshot is needed to protect the live buffer. Clarified the
+  adapter's input-retention contract and retained the explicit copy.
+- Updated current callback documentation and test descriptions: borrowed writes
+  are immediate, copied carriers do not own their referents, writable Str storage
+  follows ordinary rules, and input/host/guest owners must outlive borrowed uses.
+  The application registries still expose their existing zero-argument/Str APIs.
+- Added a downstream ASAN integration check with live buffer edits/undo for
+  immediate alias visibility, own-carrier isolation, non-I64 and nested/erased
+  borrows, and returned/declared-error references used after VM teardown while
+  their host owners remain alive. It also observes the original owning enum
+  array slot after namespace-variant replacement through a reference.
+
+Verification (installed Til 0.0.1-e9c9d59e7, default compact C layout):
+- ./make.til built both hosts and matching terminal/startup libraries.
+- guest_reference_callbacks passed ASAN with empty runtime PATH: direct alias
+  mutation, host Str/record borrows, variadic/keyword carriers, live edits/undo,
+  retained/returned/error borrows, post-VM owned Str contents and enum slot fix.
+- ASAN guest_nested_callbacks, guest_variadic_callbacks, guest_enum_callbacks
+  and runtime_commands_model passed, including panic/exit/error recovery and
+  runtime self/same-symbol replacement, rollback and reload ownership.
+- guest_transform passed its native ASAN child with empty runtime PATH, capture
+  cloning/retention, selection/undo, errors and teardown. ASAN init_model,
+  config_reload_model and tilminal_init_model passed snapshot/diagnostic paths,
+  candidate rollback and live-terminal/VM ownership.
+- ASAN session_store, autorevert and terminal_session passed native Str/session
+  bridges, PTYs, large input/output, cwd/env/signals and the installed Til REPL.
+- Real frames_gui and unicode_gui passed shared rendering/input/undo/sessions
+  and Unicode/grapheme/clipboard/filename/prompt behavior in private Xvfb/HOME.
+- install_gui passed both relocated compact applications after removal of
+  private compiler/SDK/build inputs, including the runtime-registration driver
+  for both binaries, startup/reload, Unicode/SVG/undo and terminal preservation.
+- No current host integration failure requiring an upstream report was found.
+  Compiler FASM/JNI/SIMD expansion is not claimed by these C-host checks.
+  Personal configuration and checkpoints were not changed.
+
+Reassess installed 0.0.1-e9c9d59e7 after 742677606. The callback bridge now
+uses ordinary ref/own semantics: borrowed fixed arguments alias Tuple elements,
+owned carriers copy owned contents, and nested references retain their original
+owners. Verify the application adapters and runtime registration/reload lifetime
+against that contract, update stale snapshot/copy-back documentation, and add
+focused checks for same-call alias visibility and valid borrowed result/error
+lifetimes alongside live editor calls.
+
+Also rebuild both compact hosts and exercise the native string bridges,
+enum-reference replacement fix, frames/Unicode and relocated runtime assets.

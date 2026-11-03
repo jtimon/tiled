@@ -152,7 +152,7 @@ catch (err: TilVmError) { println(err.to_str()) }
 User registration remains =tiled_command(name, symbol)=. See [[file:live-buffers.org][the checked command
 example]]. Completed native edits remain one undo group on failure; typed errors
 do not imply rollback. Callback handles still die before their VM, and returned
-error values remain usable after teardown. The selected-text registry's contract
+owned error contents remain usable after teardown. The selected-text registry's contract
 is =proc(Str) returns Str=.
 
 For direct TilVm calls with multiple declared errors, pass the full named
@@ -175,13 +175,26 @@ can contain records/enums, enums can contain supported records/enums, and owned
 optional enum boxes can close a recursive type graph. Validation checks every
 distinct schema, including fields after recursive edges.
 
-Boundary copies preserve strings, active enum payloads and owned optional boxes
-independently of guest storage. Mutable arguments copy back on success and
-failure; owned arguments have isolated copy-in semantics. Borrowed returned values
-are still copied into owned host results. Values/errors remain usable after
-callback/VM teardown. Raw/reference fields and reference/function enum payloads
-remain outside this value-schema boundary; arbitrary pointer graphs/containers
-are not implied by recursive schema support.
+Installed =e9c9d59e7= applies ordinary Til ownership at this boundary. Borrowed
+fixed parameters alias their input Tuple elements directly; mutable writes are
+visible during the call and persist on success, declared throw, panic or exit.
+Ordinary Str mutability applies: borrowing a literal/view does not make it
+writable storage for in-place operations such as =push_str=.
+There is no deferred mutation copy-back. Owned/value arguments consume copies
+of owned contents. Results/errors also copy owned strings, active payloads and
+optional boxes, while nested reference fields/payloads continue borrowing their
+original referents. Owning or cloning the carrier does not own those referents.
+
+Typed references to supported scalars, Str, records and enums are supported in
+nested arguments, variadic/keyword carriers, results and declared errors. The
+caller must keep every referent owner alive for its uses, including retention.
+Finish packing a Tuple before borrowing its elements, and do not grow/remove
+elements while guest/returned references to those elements remain live. A host
+reference can outlive the VM if its host owner survives; a reference to guest
+storage requires that guest owner/VM to survive. Schema validation does not
+prove address lifetimes. Explicit owned-pointer record fields, raw Dynamic
+pointer fields and callable payloads remain outside this marshaller.
+
 Tiled's command registry checks its specific shared =TiledBufferError=
 contract; arbitrary additional error types are not part of =tiled_command=
 registration. The native buffer dispatcher continues to return reply values so
@@ -201,7 +214,7 @@ env PATH= ./tmp/check_guest_multiple_errors
 #+end_src
 
 =test/guest_enum_callbacks.til= verifies explicit U8 enum tags, empty/Str/record
-variants, argument/result ownership after VM teardown, mutable copy-back on
+variants, owned argument/result contents after VM teardown, borrowed mutation on
 success and failure, declared enum/native errors and tag/record schema rejection.
 The throwing callback reads the actual live buffer through Tiled's checked API.
 This verifies the SDK boundary; the production command registration contracts
@@ -215,7 +228,7 @@ env PATH= ./tmp/guest_enum_callbacks
 =test/guest_nested_callbacks.til= verifies the expanded boundary with real
 live-buffer reads and native errors, nested records/enums (including a narrow
 tag next to scalar fields), recursive owned chains in arguments/results/errors,
-active-payload replacement, literal/view/native strings, mutable copy-back through
+active-payload replacement, literal/view/native strings, borrowed mutation through
 declared errors/panic/exit, owned/borrowed signatures, recovery and post-VM
 lifetimes. It rejects deep field/tag/reference mismatches in arguments, results
 and declared errors, including a field after a recursive edge. The production
@@ -228,10 +241,10 @@ env PATH= ./tmp/guest_nested_callbacks
 
 The installed SDK also supports variadic retained signatures. Checked host
 tuples contain the fixed arguments, flattened tail elements, then explicit
-trailing keyword slots; mutable fixed/keyword values copy back as usual.
+trailing keyword slots; mutable fixed/keyword parameters borrow those slots directly.
 =test/guest_variadic_callbacks.til= exercises a live-buffer operation with empty
 and 70-element Unicode tails, type rejection before guest execution, successful
-and failed partial edits/undo, copy-back and owned results/errors after VM teardown.
+and failed partial edits/undo, borrowed mutation and owned results/errors after VM teardown.
 The zero-argument application command registries retain their existing contracts.
 
 With installed =b14d7825a= (Til #313), these variadic and nested/recursive
@@ -239,13 +252,24 @@ checks pass under ASAN in both =--usize=32= compact and =--usize=64= native
 host/library configurations. A VM and its prebuilt Til libraries must use the
 same layout; rebuild the complete native API/runtime set when changing width.
 The compact case verifies process-shared cage ownership across live API calls,
-mutable copy-back and results/errors retained after VM teardown. Reference and
+mutable argument effects and owned results/errors retained after VM teardown. Reference and
 foreign C pointers retain their native representation; compact owned-field
 storage is not a promise of arbitrary 32-bit native ABI pointers.
 
 #+begin_src sh
 til build --asan -o tmp/guest_variadic_callbacks -c tmp/guest_variadic_callbacks.c test/guest_variadic_callbacks.til
 env PATH= ./tmp/guest_variadic_callbacks
+#+end_src
+
+=test/guest_reference_callbacks.til= verifies the ordinary-borrow contract with
+same-call alias visibility, owned-carrier field isolation, nested/variadic/keyword
+borrows, actual live-buffer edits and undo, and declared borrowed errors. Returned
+views into a host Tuple and host-owned references are checked after VM teardown
+while their owners remain alive; owned returned Str bytes remain independent.
+It also checks the installed C enum-reference slot replacement fix (Til #466).
+
+#+begin_src sh
+til run --asan -o tmp/guest_reference_callbacks -c tmp/guest_reference_callbacks.c test/guest_reference_callbacks.til
 #+end_src
 
 ** Interpreted startup
@@ -409,7 +433,10 @@ reruns the GUI driver against both installed binaries after removing build input
   permits retained mutable capture state; a pure func signature is distinct.
 - =transform.apply(editor)= acts on a nonempty region in the focused text
   buffer. Without a region, or in a terminal buffer, it returns false without
-  calling the guest. Guest code receives a copied string, not editor pointers.
+  calling the guest. The adapter copies selection text into a stable call-local
+  Tuple and the guest borrows that copy, never EditorState or buffer storage.
+  Guest code must clone text it retains beyond the call; the SDK no longer
+  creates a separate guest input snapshot for a borrowed parameter.
 - A successful call replaces the region as one undo step, or joins the host's
   already-open command transaction. The result is copied into editor-owned text.
 - A failed lookup/call throws =TilVmError=. The adapter does not alter editor
