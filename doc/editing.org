@@ -98,6 +98,7 @@ xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/text_editing_gui -c tmp/t
 #+end_src
 
 Model checks cover Unicode and repeated/whitespace paragraph boundaries,
+including ordinary =f=-only lines and actual form-feed bytes,
 selection, forward/backward kill chaining, clipping/import, ring capacity,
 shared-buffer/frame history, invalidation, combining joins and undo. The real
 GUI driver uses a private HOME, interpreted Emacs helper and empty compiler PATH;

@@ -4,6 +4,12 @@
 
 ** Implemented and exercised
 
+- Installed Til =b114fe56c= passes the compact host/runtime checks. A literal
+  audit fixed form-feed paragraph detection so =f=-only lines remain content.
+  New ASAN checks pin native/guest literal byte fidelity through editing,
+  undo, sessions and files, plus bare-block checked calls and borrowed small
+  parameter/destructor identity. See [[file:../issues/fixed/58.org][the SDK reassessment]].
+
 - Both hosts support [[file:keybindings.org][guest-command unregistration]] after startup,
   including safe self-removal. Removed names disappear from discovery and their
   bindings are cleared across maps without dropping sibling routes or cloning

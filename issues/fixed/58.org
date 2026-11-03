@@ -1,0 +1,52 @@
+# priority: medium
+# category: backends
+** FIXED #58 Reassess literal bytes and borrowed scopes with the installed Til SDK
+
+Resolution:
+- Reviewed installed b114fe56c against e9c9d59e7: Literal.Str now stores decoded
+  bytes, emitters/bindings spell those bytes per target, bare-block bang lowering
+  stays inside the block (#468), and non-mut small parameters retained by local
+  reference-bearing values stay by-reference (#467).
+- The source escape audit found a pre-existing application mistake, not a new
+  SDK regression: '\f' became 'f' in Til's character parser. Reproduced the
+  wrong paragraph stop on "A\nf\nB", then changed the separator to explicit byte
+  0x0c. Added compiled/interpreted checks for ordinary f lines and true form feed.
+- Checked shell printf sequences: their doubled backslashes intentionally pass
+  escapes to the shell and remain correct. The PNG signature's hex escape is
+  unambiguous. No compiler AST/source-spelling internals are used by the hosts.
+- Added literal_editing: numeric byte/codepoint expectations independently pin
+  native and guest literals, including NUL/high bytes, greedy-hex boundaries,
+  unknown escapes, quotes/backslashes, trigraph-like text, controls, multiline
+  text and Unicode. A selected-text command feeds these through editor replace,
+  undo/redo, checkpoint encode/decode, native hash and file I/O, then VM teardown.
+  Nested bare-block checked access and a caller-observed destructor write also
+  exercise #468 and #467 through ordinary host/guest use.
+
+Verification (Til 0.0.1-b114fe56c, matching installed SDK, compact C layout):
+- ./make.til built both hosts and terminal/startup libraries.
+- text_editing failed at the new f-line assertion before the fix, then passed
+  compiled ASAN and interpreted with both new separator cases.
+- literal_editing passed compiled ASAN with empty runtime PATH, preserving all
+  expected bytes and observing the caller's destructor counter exactly once.
+- ASAN guest_reference_callbacks, runtime_commands_model, config_reload_model,
+  tilminal_init_model, session_store, autorevert and terminal_session passed:
+  ordinary borrowed lifetimes, registration/unregistration/rollback, live native
+  API calls, PTYs, large input/output, cwd/env/signals and installed compiler REPL.
+- Real frames_gui and unicode_gui passed shared frames/rendering/undo/sessions,
+  native Unicode/grapheme/clipboard/filename/prompt behavior in private Xvfb/HOME.
+- install_gui passed both relocated compact applications after deleting private
+  compiler/SDK/build inputs, including runtime registration/unregistration drivers,
+  startup/reload, terminal state/profile/geometry, Unicode/SVG and shell retention.
+- Expected guest failures remained contained. No current host failure requiring
+  an upstream report was found; MLIR/FASM/HolyC/JNI/SIMD changes are not claimed
+  by these C-host checks. Personal configuration/checkpoints were not changed.
+
+Verify installed 0.0.1-b114fe56c and its matching SDK after e9c9d59e7. Focus
+on decoded literal bytes across compiled/interpreted guest source and sessions,
+borrowed small-parameter/destructor identity (#467), and bare-block throwing
+call lowering (#468), alongside both compact hosts and runtime unregistration.
+
+The escape audit found an application assumption to fix: '\f' is decoded as
+the byte for 'f' by Til's character parser. Paragraph separators should test
+the explicit form-feed byte instead, with regression checks for ordinary f
+lines and actual form-feed separators.

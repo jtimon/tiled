@@ -86,6 +86,16 @@ snapshot and call-local packet lifetime. See [[file:tilvm.org][callback ownershi
 and [[file:../issues/fixed/56.org][the upgrade record]] for the new alias/lifetime checks, native bridges,
 runtime registration/reload and relocated application verification.
 
+Installed =b114fe56c= decodes string-literal bytes once and spells those bytes
+for each backend. The source audit corrected an application character-escape
+assumption: paragraph form feed now uses byte =0x0c= instead of unsupported
+=\f=, which Til read as =f=. Native/interpreted paragraph checks pass, and
+=test/literal_editing.til= checks native/guest byte parity through selection,
+undo, checkpoints and file I/O. Its bare-block checked accesses and borrowed
+destructor counter also verify the #468/#467 fixes. Both compact hosts, ASAN
+callback/runtime/native-bridge checks, real GUIs and relocated applications
+passed; see [[file:../issues/fixed/58.org][the reassessment record]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

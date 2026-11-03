@@ -50,7 +50,8 @@ text_paragraph_separator := func(text: Str, start: USize) returns Bool {
     while at < text.len() {
         c := text.get(at).clone()
         if c == '\n' { return true }
-        if c != ' ' && c != '\t' && c != '\r' && c != '\f' { return false }; at++
+        // Til has no form-feed character escape; compare its byte explicitly.
+        if c != ' ' && c != '\t' && c != '\r' && c != 0x0c { return false }; at++
     }
     return true
 }

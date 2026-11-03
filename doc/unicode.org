@@ -121,6 +121,19 @@ til run --asan -o tmp/unicode_editing -c tmp/unicode_editing.c test/unicode_edit
 xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/unicode_gui -c tmp/unicode_gui.c test/unicode_gui.til
 #+end_src
 
+The installed compiler's decoded-literal change is checked through the same
+editing/session boundary, including NUL/high bytes, escaped quotes/backslashes,
+unknown escapes, short hex escapes followed by hex digits, actual multiline
+text and Unicode. Expected bytes are constructed independently with numeric
+byte/codepoint operations; native literals and interpreted guest source must
+produce exactly those bytes. This also checks bare-block throwing access and
+borrowed-parameter destructor identity with the updated SDK:
+
+#+begin_src sh
+til build --asan -o tmp/literal_editing -c tmp/literal_editing.c test/literal_editing.til
+env PATH= ./tmp/literal_editing
+#+end_src
+
 Editor tests cover movement, regions, deletion, undo, Unicode columns,
 minibuffers, CRLF and restored cursors. The GUI driver uses a private HOME and
 Xvfb keymap to deliver real accented/CJK/combining/emoji character events,
