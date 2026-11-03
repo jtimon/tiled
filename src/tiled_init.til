@@ -22,6 +22,9 @@ tiled_read_config := proc(mut error: Str) returns TiledConfig {
             name = options.session.name.clone(), interval_ms = options.session.interval_ms))
     for i in 0..startup.tiled_command_count() {
         command := startup.tiled_command_at(i)
+        if command.remove && config.commands.keys.known(command.name) {
+            error = format("Cannot unregister a built-in or native command: ", command.name); return config
+        }
         config.commands.keys.declare(command.name)
     }
     for i in 0..startup.tiled_binding_count() {
@@ -31,7 +34,16 @@ tiled_read_config := proc(mut error: Str) returns TiledConfig {
         if binding.remove { config.commands.unbind(binding.map, binding.keys) }
         else { config.commands.bind(binding.map, binding.keys, binding.command, binding.repeat) }
     }
+    tiled_finish_removals(config.commands.keys)
     return config
+}
+priv tiled_finish_removals := proc(mut keys: Keymaps) {
+    for i in 0..startup.tiled_command_count() {
+        command := startup.tiled_command_at(i)
+        if !command.remove { continue }
+        removed := keys.remove_command(command.name)
+        for binding: KeyBinding in removed { startup.tiled_unbind(binding.map, binding.label) }
+    }
 }
 tiled_startup_config := proc() returns TiledConfig {
     mut error := ""; config := tiled_read_config(error)
@@ -50,7 +62,7 @@ priv tiled_eval_init := proc(mut vm: TilVm, mut guests: EditorGuestCommands, pat
             err.diagnostics.push(own TilVmDiagnostic(path = path.clone(), message = format("Guest command name is empty or already registered: ", command.name)))
             throw err
         }
-        guests.add(vm, command.name, command.symbol, command.general)?
+        if !command.remove { guests.add(vm, command.name, command.symbol, command.general)? }
         commands.keys.declare(command.name)
     }
 }
@@ -158,15 +170,17 @@ namespace:
             loader.snapshot.restore(); loader.snapshot = TiledStartupSnapshot.capture(); return true
         }
         if loader.snapshot.epoch == startup.tiled_declaration_epoch() { return true }
-        proposed := TiledStartupSnapshot.capture(); mut updates := EditorGuestCommands()
+        mut proposed := TiledStartupSnapshot.capture(); mut updates := EditorGuestCommands(); mut removals := Vec(Str).new()
         mut keys := config.commands.keys.clone()
-        tiled_resolve_runtime(loader.vm.vm, loader.path, config.commands.keys, guests, loader.snapshot, proposed, keys, updates)?
+        tiled_resolve_runtime(loader.vm.vm, loader.path, config.commands.keys, guests, loader.snapshot, proposed, keys, updates, removals)?
         catch (err: TilVmError) {
             loader.snapshot.restore(); loader.snapshot = TiledStartupSnapshot.capture()
             message = guest_command_error("Runtime registration", err); return true
         }
-        loader.runtime_changed = updates.entries.len() > 0 || proposed.bindings.len() != loader.snapshot.bindings.len()
+        loader.runtime_changed = updates.entries.len() > 0 || removals.len() > 0 || proposed.bindings.len() != loader.snapshot.bindings.len()
+        for removed: Str in removals { assert(guests.remove(removed)) }
         for entry: EditorGuestCommand in updates.entries { guests.put(own entry.clone()) }
+        proposed.restore(); proposed.epoch = startup.tiled_declaration_epoch()
         config.commands.keys = keys; loader.snapshot = proposed
         return true
     }
@@ -177,7 +191,8 @@ priv tiled_runtime_error := func(path: Str, message: Str) returns TilVmError {
     error.diagnostics.push(own TilVmDiagnostic(path = path.clone(), message = message.clone())); return error
 }
 priv tiled_resolve_runtime := proc(mut vm: TilVm, path: Str, current: Keymaps, guests: EditorGuestCommands,
-    previous: TiledStartupSnapshot, proposed: TiledStartupSnapshot, mut keys: Keymaps, mut updates: EditorGuestCommands) throws TilVmError {
+    previous: TiledStartupSnapshot, mut proposed: TiledStartupSnapshot, mut keys: Keymaps, mut updates: EditorGuestCommands, mut removals: Vec(Str)) throws TilVmError {
+    mut before_bindings := Vec(StartupBinding).new(); mut after_bindings := Vec(StartupBinding).new(); mut removed_names := Vec(Str).new()
     if proposed.bindings.len() < previous.bindings.len() { throw tiled_runtime_error(path, "Runtime registration cannot reset declarations; use reload-config") }
     for i in 0..previous.bindings.len() {
         a := previous.bindings[i].clone(); b := proposed.bindings[i].clone()
@@ -187,16 +202,26 @@ priv tiled_resolve_runtime := proc(mut vm: TilVm, path: Str, current: Keymaps, g
     }
     for old: StartupCommand in previous.commands {
         mut found := false; for command: StartupCommand in proposed.commands { if old.name == command.name { found = true; break } }
-        if !found { throw tiled_runtime_error(path, "Runtime registration cannot remove commands; use reload-config") }
+        if !found { throw tiled_runtime_error(path, "Command removal must use tiled_unregister_command") }
     }
     for command: StartupCommand in proposed.commands {
         mut existing := false; mut unchanged := false
         for entry: EditorGuestCommand in guests.entries { if entry.name == command.name { existing = true; break } }
+        for old: StartupCommand in previous.commands {
+            if old.name == command.name && old.symbol == command.symbol && old.general == command.general && old.revision == command.revision && old.remove == command.remove { unchanged = true; break }
+        }
+        if command.remove && unchanged { continue }
         if command.name.len() == 0 || (current.known(command.name) && !existing) {
             throw tiled_runtime_error(path, format("Guest command name is empty or reserved: ", command.name))
         }
-        for old: StartupCommand in previous.commands {
-            if old.name == command.name && old.symbol == command.symbol && old.general == command.general && old.revision == command.revision { unchanged = true; break }
+        if command.remove {
+            if existing { removals.push(own command.name.clone()) }
+            removed_names.push(own command.name.clone())
+            removed := keys.remove_command(command.name)
+            for binding: KeyBinding in removed { before_bindings.push(own StartupBinding(map = binding.map.clone(), keys = binding.label.clone(), remove = true)) }
+            // Keep the name valid while checking this batch; final removal also
+            // clears any new bindings which still target the removed command.
+            keys.declare(command.name); continue
         }
         if !unchanged { updates.add(vm, command.name, command.symbol, command.general)? }
         keys.declare(command.name)
@@ -206,5 +231,16 @@ priv tiled_resolve_runtime := proc(mut vm: TilVm, path: Str, current: Keymaps, g
         error := keys.binding_error(binding.map, binding.keys, binding.command, binding.repeat, binding.remove)
         if error.len() > 0 { throw tiled_runtime_error(path, error) }
         if binding.remove { keys.unbind(binding.map, binding.keys) } else { keys.bind(binding.map, binding.keys, binding.command, binding.repeat) }
+    }
+    for name: Str in removed_names {
+        removed := keys.remove_command(name)
+        for binding: KeyBinding in removed { after_bindings.push(own StartupBinding(map = binding.map.clone(), keys = binding.label.clone(), remove = true)) }
+    }
+    if before_bindings.len() > 0 || after_bindings.len() > 0 {
+        // Preserve explicit unbinds in the declaration history so restoring a
+        // snapshot or re-registering a name cannot resurrect its old shortcuts.
+        mut bindings := previous.bindings.clone(); bindings.append(own before_bindings)
+        for i in previous.bindings.len()..proposed.bindings.len() { bindings.push(own proposed.bindings[i].clone()) }
+        bindings.append(own after_bindings); proposed.bindings = bindings
     }
 }

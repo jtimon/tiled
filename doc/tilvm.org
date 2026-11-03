@@ -376,6 +376,10 @@ after the callback returns, so replacing the executing command cannot release
 its handle in flight. Invalid batches or failed callbacks preserve the working
 registry/maps. Same-symbol re-registration refreshes a rebound callable; other
 retained callbacks keep their captures. See [[file:keybindings.org][runtime registration semantics]].
+Both hosts also support explicit guest-command unregistration, including
+self-removal, at that boundary. Removed handles are dropped without cloning
+survivors, and names/bindings disappear together. Native and built-in names are
+protected; an absent guest target is an idempotent removal.
 Zero-argument =tiled_command= callbacks can use the
 [[file:live-buffers.org][live buffer API]] without a selection. =M-x reload-config= reevaluates init and
 replaces the registrations through a validated fresh VM.
@@ -386,6 +390,12 @@ changed command descriptors, and publishes new handles/maps together. Snapshot
 restore preserves revisions across failed reloads instead of inadvertently
 refreshing existing callbacks. Old/rejected handles are destroyed before their
 VM owner. Declaration changes do not reapply settings or require another compiler.
+Removal markers retain the final declaration state. Explicit unbind cleanup
+is inserted before new bindings that reuse a removed command's keys/prefixes,
+and after bindings still targeting a finally removed name. Startup loading and
+snapshot restoration therefore agree with the live maps, and later registration
+cannot resurrect old shortcuts. These are runtime declaration values, not a new
+checkpoint format or a request to unload the VM's code/globals.
 
 M-x lists guest commands with their effective bindings, marking them unavailable
 without a nonempty text region or inside terminal/minibuffer contexts. Bound
@@ -419,10 +429,12 @@ til run --asan -o tmp/runtime_commands_model -c tmp/runtime_commands_model.c tes
 xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/runtime_commands_gui -c tmp/runtime_commands_gui.c test/runtime_commands_gui.til
 #+end_src
 
-These check self/same-symbol replacement, retained captures, text/general context
-changes, keymap-only updates, open discovery prompts, rejected batches, partial
-edit undo and failed/successful reload ownership. The GUI also checks a new name
-appearing in another frame's already-open M-x search. The relocated-install test
+These check self/same-symbol replacement and removal, retained captures,
+text/general contexts, keymap-only updates, fallback/sibling prefixes, open
+discovery prompts, rejected batches, partial edit undo, startup unregistration
+and failed/successful reload ownership. The GUI checks names appearing and
+disappearing in another frame's already-open M-x search, plus self-removal and
+re-registration without old keys. The relocated-install test
 reruns the GUI driver against both installed binaries after removing build inputs.
 
 ** Text-transform adapter contract

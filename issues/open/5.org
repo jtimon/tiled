@@ -40,6 +40,8 @@ Using the same language does not by itself provide a live embedding API.
    reload model to tilminal without restarting shells. Running guest commands
    can now register/replace commands and bind/unbind keys after startup (#55),
    with atomic validation at callback return and the active VM as owner.
+   #57 adds explicit unregistration, all-map binding cleanup, self-removal and
+   capture-preserving callback release without a configuration reload.
 - M-x now searches/runs built-in and registered user commands through the same
   executor as keybindings. Effective shortcuts account for selection and prefix
   shadowing. Describe-key reports the actual winning map/command without executing
@@ -121,6 +123,7 @@ and live buffer operations through stable handles, while retaining that snapshot
 contract for text transforms. #42 implements explicit configuration reload;
 #55 adds runtime registration/replacement and binding adoption outside init,
 including discovery refresh and failed-batch/reload preservation.
+#57 completes name/handler removal and binding cleanup through that same boundary.
 
 *** Live buffer boundary
 

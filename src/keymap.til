@@ -118,6 +118,15 @@ namespace:
         for existing : Str in k.names { if existing == name { return true } }
         return false
     }
+    remove_command := func(mut k: Keymaps, name: Str) returns Vec(KeyBinding) {
+        mut removed := Vec(KeyBinding).new(); mut kept := Vec(KeyBinding).new()
+        for binding: KeyBinding in k.bindings {
+            if binding.command == name { removed.push(own binding.clone()) } else { kept.push(own binding.clone()) }
+        }
+        mut names := Vec(Str).new()
+        for existing: Str in k.names { if existing != name { names.push(own existing.clone()) } }
+        k.bindings = kept; k.names = names; return removed
+    }
     binding_error := func(k: Keymaps, map: Str, keys: Str, command: Str = "", repeat: Bool = false, remove: Bool = false) returns Str {
         if map != "global" && map != "text" && map != "text-selection" && map != "terminal" &&
             map != "terminal-selection" && map != "terminal-primary" && map != "minibuffer" && map != "isearch" && map != "sessions" && map != "image" && map != "image-source" && map != "zoom-adjust" && map != "prefix" {

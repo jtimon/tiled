@@ -19,6 +19,12 @@ EditorGuestCommands := struct {
     failed := false
 namespace:
     clear := func(mut commands: EditorGuestCommands) { commands.entries.clear() }
+    remove := func(mut commands: EditorGuestCommands, name: Str) returns Bool {
+        for i in 0..commands.entries.len() {
+            if commands.entries[i].name == name { commands.entries.remove_at(i)!; return true }
+        }
+        return false
+    }
     put := func(mut commands: EditorGuestCommands, own entry: EditorGuestCommand) {
         for i in 0..commands.entries.len() {
             if commands.entries[i].name == entry.name { commands.entries.set(i, own entry)!; return }

@@ -71,8 +71,12 @@ enable_greeting := proc() {
     tilminal_command("paste-greeting", "paste_greeting")
     tilminal_bind("terminal", "F8", "paste-greeting")
 }
+disable_greeting := proc() {
+    tilminal_unregister_command("paste-greeting")
+}
 // Register this installer in init(), then run M-x enable-greeting later:
 tilminal_command("enable-greeting", "enable_greeting")
+tilminal_command("disable-greeting", "disable_greeting")
 #+end_src
 
 The host validates and adopts the batch after the callback returns. Guest names
@@ -82,6 +86,11 @@ leave all prior commands/maps intact. Failed callbacks discard their declaration
 changes; queued terminal input or other native side effects are not undone.
 Successful reload replaces the generation and its runtime-only registrations;
 failed reload retains them. Settings still use the validated startup/reload path.
+Unregistration removes the guest name and every binding to it, safely after
+invocation. Absent guest names are harmless; built-in/native names are protected.
+Re-registering does not restore removed keys, and unrelated callbacks retain
+their captures. The callback, registration or unregistration may fail as part
+of a batch without partially changing the working registry/maps.
 See [[file:keybindings.org][the shared runtime registration rules]].
 
 - =tilminal_current_terminal()=: opaque stable handle for the active terminal.

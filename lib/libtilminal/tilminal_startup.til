@@ -3,7 +3,7 @@ mode lib
 TilminalSessionSettings := struct { enabled := true; restore := true; name := "default"; interval_ms: I64 = 2000 }
 TilminalSettings := struct { font_path := ""; font_size: I32 = 28; tabs_visible := true; session: TilminalSessionSettings }
 TilminalBinding := struct { map := ""; keys := ""; command := ""; repeat := false; remove := false }
-TilminalCommand := struct { name := ""; symbol := ""; revision: I64 = 0 }
+TilminalCommand := struct { name := ""; symbol := ""; revision: I64 = 0; remove := false }
 priv mut settings := TilminalSettings(session = TilminalSessionSettings())
 priv mut bindings := Vec(TilminalBinding).new()
 priv mut commands := Vec(TilminalCommand).new()
@@ -31,6 +31,10 @@ tilminal_restore_command := proc(value: TilminalCommand) {
 tilminal_command := proc(name: Str, symbol: Str) {
     noop_proc(); command_serial++
     tilminal_restore_command(TilminalCommand(name = name.clone(), symbol = symbol.clone(), revision = command_serial))
+}
+tilminal_unregister_command := proc(name: Str) {
+    noop_proc(); command_serial++
+    tilminal_restore_command(TilminalCommand(name = name.clone(), revision = command_serial, remove = true))
 }
 tilminal_command_count := proc() returns USize { noop_proc(); return commands.len() }
 tilminal_command_at := proc(index: USize) returns TilminalCommand { noop_proc(); return commands[index].clone() }

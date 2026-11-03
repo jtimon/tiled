@@ -27,6 +27,12 @@ namespace:
     names := func(commands: TilminalGuestCommands) returns Vec(Str) {
         mut names := Vec(Str).new(); for command : TilminalGuestCommand in commands.entries { names.push(own command.name.clone()) }; return names
     }
+    remove := func(mut commands: TilminalGuestCommands, name: Str) returns Bool {
+        for i in 0..commands.entries.len() {
+            if commands.entries[i].name == name { commands.entries.remove_at(i)!; return true }
+        }
+        return false
+    }
     put := func(mut commands: TilminalGuestCommands, own entry: TilminalGuestCommand) {
         for i in 0..commands.entries.len() { if commands.entries[i].name == entry.name { commands.entries.set(i, own entry)!; return } }
         commands.entries.push(own entry)
@@ -103,7 +109,7 @@ priv tilminal_evaluate := proc(mut candidate: TilminalConfigCandidate, path: Str
     for i in 0..startup.tilminal_command_count() {
         command := startup.tilminal_command_at(i)
         if command.name.len() == 0 || candidate.config.commands.keys.known(command.name) { candidate.reject(path, format("Guest command name is empty or already registered: ", command.name)); return }
-        candidate.guests.add(candidate.vm.vm, command.name, command.symbol)?
+        if !command.remove { candidate.guests.add(candidate.vm.vm, command.name, command.symbol)? }
         candidate.config.commands.keys.declare(command.name)
     }
     for i in 0..startup.tilminal_binding_count() {
@@ -111,6 +117,12 @@ priv tilminal_evaluate := proc(mut candidate: TilminalConfigCandidate, path: Str
         error := candidate.config.commands.keys.binding_error(binding.map, binding.keys, binding.command, binding.repeat, binding.remove)
         if error.len() > 0 { candidate.reject(path, error); return }
         if binding.remove { candidate.config.commands.unbind(binding.map, binding.keys) } else { candidate.config.commands.bind(binding.map, binding.keys, binding.command, binding.repeat) }
+    }
+    for i in 0..startup.tilminal_command_count() {
+        command := startup.tilminal_command_at(i)
+        if !command.remove { continue }
+        removed := candidate.config.commands.keys.remove_command(command.name)
+        for binding: KeyBinding in removed { startup.tilminal_unbind(binding.map, binding.label) }
     }
     ref config : TilminalConfig = candidate.config
     if config.font_size <= 0 { candidate.reject(path, "config.font_size must be positive") }
@@ -149,16 +161,18 @@ namespace:
             loader.snapshot.restore(); loader.snapshot = TilminalStartupSnapshot.capture(); return true
         }
         if loader.snapshot.epoch == startup.tilminal_declaration_epoch() { return true }
-        proposed := TilminalStartupSnapshot.capture(); mut updates := TilminalGuestCommands(); mut keys := config.commands.keys.clone()
-        tilminal_resolve_runtime(loader.vm.vm, loader.path, config.commands.keys, guests, loader.snapshot, proposed, keys, updates)?
+        mut proposed := TilminalStartupSnapshot.capture(); mut updates := TilminalGuestCommands(); mut keys := config.commands.keys.clone(); mut removals := Vec(Str).new()
+        tilminal_resolve_runtime(loader.vm.vm, loader.path, config.commands.keys, guests, loader.snapshot, proposed, keys, updates, removals)?
         catch (err: TilVmError) {
             loader.snapshot.restore(); loader.snapshot = TilminalStartupSnapshot.capture()
             println(err.to_str()); message = "Runtime registration failed"
             for diagnostic: TilVmDiagnostic in err.diagnostics { message = format("Runtime registration: ", diagnostic.message); break }
             return true
         }
-        loader.runtime_changed = updates.entries.len() > 0 || proposed.bindings.len() != loader.snapshot.bindings.len()
+        loader.runtime_changed = updates.entries.len() > 0 || removals.len() > 0 || proposed.bindings.len() != loader.snapshot.bindings.len()
+        for removed: Str in removals { assert(guests.remove(removed)) }
         for entry: TilminalGuestCommand in updates.entries { guests.put(own entry.clone()) }
+        proposed.restore(); proposed.epoch = startup.tilminal_declaration_epoch()
         config.commands.keys = keys; loader.snapshot = proposed
         return true
     }
@@ -169,7 +183,8 @@ priv tilminal_runtime_error := func(path: Str, message: Str) returns TilVmError 
     error.diagnostics.push(own TilVmDiagnostic(path = path.clone(), message = message.clone())); return error
 }
 priv tilminal_resolve_runtime := proc(mut vm: TilVm, path: Str, current: Keymaps, guests: TilminalGuestCommands,
-    previous: TilminalStartupSnapshot, proposed: TilminalStartupSnapshot, mut keys: Keymaps, mut updates: TilminalGuestCommands) throws TilVmError {
+    previous: TilminalStartupSnapshot, mut proposed: TilminalStartupSnapshot, mut keys: Keymaps, mut updates: TilminalGuestCommands, mut removals: Vec(Str)) throws TilVmError {
+    mut before_bindings := Vec(TerminalBinding).new(); mut after_bindings := Vec(TerminalBinding).new(); mut removed_names := Vec(Str).new()
     if proposed.bindings.len() < previous.bindings.len() { throw tilminal_runtime_error(path, "Runtime registration cannot reset declarations; use reload-config") }
     for i in 0..previous.bindings.len() {
         a := previous.bindings[i].clone(); b := proposed.bindings[i].clone()
@@ -179,16 +194,24 @@ priv tilminal_resolve_runtime := proc(mut vm: TilVm, path: Str, current: Keymaps
     }
     for old: TerminalCommand in previous.commands {
         mut found := false; for command: TerminalCommand in proposed.commands { if old.name == command.name { found = true; break } }
-        if !found { throw tilminal_runtime_error(path, "Runtime registration cannot remove commands; use reload-config") }
+        if !found { throw tilminal_runtime_error(path, "Command removal must use tilminal_unregister_command") }
     }
     for command: TerminalCommand in proposed.commands {
         mut existing := false; mut unchanged := false
         for entry: TilminalGuestCommand in guests.entries { if entry.name == command.name { existing = true; break } }
+        for old: TerminalCommand in previous.commands {
+            if old.name == command.name && old.symbol == command.symbol && old.revision == command.revision && old.remove == command.remove { unchanged = true; break }
+        }
+        if command.remove && unchanged { continue }
         if command.name.len() == 0 || (current.known(command.name) && !existing) {
             throw tilminal_runtime_error(path, format("Guest command name is empty or reserved: ", command.name))
         }
-        for old: TerminalCommand in previous.commands {
-            if old.name == command.name && old.symbol == command.symbol && old.revision == command.revision { unchanged = true; break }
+        if command.remove {
+            if existing { removals.push(own command.name.clone()) }
+            removed_names.push(own command.name.clone())
+            removed := keys.remove_command(command.name)
+            for binding: KeyBinding in removed { before_bindings.push(own TerminalBinding(map = binding.map.clone(), keys = binding.label.clone(), remove = true)) }
+            keys.declare(command.name); continue
         }
         if !unchanged { updates.add(vm, command.name, command.symbol)? }
         keys.declare(command.name)
@@ -198,5 +221,14 @@ priv tilminal_resolve_runtime := proc(mut vm: TilVm, path: Str, current: Keymaps
         error := keys.binding_error(binding.map, binding.keys, binding.command, binding.repeat, binding.remove)
         if error.len() > 0 { throw tilminal_runtime_error(path, error) }
         if binding.remove { keys.unbind(binding.map, binding.keys) } else { keys.bind(binding.map, binding.keys, binding.command, binding.repeat) }
+    }
+    for name: Str in removed_names {
+        removed := keys.remove_command(name)
+        for binding: KeyBinding in removed { after_bindings.push(own TerminalBinding(map = binding.map.clone(), keys = binding.label.clone(), remove = true)) }
+    }
+    if before_bindings.len() > 0 || after_bindings.len() > 0 {
+        mut bindings := previous.bindings.clone(); bindings.append(own before_bindings)
+        for i in previous.bindings.len()..proposed.bindings.len() { bindings.push(own proposed.bindings[i].clone()) }
+        bindings.append(own after_bindings); proposed.bindings = bindings
     }
 }

@@ -11,8 +11,8 @@ fixture := func(report: Str, editor: Bool) returns Str {
     if editor {
         api = "tiled"; map = "text"; error = "TiledBufferError"
         install = "tiled_text_command(\"wrap\", \"wrap\"); tiled_bind(\"text\", \"F7\", \"wrap\"); "
-        extra = "edit_fail := proc() throws TiledBufferError { tiled_command(\"lost_edit\", \"late\"); tiled_buffer_insert(tiled_current_buffer()?, \"P\")?; throw TiledBufferError(message = \"partial edit\") }\nas_text := proc() { tiled_text_command(\"late\", \"wrap\") }\nas_general := proc() { tiled_command(\"late\", \"late\") }\n"
-        initial = "tiled_command(\"edit_fail\", \"edit_fail\"); tiled_command(\"as_text\", \"as_text\"); tiled_command(\"as_general\", \"as_general\"); "
+        extra = "edit_fail := proc() throws TiledBufferError { tiled_command(\"lost_edit\", \"late\"); tiled_buffer_insert(tiled_current_buffer()?, \"P\")?; throw TiledBufferError(message = \"partial edit\") }\nas_text := proc() { tiled_text_command(\"late\", \"wrap\") }\nas_general := proc() { tiled_command(\"late\", \"late\") }\nremove_wrap := proc() { tiled_unregister_command(\"wrap\") }\n"
+        initial = "tiled_command(\"edit_fail\", \"edit_fail\"); tiled_command(\"as_text\", \"as_text\"); tiled_command(\"as_general\", \"as_general\"); tiled_command(\"remove_wrap\", \"remove_wrap\"); "
     }
     return format("mode lib\nimport(\"std/file\")\nAction := proc()\n",
         "emit := proc(text: Str) { File.appendfile(", fixture_quote(report), ", text) }\n",
@@ -25,15 +25,38 @@ fixture := func(report: Str, editor: Bool) returns Str {
         "assign_only := proc() { noop_proc(); action = make(\"hidden\") }\n",
         "rebind := proc() { action = make(\"new\"); ", api, "_command(\"action\", \"action\") }\n",
         "rekey := proc() { ", api, "_unbind(\"", map, "\", \"F6\"); ", api, "_bind(\"", map, "\", \"F9\", \"late\") }\n",
+        "wire_removal := proc() { ", api, "_bind(\"global\", \"F6\", \"action\"); ", api, "_unbind(\"", map, "\", \"F6\"); ", api, "_bind(\"", map, "\", \"F6\", \"late\"); ", api, "_bind(\"global\", \"F7\", \"late\"); ", api, "_bind(\"", map, "\", \"F1 a\", \"late\"); ", api, "_bind(\"", map, "\", \"F1 b\", \"action\"); ", api, "_bind(\"", map, "-selection\", \"F11\", \"late\"); ", api, "_bind(\"prefix\", \"F12\", \"late\"); ", api, "_bind(\"", map, "\", \"C-y\", \"late\") }\n",
+        "remove_late := proc() { ", api, "_unregister_command(\"late\") }\n",
+        "register_late := proc() { ", api, "_command(\"late\", \"late\") }\n",
+        "self_remove := proc() { emit(\"D\"); ", api, "_unregister_command(\"self_remove\") }\n",
+        "forget_unknown := proc() { ", api, "_unregister_command(\"never_registered\") }\n",
+        "bad_remove := proc() { ", api, "_unregister_command(\"late\"); ", api, "_command(\"transient\", \"no_such_symbol\") }\n",
+        "bad_remove_reserved := proc() { ", api, "_unregister_command(\"quit\") }\n",
+        "bad_remove_empty := proc() { ", api, "_unregister_command(\"\") }\n",
+        "reuse_prefix := proc() { ", api, "_unregister_command(\"late\"); ", api, "_bind(\"", map, "\", \"F6 a\", \"action\") }\n",
+        "remove_and_bind := proc() { ", api, "_unregister_command(\"late\"); ", api, "_bind(\"", map, "\", \"F8\", \"late\") }\n",
+        "replace_batch := proc() { ", api, "_unregister_command(\"late\"); ", api, "_command(\"late\", \"late\") }\n",
         "bad_missing := proc() { ", api, "_command(\"transient\", \"late\"); ", api, "_bind(\"", map, "\", \"F10\", \"transient\"); ", api, "_command(\"missing\", \"no_such_symbol\") }\n",
         "bad_signature := proc() { ", api, "_command(\"late\", \"wrong\") }\n",
         "bad_reserved := proc() { ", api, "_command(\"quit\", \"late\") }\n",
         "bad_empty := proc() { ", api, "_command(\"\", \"late\") }\n",
         "bad_binding := proc() { ", api, "_command(\"transient\", \"late\"); ", api, "_bind(\"", map, "\", \"not-a-key\", \"transient\") }\n",
-        "fail := proc() throws ", error, " { ", api, "_command(\"lost\", \"late\"); emit(\"P\"); throw ", error, "(message = \"runtime failure\") }\n",
-        "crash := proc() { ", api, "_command(\"lost\", \"late\"); panic(\"runtime panic\") }\n",
-        "leave := proc() { ", api, "_command(\"lost\", \"late\"); exit(0) }\n", extra,
-        "init := proc() { for name: Str in array(Str, \"install\", \"replace_self\", \"action\", \"assign_only\", \"rebind\", \"rekey\", \"bad_missing\", \"bad_signature\", \"bad_reserved\", \"bad_empty\", \"bad_binding\", \"fail\", \"crash\", \"leave\") { ", api, "_command(name, name) }; ", initial, "}\n")
+        "fail := proc() throws ", error, " { ", api, "_unregister_command(\"late\"); ", api, "_command(\"lost\", \"late\"); emit(\"P\"); throw ", error, "(message = \"runtime failure\") }\n",
+        "crash := proc() { ", api, "_unregister_command(\"late\"); ", api, "_command(\"lost\", \"late\"); panic(\"runtime panic\") }\n",
+        "leave := proc() { ", api, "_unregister_command(\"late\"); ", api, "_command(\"lost\", \"late\"); exit(0) }\n", extra,
+        "init := proc() { for name: Str in array(Str, \"install\", \"replace_self\", \"action\", \"assign_only\", \"rebind\", \"rekey\", \"wire_removal\", \"remove_late\", \"register_late\", \"self_remove\", \"forget_unknown\", \"bad_remove\", \"bad_remove_reserved\", \"bad_remove_empty\", \"reuse_prefix\", \"remove_and_bind\", \"replace_batch\", \"bad_missing\", \"bad_signature\", \"bad_reserved\", \"bad_empty\", \"bad_binding\", \"fail\", \"crash\", \"leave\") { ", api, "_command(name, name) }; ", initial, "}\n")
+}
+binding_command := func(keys: Keymaps, map: Str, label: Str) returns Str {
+    index := keys.sequence_binding(map, false, true, label)
+    if index < 0 { return "" }; return keys.bindings[index.to_usize()].command.clone()
+}
+removed_keys := func(keys: Keymaps, map: Str) {
+    assert(!keys.known("late"))
+    assert(binding_command(keys, map, "F6") == "action") // Lower-priority global binding.
+    assert(keys.lookup("global", key_sequence("F7")) == -1)
+    assert(keys.lookup(map, key_sequence("F1 a")) == -1 && binding_command(keys, map, "F1 b") == "action")
+    assert(keys.lookup(format(map, "-selection"), key_sequence("F11")) == -1 && keys.lookup("prefix", key_sequence("F12")) == -1)
+    assert(keys.lookup(map, key_sequence("C-y")) == -1) // Overwritten defaults do not resurrect.
 }
 editor_case := proc(root: Str) {
     path := format(root, "/editor.til"); report := format(root, "/editor-report")
@@ -51,6 +74,7 @@ editor_case := proc(root: Str) {
     assert(config.commands.keys.known("late") && config.commands.keys.sequence_binding("text", false, true, "F6") >= 0)
     palette.registry_changed(config.commands.keys, config.commands.user_names(), guests.context_names(false), guests.context_names(true))
     assert(palette.mini.input == "late" && palette.mini.cursor == 4 && palette.available("late") && !palette.available("wrap"))
+    palette.mini.refresh() // Select the exact new name rather than a preserved fuzzy match.
     chosen := palette.event(config.commands.keys, KeyDispatch(kind = 1, command = "accept"), 257, 0, 1)
     assert(chosen.named && chosen.command == "late")
     assert(loader.invoke(config, guests, chosen.command, editor, false, message) && !loader.runtime_changed)
@@ -101,13 +125,58 @@ editor_case := proc(root: Str) {
     File.writefile(path, "%%% invalid reload\n"); failed := loader.prepare(); assert(failed.error.is_some())
     assert(loader.invoke(config, guests, "action", editor, false, message) && !loader.runtime_changed)
     assert(File.readfile(report).ends_with("new2;"))
+    assert(loader.invoke(config, guests, "wire_removal", editor, false, message))
+    for bad: Str in array(Str, "bad_remove", "bad_remove_reserved", "bad_remove_empty") {
+        assert(loader.invoke(config, guests, bad, editor, false, message) && !loader.runtime_changed)
+        assert(message.contains("Runtime registration") && binding_command(config.commands.keys, "text", "F6") == "late")
+    }
+    assert(loader.invoke(config, guests, "replace_batch", editor, false, message) && config.commands.keys.known("late"))
+    assert(binding_command(config.commands.keys, "text", "F6") == "late")
+    assert(loader.invoke(config, guests, "self_remove", editor, false, message) && loader.runtime_changed)
+    assert(!config.commands.keys.known("self_remove") && !loader.invoke(config, guests, "self_remove", editor, false, message))
+    assert(loader.invoke(config, guests, "action", editor, false, message) && File.readfile(report).ends_with("new3;"))
+    palette.begin(config.commands.keys, "view", "text", false, true, true, config.commands.user_names(), false,
+        guests.context_names(false), guests.context_names(true))
     palette.mini.insert("late")
+    assert(loader.invoke(config, guests, "remove_late", editor, false, message) && loader.runtime_changed)
+    removed_keys(config.commands.keys, "text")
+    palette.registry_changed(config.commands.keys, config.commands.user_names(), guests.context_names(false), guests.context_names(true))
+    assert(palette.active() && palette.mini.input == "late" && !palette.available("late"))
+    assert(!loader.invoke(config, guests, "late", editor, false, message))
+    assert(loader.invoke(config, guests, "remove_late", editor, false, message) && !loader.runtime_changed)
+    assert(loader.invoke(config, guests, "forget_unknown", editor, false, message) && !loader.runtime_changed)
+    rebuilt := tiled_startup_config(); removed_keys(rebuilt.commands.keys, "text")
+    File.writefile(path, "%%% invalid reload\n"); removed_reload := loader.prepare(); assert(removed_reload.error.is_some())
+    assert(loader.invoke(config, guests, "action", editor, false, message) && File.readfile(report).ends_with("new4;"))
+    removed_keys(config.commands.keys, "text")
+    assert(loader.invoke(config, guests, "register_late", editor, false, message))
+    assert(binding_command(config.commands.keys, "text", "F6") == "action" && config.commands.keys.lookup("text", key_sequence("F9")) == -1)
+    registered := tiled_startup_config(); assert(registered.commands.keys.lookup("text", key_sequence("C-y")) == -1)
+    assert(loader.invoke(config, guests, "wire_removal", editor, false, message))
+    assert(loader.invoke(config, guests, "reuse_prefix", editor, false, message))
+    assert(binding_command(config.commands.keys, "text", "F6 a") == "action")
+    replayed := tiled_startup_config(); assert(binding_command(replayed.commands.keys, "text", "F6 a") == "action")
+    assert(loader.invoke(config, guests, "register_late", editor, false, message))
+    assert(loader.invoke(config, guests, "remove_and_bind", editor, false, message))
+    assert(loader.invoke(config, guests, "register_late", editor, false, message))
+    assert(config.commands.keys.lookup("text", key_sequence("F8")) == -1)
+    rebound := tiled_startup_config(); assert(rebound.commands.keys.lookup("text", key_sequence("F8")) == -1)
+    assert(loader.invoke(config, guests, "remove_wrap", editor, false, message) && loader.runtime_changed)
+    assert(!config.commands.keys.known("wrap") && config.commands.keys.lookup("text", key_sequence("F7")) == -1)
+    editor.select_all(); assert(!loader.invoke(config, guests, "wrap", editor, false, message))
+    assert(editor.buffers[0].text == "base" && editor.nodes[editor.focused].view.selected())
+    editor.nodes[editor.focused].view.clear_mark()
     File.writefile(path, source); mut fresh := loader.prepare(); assert(fresh.error.is_none())
     loader.adopt(config, guests, own fresh)
     palette.registry_changed(config.commands.keys, config.commands.user_names(), guests.context_names(false), guests.context_names(true))
     assert(palette.active() && palette.mini.input == "late" && !palette.available("late"))
     assert(!config.commands.keys.known("late") && !loader.invoke(config, guests, "late", editor, false, message))
     assert(loader.invoke(config, guests, "install", editor, false, message) && loader.runtime_changed)
+    File.writefile(path, source.replace("init := proc() {", "init := proc() { tiled_command(\"late\", \"late\"); wire_removal(); remove_late(); "))
+    mut disabled := loader.prepare(); if disabled.error.is_some() { panic(disabled.error.unwrap().to_str()) }
+    loader.adopt(config, guests, own disabled); removed_keys(config.commands.keys, "text")
+    assert(loader.invoke(config, guests, "register_late", editor, false, message))
+    assert(binding_command(config.commands.keys, "text", "F6") == "action" && config.commands.keys.lookup("text", key_sequence("C-y")) == -1)
     live_editor_close(); own guests.delete(); own loader.delete()
 }
 terminal_case := proc(root: Str) {
@@ -146,14 +215,46 @@ terminal_case := proc(root: Str) {
     File.writefile(path, "%%% invalid reload\n"); failed := loader.prepare(); assert(failed.error.is_some())
     assert(loader.invoke(config, guests, "action", false, message) && !loader.runtime_changed)
     assert(File.readfile(report).ends_with("new2;"))
+    assert(loader.invoke(config, guests, "wire_removal", false, message))
+    for bad: Str in array(Str, "bad_remove", "bad_remove_reserved", "bad_remove_empty") {
+        assert(loader.invoke(config, guests, bad, false, message) && !loader.runtime_changed)
+        assert(message.contains("Runtime registration") && binding_command(config.commands.keys, "terminal", "F6") == "late")
+    }
+    assert(loader.invoke(config, guests, "replace_batch", false, message) && config.commands.keys.known("late"))
+    assert(binding_command(config.commands.keys, "terminal", "F6") == "late")
+    assert(loader.invoke(config, guests, "self_remove", false, message) && loader.runtime_changed)
+    assert(!config.commands.keys.known("self_remove") && !loader.invoke(config, guests, "self_remove", false, message))
+    assert(loader.invoke(config, guests, "action", false, message) && File.readfile(report).ends_with("new3;"))
+    assert(loader.invoke(config, guests, "remove_late", false, message) && loader.runtime_changed)
+    removed_keys(config.commands.keys, "terminal")
+    assert(!loader.invoke(config, guests, "late", false, message))
+    assert(loader.invoke(config, guests, "remove_late", false, message) && !loader.runtime_changed)
+    assert(loader.invoke(config, guests, "forget_unknown", false, message) && !loader.runtime_changed)
+    File.writefile(path, "%%% invalid reload\n"); removed_reload := loader.prepare(); assert(removed_reload.error.is_some())
+    assert(loader.invoke(config, guests, "action", false, message) && File.readfile(report).ends_with("new4;"))
+    removed_keys(config.commands.keys, "terminal")
+    assert(loader.invoke(config, guests, "register_late", false, message))
+    assert(binding_command(config.commands.keys, "terminal", "F6") == "action" && config.commands.keys.lookup("terminal", key_sequence("F9")) == -1)
+    assert(loader.invoke(config, guests, "wire_removal", false, message))
+    assert(loader.invoke(config, guests, "reuse_prefix", false, message))
+    assert(binding_command(config.commands.keys, "terminal", "F6 a") == "action")
+    assert(loader.invoke(config, guests, "register_late", false, message))
+    assert(loader.invoke(config, guests, "remove_and_bind", false, message))
+    assert(loader.invoke(config, guests, "register_late", false, message))
+    assert(config.commands.keys.lookup("terminal", key_sequence("F8")) == -1)
     File.writefile(path, source); mut fresh := loader.prepare(); assert(fresh.error.is_none())
     loader.adopt(config, guests, own fresh)
     assert(!config.commands.keys.known("late") && !loader.invoke(config, guests, "late", false, message))
     assert(loader.invoke(config, guests, "install", false, message) && loader.runtime_changed)
+    File.writefile(path, source.replace("init := proc() {", "init := proc() { tilminal_command(\"late\", \"late\"); wire_removal(); remove_late(); "))
+    mut disabled := loader.prepare(); if disabled.error.is_some() { panic(disabled.error.unwrap().to_str()) }
+    loader.adopt(config, guests, own disabled); removed_keys(config.commands.keys, "terminal")
+    assert(loader.invoke(config, guests, "register_late", false, message))
+    assert(binding_command(config.commands.keys, "terminal", "F6") == "action" && config.commands.keys.lookup("terminal", key_sequence("C-y")) == -1)
     own guests.delete(); own loader.delete()
 }
 main := proc() {
     root := format(get_cwd_str(), "/tmp/runtime-commands-", process_id().to_str()); assert(mkdir_p(root) == 0)
     editor_case(root); terminal_case(root)
-    println("PASS: both hosts' runtime registration, self/same-symbol replacement, keymaps/discovery, atomic failure, callback recovery, undo and reload ownership")
+    println("PASS: both hosts' runtime registration/unregistration, self/same-symbol replacement/removal, keymaps/fallback/discovery, atomic failure, callback recovery, undo, no resurrected keys and reload ownership")
 }

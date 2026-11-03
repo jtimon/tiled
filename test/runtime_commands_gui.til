@@ -50,12 +50,18 @@ main := proc(args: ..Str) {
         source := format("mode lib\nimport(\"std/file\")\nAction := proc()\n",
             "make := proc(label: Str) returns Action { noop_proc(); calls := 0; return proc() [own label, own mut calls] { calls++; File.appendfile(", fixture_quote(report), ", format(label, calls.to_str(), \";\")) } }\n",
             "mut late := make(\"A\")\n", extra,
-            "install := proc() { ", host, "_bind(\"", map, "\", \"F6\", \"late\"); ", host, "_command(\"late\", \"late\"); ", installed, "}\n",
+            "install := proc() { ", host, "_bind(\"", map, "\", \"F6\", \"late\"); ", host, "_bind(\"global\", \"F4\", \"late\"); ", host, "_command(\"late\", \"late\"); ", installed, "}\n",
             "replace := proc() { late = make(\"B\"); ", host, "_command(\"late\", \"late\") }\n",
             "bad := proc() { late = make(\"bad\"); ", host, "_command(\"late\", \"late\"); ", host, "_command(\"transient\", \"missing\"); ", host, "_bind(\"", map, "\", \"F6\", \"quit\") }\n",
             "rekey := proc() { ", host, "_unbind(\"", map, "\", \"F6\"); ", host, "_bind(\"", map, "\", \"F4\", \"late\") }\n",
+            "disable := proc() { ", host, "_unregister_command(\"late\") }\n",
+            "restore := proc() { late = make(\"C\"); ", host, "_command(\"late\", \"late\") }\n",
+            "bad_disable := proc() { ", host, "_unregister_command(\"late\"); ", host, "_command(\"transient\", \"missing\") }\n",
+            "dismiss := proc() { File.appendfile(", fixture_quote(report), ", \"D;\"); ", host, "_unregister_command(\"dismiss\") }\n",
             "init := proc() { mut c := ", host, "_options(); c.session.enabled = false; c.font_path = ", fixture_quote(query.out()), "; ", settings, host, "_configure(c); ", initial,
             host, "_command(\"install\", \"install\"); ", host, "_command(\"replace\", \"replace\"); ", host, "_command(\"bad\", \"bad\"); ", host, "_command(\"rekey\", \"rekey\"); ",
+            host, "_command(\"disable\", \"disable\"); ", host, "_command(\"restore\", \"restore\"); ", host, "_command(\"bad_disable\", \"bad_disable\"); ", host, "_command(\"dismiss\", \"dismiss\"); ",
+            host, "_bind(\"global\", \"F11\", \"disable\"); ", host, "_bind(\"global\", \"F3\", \"restore\"); ", host, "_bind(\"global\", \"F2\", \"dismiss\"); ",
             host, "_bind(\"global\", \"F5\", \"install\"); ", host, "_bind(\"global\", \"F8\", \"replace\"); ", host, "_bind(\"global\", \"F9\", \"bad\"); ", host, "_bind(\"global\", \"F10\", \"rekey\") }\n")
         File.writefile(path, source)
         mut binary := format("./bin/", host)
@@ -98,10 +104,35 @@ main := proc(args: ..Str) {
         tap(display, 65473); sleep_ms(150)
         require(app, pid, File.readfile(report) == "A1;A2;A3;B1;B2;B3;B4;", "reload retained an old runtime binding")
         tap(display, 65474); tap(display, 65475); wait_text(app, pid, report, "A1;A2;A3;B1;B2;B3;B4;R1;")
+        named(display, "bad_disable"); tap(display, 65475)
+        prefix := "A1;A2;A3;B1;B2;B3;B4;R1;R2;"; wait_text(app, pid, report, prefix)
+        if editor {
+            // Removal refreshes a different frame's already-open exact search.
+            chord(display, 120, 65513); type_keys(display, "late"); focus(display, first); tap(display, 65480)
+            focus(display, current); tap(display, 65293); type_keys(display, "x"); chord(display, 103)
+            tap(display, 65481); wait_text(app, pid, state, "base")
+            chord(display, 97); tap(display, 65476); tap(display, 65481); wait_text(app, pid, state, "<base>")
+            chord(display, 122); tap(display, 65481); wait_text(app, pid, state, "base")
+        } else {
+            tap(display, 65480); named(display, "late"); wait_window(app, pid, "tilminal [command]"); chord(display, 103)
+        }
+        tap(display, 65475); tap(display, 65473); sleep_ms(150)
+        require(app, pid, File.readfile(report) == prefix, "unregistration retained a binding or stale callback")
+        File.writefile(path, "%%% invalid removal reload\n"); named(display, "reload-config"); sleep_ms(250)
+        tap(display, 65475); tap(display, 65473); sleep_ms(150)
+        require(app, pid, File.readfile(report) == prefix, "failed reload resurrected an unregistered command")
+        File.writefile(path, source.replace("make(\"A\")", "make(\"R\")"))
+        tap(display, 65472); tap(display, 65475); tap(display, 65473); sleep_ms(150)
+        require(app, pid, File.readfile(report) == prefix, "re-registering a command restored old shortcuts")
+        named(display, "late"); wait_text(app, pid, report, format(prefix, "C1;"))
+        tap(display, 65479); tap(display, 65473); wait_text(app, pid, report, format(prefix, "C1;C2;"))
+        tap(display, 65471); wait_text(app, pid, report, format(prefix, "C1;C2;D;"))
+        tap(display, 65471); sleep_ms(150)
+        require(app, pid, File.readfile(report) == format(prefix, "C1;C2;D;"), "self-removal retained its executing callback or binding")
         named(display, "quit")
         for _ in 0..100 { if app.poll() { break }; sleep_ms(50) }
         require(app, pid, app.poll(), "runtime command fixture did not exit"); assert(app.wait() == 0)
-        println("PASS: ", host, " runtime keys/M-x, same-symbol captures, invalid-batch rollback, unbind, failed/successful reload and fresh-generation registration")
+        println("PASS: ", host, " runtime keys/M-x, same-symbol captures, invalid-batch rollback, self/cross-frame unregistration, no resurrected bindings and reload ownership")
     }
     XCloseDisplay(display)
 }

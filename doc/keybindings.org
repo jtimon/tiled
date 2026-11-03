@@ -85,8 +85,12 @@ enable_stamp := proc() {
     tiled_command("append-stamp", "append_stamp")
     tiled_bind("text", "F6", "append-stamp")
 }
+disable_stamp := proc() {
+    tiled_unregister_command("append-stamp")
+}
 init := proc() {
     tiled_command("enable-stamp", "enable_stamp")
+    tiled_command("disable-stamp", "disable_stamp")
 }
 #+end_src
 
@@ -97,6 +101,21 @@ guest name replaces its callback; re-registering the same symbol also refreshes
 it after a mutable callable variable has been rebound. Other commands retain
 their existing captures. A command may replace itself safely.
 
+=tiled_unregister_command(name)= removes either kind of Tiled guest command;
+=tilminal_unregister_command(name)= does the same in tilminal. For example,
+=M-x disable-stamp= removes the command above and its F6 binding. Removal is
+idempotent for absent guest names. Empty names and native/built-in names are
+rejected. A command may unregister itself; its handle is released only after
+the current invocation returns. Other retained callbacks are moved, not cloned,
+so their captures keep their identity and state.
+
+Removal clears bindings to that name in every map, including prefix controls
+and selection maps. It preserves unrelated bindings and sibling prefix routes;
+lower-precedence bindings become visible naturally. An overwritten default is
+not automatically restored. Re-registering the name makes it callable by M-x,
+but its old keys stay unbound until explicitly bound again. Removing a command
+does not delete its public VM symbol or guest globals.
+
 The host resolves all new/replaced callbacks and validates appended binding
 operations before publishing the batch, after the running callback returns.
 Bindings may refer to commands registered in that same batch. Empty names,
@@ -106,6 +125,9 @@ If the callback throws, panics or exits, its declaration changes are discarded.
 Existing callbacks/maps remain usable. This transaction covers declarations:
 guest globals, native side effects and buffer edits already performed retain
 their normal behavior, including Tiled's command-level undo for partial edits.
+The last register/unregister declaration for a name wins within one batch.
+Bindings still targeting a finally removed command are cleared at adoption;
+the same rules apply to declarations made during init.
 
 New names and contexts appear in M-x/describe-key. In Tiled this is shared across
 frames: open M-x searches retain their input and selection while refreshing.
@@ -119,7 +141,9 @@ Runtime declarations last for the active configuration generation. A successful
 runtime-only additions and closes command prompts; a failed reload preserves
 the active registrations. Call the installer from
 init too if it should always be enabled. Unbind removes keys, not the registered
-command name. Settings/resource changes still use the startup/reload path;
+command name; unregister removes the command and all its keys. Removal cleanup
+is retained in declaration snapshots, so failed reloads and re-registration do
+not resurrect shortcuts. Settings/resource changes still use the startup/reload path;
 runtime adoption here applies to command registrations and bindings.
 
 *** Contexts and precedence

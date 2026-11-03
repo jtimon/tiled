@@ -4,6 +4,13 @@
 
 ** Implemented and exercised
 
+- Both hosts support [[file:keybindings.org][guest-command unregistration]] after startup,
+  including safe self-removal. Removed names disappear from discovery and their
+  bindings are cleared across maps without dropping sibling routes or cloning
+  surviving callbacks. Snapshot cleanup prevents old shortcuts returning after
+  failed reloads or re-registration. ASAN, real GUI and relocated workflows
+  exercise the same declaration/VM ownership boundary.
+
 - Installed Til =e9c9d59e7= uses ordinary callback borrowing: fixed ref arguments
   alias caller packets, while returned/copied carriers preserve nested borrowed
   lifetimes. The editor still supplies its own copied selection packet. New

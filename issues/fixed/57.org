@@ -1,0 +1,57 @@
+# priority: medium
+# category: features
+** FIXED #57 Unregister runtime guest commands and release their bindings
+
+Resolution:
+- Added tiled_unregister_command(name) for both general/selected-text commands
+  and tilminal_unregister_command(name). Removal shares the validated callback
+  return boundary with registration/binding updates, so executing callbacks can
+  unregister themselves safely. Built-in/native names and empty names are
+  protected; removing an absent guest name is idempotent.
+- Removed handlers with Vec.remove_at, preserving surviving callback identity
+  and captures instead of cloning the registry. Keymaps remove only the target
+  name and bindings pointing to it across all contexts, exposing lower maps
+  while retaining sibling prefix routes and unrelated bindings.
+- Declaration removal markers preserve last-declaration-wins behavior within
+  a batch. Explicit cleanup unbinds bracket new binding operations where needed:
+  removed keys/prefixes can be reused, finally removed targets lose their new
+  bindings too, and snapshot replay/re-registration cannot restore old keys.
+  Startup loading applies the same final removal rules and records cleanup.
+- Existing discovery refresh updates open M-x searches across frames when names
+  disappear. Runtime removal does not delete the public VM symbol/globals;
+  re-registration resolves the current symbol and needs explicit new bindings.
+  Failed batches/callbacks/reloads retain the working registrations and removals.
+- Documented both APIs and lifetime/keymap semantics; parent #5 remains open
+  for broader interactive extension work.
+
+Verification (installed Til 0.0.1-e9c9d59e7, default compact layout):
+- ./make.til built both hosts and matching API libraries/bindings.
+- Expanded runtime_commands_model passed ASAN for both hosts: self/general/
+  selected-text removal, idempotence, built-in/empty-name protection, all-map cleanup,
+  lower-map fallback, sibling prefixes, overwritten defaults staying unbound,
+  key-to-prefix reuse, same-batch final removal/replacement, unchanged captures,
+  callback/error/batch rollback, snapshot/config replay, failed reload and
+  disabled-at-startup commands re-registered without old keys.
+- Existing ASAN keymap, command_discovery, init_model, config_reload_model,
+  tilminal_init_model and guest_commands_model regressions passed.
+- Expanded runtime_commands_gui passed for both real hosts with private HOME
+  and empty runtime compiler PATH: removing a name from another frame's open
+  M-x search, unaffected selected-text commands/undo, self-removal, key cleanup,
+  invalid removal batches, failed reload preservation, fresh callbacks and
+  explicit re-binding after unregistration.
+- install_gui reran those extended workflows against both relocated compact
+  applications after deleting private compiler/SDK/build inputs, alongside
+  first-run/init/reload, native terminal/PID/profile/geometry, Unicode/SVG/undo
+  and starter-configuration verification.
+- No generated outputs were edited by hand. Personal configuration/checkpoints
+  were not changed; scratch files and logs remain under ignored tmp/.
+
+Continue #5/#55 with tiled_unregister_command and tilminal_unregister_command.
+Remove guest callbacks after invocation returns, drop their names from discovery,
+and clear only bindings to the removed names across maps, preserving unrelated
+bindings and lower-map fallbacks. Re-registration must not resurrect old keys.
+
+Keep batched registration/removal/binding validation atomic, protect native and
+built-in names, support self-removal and idempotent absent-name removal, and
+preserve removal state across failed reloads and declaration snapshot restore.
+Verify both hosts, cross-frame prompts, ASAN ownership and relocated installation.
