@@ -42,6 +42,9 @@ Using the same language does not by itself provide a live embedding API.
    with atomic validation at callback return and the active VM as owner.
    #57 adds explicit unregistration, all-map binding cleanup, self-removal and
    capture-preserving callback release without a configuration reload.
+   Design-first themes/per-file modes and initial Til highlighting are tracked
+   in [[file:60.org][#60]]. The separate program-mode theme extraction in [[file:61.org][#61]] depends
+   on upstream user-defined codegen support.
 - M-x now searches/runs built-in and registered user commands through the same
   executor as keybindings. Effective shortcuts account for selection and prefix
   shadowing. Describe-key reports the actual winning map/command without executing

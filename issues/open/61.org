@@ -1,0 +1,36 @@
+# priority: medium
+# category: backends
+** OPEN #61 Extract mode theme into Tiled after upstream user-defined codegen support
+
+Track the eventual ownership of mode theme in Tiled, outside the Til compiler.
+Source-defined modes already exist in Til, but arbitrary output/codegen is not
+part of their supported contract: theme still selects a compiler-owned generator
+by name. The missing user-defined codegen capability must be implemented upstream
+first, with lifecycle, diagnostics, dependencies and packaging contracts adequate
+to replace a built-in generator.
+
+Coordinate with upstream [[https://github.com/jtimon/til/blob/master/issues/open/439.org][Til #439 (user-defined mode acceptance)]] and
+[[https://github.com/jtimon/til/blob/master/issues/open/84.org][Til #84 (current theme mode)]]. Those are context/coordination; link the
+specific implementation dependency when its upstream contract is agreed.
+
+Until that capability exists, Til owns its built-in mode theme. Tiled's theme
+files must remain valid inputs to the current mode theme / Theme / ThemeColor
+contract. Initial theme/highlighting work is tracked in [[file:60.org][#60]].
+
+*** Eventual migration and acceptance
+
+- Define and verify the upstream extension interface before removing the built-in.
+- Move theme-mode schema/validation/backend ownership into a Tiled-maintained
+  package using that interface, including the existing Emacs theme output.
+- Keep one authoritative theme source and preserve existing theme files,
+  palette values, metadata, attribution and diagnostics across the transition.
+- Make the Tiled renderer consume the same theme contract through an adapter;
+  avoid a permanent divergent Tiled-only theme syntax or duplicate backend.
+- Verify the external package with the installed compiler and relocated Tiled
+  runtime; document version requirements and the upstream handover.
+
+This is dependency-blocked future work, not part of the first syntax-coloring
+implementation. The immediate design must preserve compatibility without
+assuming that user-defined codegen is available today.
+
+Design and current consumer boundary: [[file:../../doc/themes-and-file-modes.org][theme/file-mode plan]].

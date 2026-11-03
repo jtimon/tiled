@@ -1,0 +1,367 @@
+* Themes, per-file modes and the first Til highlighter
+
+[[file:../README.org][Tiled]] | [[file:configuration.org][Configuration]] | [[file:unicode.org][Unicode]] | [[file:tilvm.org][TilVm]]
+
+Design-first plan for [[file:../issues/open/60.org][#60]], requested before implementation.
+This document specifies proposed behavior and acceptance checks; it does not
+describe a theme/highlighting feature already shipped in Tiled.
+
+** Goal and first slice
+
+- Select a buffer-local Til mode for =.til= source files.
+- Implement =til_mode.til= in Til, informed by Til's Emacs =til-mode.el=.
+- Initially color ordinary comments, documentation comments and quoted literals.
+- Make =til-dark= the editor's default theme and supply a =til-light= counterpart
+  in =defaults/themes/til-dark.til= and =defaults/themes/til-light.til=.
+- Preserve the complete current =mode theme= palette/metadata contract, including
+  colors whose eventual syntax/UI consumers do not exist in this first slice.
+
+Three concepts have separate ownership: a Tiled buffer mode selects editing/
+highlighting policy; =mode theme= is a Til source mode with a compiler generator;
+the selected editor theme maps semantic faces to colors. A theme file is itself
+a =.til= file and will initially be edited with Til buffer mode.
+
+Keyword/type/function/number inference, comment TODO/error-word overrides,
+indentation, completion, formatting, documentation extraction, language-server
+support and automatic code execution are later work. Color data for these roles
+does not imply those features are implemented.
+
+** References and current integration points
+
+Reference files in the Til repository, reviewed for this plan:
+
+- =editor/til-mode.el=: line/block comments, =///= and =/** ... */= documentation,
+  quoted literals, character-quote protection and =.til= association.
+- =editor/themes/til-dark-theme.til=: authoritative Til theme source.
+- =editor/themes/til-dark-theme.el=: generated Emacs face mapping, useful for
+  understanding how palette roles are applied; it is not a file to edit by hand.
+- Installed SDK =src/modes/theme.til=: =Theme= and =ThemeColor= data schema.
+- Til =src/self/codegen/theme_codegen.til= and [[https://github.com/jtimon/til/blob/master/issues/open/84.org][Til #84]]:
+  the current static source contract, validation and Emacs serializer.
+- Installed lexer behavior: nested block comments, =///= doc lines and doc blocks
+  beginning =/**= except the empty =/**/=. The Emacs mode explicitly notes its
+  nested-comment limitation; the Tiled scanner should follow Til's nesting.
+
+During this documentation phase, installed Til =959dff083= translated the
+unchanged upstream dark source into a disposable Elisp file which compared
+byte-for-byte with the tracked =til-dark-theme.el=. This confirms the current
+reference contract; light-theme and Tiled-renderer checks belong to implementation.
+
+Tiled currently draws editable text through =editor_draw_view= in
+=src/editor.til= and =text_draw/text_measure= in =src/text_view.til=. Colors are
+embedded in those renderers; there is no major-mode or syntax-span pipeline yet.
+=EditorBuffer= owns the text shared by all views/frames, making it the correct
+owner of mode identity and lexical cache. =TiledConfiguration= already stages
+init/reload resources before adoption. Defaults/config installation and Linux
+relocation already have preservation and executable-relative path contracts.
+
+** Mode-theme compatibility is a source requirement
+
+The requested files must remain ordinary current =mode theme= inputs:
+
+#+begin_src til
+mode theme
+theme := Theme(
+    // Current Theme fields and ThemeColor(value = ..., note = ...) values.
+)
+#+end_src
+
+The schematic fragment above is not a complete valid theme. Each shipped file
+must provide the full valid palette and pass the installed compiler's actual
+theme translator. Keep the exported =theme= value, constructor/field names,
+defaults, metadata and =#RGB=/=#RRGGBB= colors compatible with the current schema.
+Do not replace this source format with a Tiled-only map, JSON, or executable
+configuration module. Do not add Tiled-only fields to =Theme= or =ThemeColor=.
+
+For =til-dark.til=, copy/adapt the upstream Til source, preserving its actual
+palette, notes and provenance. Its comment about regeneration can identify the
+installed-compiler compatibility check rather than assuming a compiler checkout's
+=bin/til=. Preserve the sanityinc-tomorrow/MIT attribution and associated notice
+when distributing the adaptation. =til-light.til= is a new light counterpart,
+not a claim that Til already supplies an upstream light theme.
+
+Tiled-specific face mapping belongs in a consumer adapter, not in the source
+schema. In particular, the upstream palette has no documentation-comment field:
+the Tiled =documentation_comment= face will initially use the existing =type=
+color. It remains a distinct lexical/semantic role even where colors coincide.
+
+*** Eventual extraction: blocked on upstream codegen support
+
+Tracked separately in [[file:../issues/open/61.org][#61]]. Til has source-defined modes, but arbitrary
+user-defined generators/output contracts are not currently provided by that
+facility. The compiler must support an agreed external codegen interface first;
+[[https://github.com/jtimon/til/blob/master/issues/open/439.org][Til #439]] records the distinction and the downstream acceptance work.
+
+Until then, Til owns the built-in theme mode and its generator. Reading compatible
+theme data for a renderer is not extracting or replacing that generator. Later,
+an external Tiled-maintained package can own the shared schema/validation/theme
+backends through the upstream interface. That handover must preserve existing
+theme files and Emacs output, and converge on one authoritative implementation.
+The first highlighter does not depend on that distant migration.
+
+** Proposed modules and data boundaries
+
+Names/locations below are the proposed implementation layout:
+
+| Location                           | Responsibility                                      |
+|------------------------------------+-----------------------------------------------------|
+| defaults/themes/til-dark.til        | Canonical default palette, current mode-theme source |
+| defaults/themes/til-light.til       | Compatible light counterpart                         |
+| src/theme.til                      | Theme loading/validation, resolved colors, face map  |
+| lib/libtiled/theme_reader.til       | Fixed data-access adapter for theme VM loading       |
+| src/file_modes.til                 | Text-buffer mode selection and lexer dispatch        |
+| src/text_style.til                 | Semantic face/span values, without GPU ownership     |
+| src/til_mode.til                   | The first pure Til lexical highlighter               |
+
+The scanner has one source, not native and interpreted copies. It is initially
+called directly by the compiled host and tested both compiled and interpreted.
+This does not promise an already-working runtime plugin ABI for arbitrary lexer
+containers; that extension needs its own checked ownership boundary under #5.
+
+Theme source owns palette values, mode source owns lexical classification,
+buffer state owns text/cache revisions, and the renderer owns glyph layout and
+GPU resources. Scanner spans contain only offsets/face IDs, never references
+into text that survive an edit or VM-owned pointers to rendering resources.
+
+** Theme loading proposal and implementation gates
+
+Use the matching installed/bundled SDK and the existing public TilVm boundary.
+A disposable reader VM can consume the selected SDK's Theme/ThemeColor schema
+and a theme's data through a synthetic prelude, with a fixed =mode lib= getter
+returning an owned =Theme=. Normalize the =mode theme= declaration only inside
+the adapter's in-memory input; keep the original source file unchanged. Preserve
+line structure and original-path diagnostics.
+
+A scratch ASAN feasibility probe loaded the current =til-dark-theme.til= data
+this way through public =load_file(prelude_source=...)= and =lookup/call=, checked
+the name/background/string colors, destroyed getter/VM, and read the returned
+owned theme afterwards. No application code or theme asset was implemented by
+that probe. It demonstrates value transport, not complete source validation.
+
+Before shipping the loader, these gates must be resolved and tested:
+
+- Enforce the current declarative mode-theme contract before evaluation. A plain
+  library reinterpretation is too permissive: do not silently accept imports,
+  link directives, extra exports, dynamic declarations or arbitrary actions
+  which the current theme translator rejects.
+- The first supported source profile is the canonical static Theme/ThemeColor
+  constructor style used by til-dark, including named fields, schema defaults,
+  comments and static private aliases. Any additional valid upstream form outside
+  that profile needs a clear unsupported-form diagnostic and paired conformance
+  tests before support expands. A rejected form must not yield a different palette.
+- Preserve metadata/notes and validate names, colors and relevant single-line
+  metadata rules against the current contract. Decode literal bytes with the
+  selected SDK's rules rather than ad-hoc C escapes or regexp string splitting.
+- Obtain the native/VM schema from the same SDK contract through a small isolated
+  build/runtime adapter. Generated schema staging must be regenerated by the
+  build, not maintained as a second hand-edited definition. Resolve paths from
+  the selected SDK/bundled runtime, never from =~/code/jt/til= in production.
+- Keep the fixed getter as a shipped internal adapter. Supply theme data/schema
+  in memory through the public prelude interface: avoid generated runtime source
+  files, new persistent caches, a compiler subprocess or an Elisp-reading runtime.
+- Validate/copy all data and resolve colors before discarding the temporary VM.
+  Release its callback first. No Theme value may keep guest-owned borrowed storage.
+
+The implementation proof should establish these details before finalizing its
+public setting/schema-staging plumbing. It must not reach into private compiler
+AST/codegen APIs merely to bypass the missing user-defined-codegen interface.
+
+*** Startup, reload and paths
+
+Proposed configuration is one =theme_path= setting in Tiled's ordinary settings
+snapshot. Empty selects the bundled til-dark source. An explicit relative path
+is relative to the selected init file's directory; an absolute path is used as
+given. An explicitly missing/invalid theme is diagnosed, not replaced silently.
+
+Startup and =reload-config= read/validate the selected source, build a complete
+resolved palette, then adopt it with the candidate configuration. Invalid reload
+keeps the active theme, mode settings, buffers, selections, undo, layout, zoom and
+jobs. Reload rereads the theme even when only that file changed. First-slice
+faces change color only, using the existing fonts and metrics.
+
+Native/default startup uses the same bundled theme source and loader, not another
+hard-coded RGB table. Theme state is global to the Tiled application; a buffer's
+lexical roles are independent of the selected global dark/light palette.
+
+** Palette and semantic face plan
+
+til-dark preserves these current source values. The proposed light values are
+reviewable starting values, to validate in the implementation, not shipped assets
+or measured GUI results yet. All colors are opaque in the first implementation.
+
+| Current Theme field | til-dark                  | Proposed til-light |
+|---------------------+---------------------------+--------------------|
+| background          | #1d1f21                   | #ffffff            |
+| foreground          | #c5c8c6                   | #4d4d4c            |
+| cursor              | #aeafad                   | #4d4d4c            |
+| highlight           | #2d3b44                   | #e8edf2            |
+| hl_line             | #2b2b2b                   | #f3f4f2            |
+| region              | #3f494a                   | #d6dfe7            |
+| comment             | #969896                   | #6b6d69            |
+| string              | #8abeb7                   | #3e7672            |
+| keyword             | #b5bd68                   | #5a671d            |
+| constant            | #f0c674                   | #8f5c00            |
+| type                | #81a2be                   | #365f85            |
+| function            | #00994c                   | #006b36            |
+| variable            | #d08770                   | #8e4a32            |
+| builtin             | #b0c4de                   | #435c7b            |
+| preprocessor        | #b294bb                   | #6f4d83            |
+| warning             | #de935f                   | #975015            |
+| error               | #c66 (same RGB as #cc6666) | #b03a3e            |
+
+Initial text faces: plain uses foreground; ordinary comment and delimiters use
+comment; documentation comment uses type; string/byte literals use string.
+Keep face names separate from palette keys, including when two faces share a key.
+
+Existing editor UI should use the same adapter: base background/foreground,
+gutter/inactive caret from comment, active caret from cursor, selection background
+from region, active mode/header/tab backgrounds from highlight, inactive ones
+from background, and prompt/accent from keyword. Selection foreground takes the
+ordinary foreground for readability; it overrides syntax foreground while selected.
+Current-line background can use hl_line when its consumer is implemented.
+
+Preserve the remaining Emacs-derived mapping as named, initially inactive faces:
+keyword, constant, type, function, variable, builtin, preprocessor, warning/error,
+links/buttons and visited links, matching/mismatching delimiters, search/lazy
+search, trailing whitespace, escape/nobreak glyphs, compilation info/warnings/
+errors and directory-browser faces. Where background/foreground or underline is
+part of the Emacs mapping, represent it in the adapter rather than pretending
+every face is only one color.
+
+The Emacs ANSI vector is reference data, not an instruction to reinterpret terminal
+SGR cells now. First-slice theming targets Tiled's editor text/chrome. Embedded
+terminal content keeps the terminal component's color policy, and image pixels
+keep their image data. Tilminal theming is separate work coordinated with #3.
+
+Static palette/schema checks apply to all defined fields, including unused ones.
+Visual/lexical tests initially cover actual consumers only; reserved face names
+are not evidence that keyword/type inference or another future feature works.
+
+** Buffer-local mode selection
+
+Use the authoritative buffer filename, not the label, a directory component,
+current view or a content heuristic. Proposed association is ASCII-case-insensitive
+=.til= on the basename (including =.TIL=/=.TiL=); =file.til.bak= is plain text.
+The fallback text mode is plain. Unnamed drafts stay plain until named/saved.
+Terminal buffers and image presentation do not enter Til mode; editable source
+views use normal text-mode selection.
+
+Choose/recompute on file open, filename-changing successful save and restored
+buffer construction. The first association table is built-in; a later configurable
+association API must reselect modes on accepted changes. Store the derived
+identity on the buffer and show a Til label in its mode line. Split panes, layout
+tabs and frames sharing that buffer share mode and lexical spans. Points, marks,
+scroll, zoom and image presentation retain their existing scopes.
+
+Automatic association does not require serializing a new major-mode/cache object
+in checkpoints: derive it from current filename/rules on restore. Manual mode
+selection, local mode keymaps/hooks and richer per-file editing options are later
+extensions rather than implied behavior of the initial coloring slice.
+
+** Initial lexical rules for til_mode.til
+
+Return ordered, non-overlapping byte ranges with semantic face IDs; uncovered
+bytes have the plain face. Delimiters receive their token's face. Do not decode
+or rewrite the source string to produce colors.
+
+| In normal state                | First-slice treatment                                  |
+|--------------------------------+--------------------------------------------------------|
+| // ... to LF or EOF             | Ordinary line comment                                  |
+| # ... to LF or EOF              | Ordinary line comment, including shebang text           |
+| /// ... to LF or EOF            | Documentation line comment; takes precedence over //    |
+| /* ... */                      | Nested block comment                                   |
+| /** ... */ except empty /**/    | Nested documentation block comment                     |
+| Double-quoted literal          | String face; escape-aware, including actual newlines    |
+| Single-quoted byte/char literal | String face and quote shielding; no semantic validation |
+| Other text                     | Plain face                                             |
+
+Only normal state opens comments/literals. Comment markers in strings/byte
+literals stay literal; quotes inside comments do not open strings. A backslash
+shields the next source character for quote matching, including odd/even runs
+before a quote. Recognize character literals such as a double-quote byte so they
+cannot desynchronize later string detection, as til-mode.el explicitly handles.
+
+Block depth follows Til, including nested ordinary/doc openers. The outermost
+block decides the face of its entire nested region. =/**/= remains ordinary;
+=/***/= is documentation. Four or more initial slashes still begin a doc line.
+No documentation attachment/parsing or TODO/warning-word overlay is performed.
+
+An unfinished string or block comment is colored through EOF; unfinished line
+comments end at LF/EOF. An incomplete character literal recovers at the logical
+line end so typing an apostrophe does not color every following line. Highlighting
+must tolerate invalid/incomplete source; it is not a compiler error-reporting pass.
+
+** Cache, edits and rendering invariants
+
+Start with a cached full-buffer lexical pass per changed buffer, not repeated
+per-frame/per-view scans. Cache key includes text revision and mode/lexer identity.
+Invalidate on every canonical text mutation, including typing, paste, kills,
+undo/redo, guest/native replacement and auto-revert. Filename/mode changes and
+buffer slot reuse invalidate too. Theme-only changes reuse semantic spans.
+
+A full scan is the initial correctness baseline. Measure edits/long lines/large
+buffers and add incremental restart checkpoints later if needed; do not silently
+skip coloring or display stale spans beyond a guessed dirty line. Opening a quote
+or block comment can change every later line.
+
+Use the existing UTF-8 decoder and glyph-advance policy. Byte offsets remain
+byte offsets; colors do not alter grapheme navigation, hit testing, tabs,
+combining/ignorable behavior, wrapping/scroll or line/column reporting. Styled
+rendering must keep one floating-point pen across face boundaries rather than
+rounding widths of separately drawn substrings. Selection/search/caret layers
+have explicit precedence, and every span remains clipped to its pane.
+
+Malformed source bytes still round-trip unchanged. Cache/span ownership must not
+leave borrowed pointers into replaced buffer strings. Font/atlas/render-target
+owners stay in the renderer; neither themes nor modes clone GPU resources.
+
+** Defaults, installation and reload preservation
+
+Ship both source themes in =share/tiled/themes/= and include them in relocated
+runtime tests/build fingerprints. Ship the fixed reader and any generated schema
+adapter through existing executable-relative runtime staging. Runtime needs no
+Til checkout or compiler executable. Compatibility translation is a build/test
+check, not a startup subprocess or an Elisp dependency.
+
+For a new/empty user config root, extend the existing staged starter installation
+with the theme directory and make the new starter's explicit relative dark path
+select its editable copy. Nonempty roots keep the current preservation policy.
+Existing init files without a theme setting use the bundled dark default. Manual
+setup documents copying both themes before selecting a config-relative path.
+There is no automatic rewrite/migration of personal init files or checkpoints.
+
+Reloading an edited theme or selecting light should update all frames together
+after validation, keeping live commands, sessions and resources under their
+existing generation rules. Runtime theme-edit commands/pickers are not needed
+for the first slice: use the normal init setting and reload-config workflow.
+
+** Verification and implementation sequence
+
+1. Prove the mode-theme adapter/schema path/validation/diagnostic gates above.
+   Finalize its setting and build plumbing only after that proof.
+2. Copy til-dark and create the light file in the agreed compatible format.
+   Translate both with installed Til into disposable Elisp outputs and compare
+   decoded names/colors/notes; keep upstream palette/attribution checks separate
+   from Tiled face mapping. No generated .el is a new Tiled runtime asset.
+3. Add resolved theme colors to existing text/UI consumers and candidate reload,
+   then check plain text, selection/caret/prompts and both light/dark modes.
+4. Add buffer mode association/label and the pure initial lexer. Check every
+   comment/doc/literal rule, nested/multiline/EOF cases and byte/char shielding.
+5. Wire semantic spans to the shared glyph layout and text invalidation paths.
+   Check edits before and inside tokens, undo/redo, guest edits, auto-revert,
+   filename changes, restore and slot reuse across views/frames.
+6. Run model checks compiled/interpreted and ownership checks under ASAN; use
+   independent expected ranges/colors. Validate every palette field, but only
+   claim rendered coverage for implemented faces.
+7. Run private GUI checks on .til/plain buffers, both palettes, escaped quotes,
+   comment markers inside strings, real multiline text, nested docs, Unicode,
+   zoom, selection, pane clips and position/pixel equivalence without extra
+   geometry rounding. Check an already-open buffer after theme/config reload.
+8. Extend install/config-preservation/relocation checks: theme edits, invalid
+   theme rollback, empty compiler PATH, removed build/SDK inputs and complete
+   source asset/schema availability. Documentation-only planning needs no host
+   rebuild; implementation uses ./make.til for both hosts and relevant checks.
+
+The next implementation step is the loader/model proof, then theme consumption
+and the three lexical faces. The external codegen migration remains in #61 and
+must wait for upstream support rather than growing this first slice implicitly.

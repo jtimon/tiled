@@ -1,0 +1,29 @@
+# priority: medium
+# category: features
+** WIP #60 Add themes, automatic Til file mode and initial lexical highlighting
+
+Document the design before implementation, using Til's editor/til-mode.el and
+editor/themes/til-dark-theme.til as references. Select Til mode for .til text
+buffers and implement til_mode.til in Til. The initial highlighting slice is
+ordinary comments, documentation comments and literal strings.
+
+Ship mode-theme-compatible defaults/themes/til-dark.til and til-light.til, with
+til-dark as Tiled's default. Retain the complete palette/semantic face mapping
+while distinguishing initial consumers from future roles. Specify buffer-local
+mode selection, theme scope/loading/reload, edit invalidation, Unicode-safe
+rendering, packaging/config preservation, and focused model/GUI verification.
+
+Track the eventual user-defined mode-theme extraction in [[file:61.org][#61]]; it depends
+on upstream user-defined codegen support. This task begins with documentation.
+
+Design: [[file:../../doc/themes-and-file-modes.org][themes, file modes and initial Til highlighting]]. The document records
+reference behavior/palettes, compatibility and dependency boundaries, the public
+VM data-reader feasibility probe, remaining validation gates, proposed paths/
+configuration and implementation/verification sequence. No application/theme/
+mode implementation is included in this documentation phase.
+
+- [X] Document the initial design.
+- [ ] Review the design before implementation.
+- [ ] Implement theme model/loading and the compatible dark/light assets.
+- [ ] Implement buffer mode selection and the initial Til lexer/rendering.
+- [ ] Verify model, GUI, reload, edit and relocated-install behavior.
