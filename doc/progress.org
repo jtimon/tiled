@@ -12,6 +12,12 @@ user-defined codegen support; the current built-in remains owned by Til.
 
 ** Implemented and exercised
 
+- Installed Til =0cffc6cfc= passes both compact hosts, ASAN integrations and
+  real/relocated GUIs. Runtime-command fixtures now verify persistent private
+  state in a stored closure passed to a borrowing helper, plus field/namespace
+  name isolation. Native/interpreted upstream regressions and standalone U32/U64
+  target-size checks pass. See [[file:../issues/fixed/63.org][the SDK reassessment]].
+
 - Installed Til =4190f4ae3= passes compact builds, ASAN native/guest lexical
   shadowing and typed error checks, borrowed callback/reference-slot lifetimes,
   runtime registration/removal and reload, native sessions, real GUIs and both

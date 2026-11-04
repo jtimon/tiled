@@ -115,6 +115,16 @@ owner construction remains valid. Both reduced compiler diagnostics from #59
 still reproduce, so the concrete factory construction remains in use. See
 [[file:../issues/fixed/62.org][the upgrade verification record]].
 
+Installed =0cffc6cfc= passes both compact hosts with borrowed stored-closure
+state preserved in the interpreter, struct-field/namespace scope isolation and
+helper-rebinding global-retention checks. Runtime-command fixtures exercise a
+stored private counter through a borrowing helper and a =format= field beside
+a namespace method calling the global formatter. ASAN ownership/session checks,
+real frame/Unicode GUIs and both relocated hosts pass. Standalone SDK layout
+checks also pass at U32 and U64, including generator-time owned-field sizes;
+this corrects target-size analysis without changing the storage ABI. See
+[[file:../issues/fixed/63.org][verification and remaining compiler constraints]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

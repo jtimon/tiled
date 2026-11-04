@@ -205,6 +205,9 @@ Installed =4190f4ae3= additionally preserves global destinations through
 ref-returning getters, wrappers and local reference aliases/rebinding, while an
 owned clone of a returned carrier remains local storage. Native/erased boundary
 lifetimes retain the same caller-owned responsibility.
+Installed =0cffc6cfc= also preserves global escape effects when a helper
+rebinds a local reference to a global getter or alias, including conditional
+rebinding before a subsequent deposit.
 
 The callback copier now uses each reference slot's layout width, including
 borrowed enum payloads. This is preparation for future reference compression,
@@ -459,6 +462,15 @@ and failed/successful reload ownership. The GUI checks names appearing and
 disappearing in another frame's already-open M-x search, plus self-removal and
 re-registration without old keys. The relocated-install test
 reruns the GUI driver against both installed binaries after removing build inputs.
+
+With installed =0cffc6cfc=, the model fixture wraps each stateful action in a
+record and passes its callable field to a borrowing helper. Repeated calls
+must update that stored closure's private counter, rather than a temporary
+clone; the interpreter previously cloned and leaked this field read. Existing
+replacement/reload assertions check retained versus fresh captures across the
+same path. A record field named =format= also verifies that namespace methods
+resolve the global formatter instead of treating fields as bare bindings
+(Til #450). These are guest-language checks, not callable-value marshalling.
 
 ** Text-transform adapter contract
 

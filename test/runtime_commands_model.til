@@ -16,7 +16,12 @@ fixture := func(report: Str, editor: Bool) returns Str {
     }
     return format("mode lib\nimport(\"std/file\")\nAction := proc()\n",
         "emit := proc(text: Str) { File.appendfile(", fixture_quote(report), ", text) }\n",
-        "make := proc(label: Str) returns Action { noop_proc(); calls := 0; return proc() [own label, own mut calls] { calls++; emit(format(label, calls.to_str(), \";\")) } }\n",
+        // Borrow the stored action, preserving its private state. The format
+        // field must not shadow the global formatter in the namespace method.
+        "invoke_action := proc(action: Action) { noop_proc(); action() }\n",
+        "ActionHolder := struct { action: Action; format: Str = \";\"\nnamespace:\n",
+        "run := proc(self: ActionHolder) { invoke_action(self.action); emit(format(self.format)) } }\n",
+        "make := proc(label: Str) returns Action { noop_proc(); calls := 0; holder := ActionHolder(action = proc() [own label, shallow mut calls] { calls++; emit(format(label, calls.to_str())) }); return proc() [own holder] { holder.run() } }\n",
         "mut action := make(\"old\")\nmut should_fail := true\nlate := proc() { emit(\"L\") }\n",
         "wrap := proc(text: Str) returns Str { noop_proc(); return format(\"<\", text, \">\") }\n",
         "wrong := proc(value: I64) { noop_proc(); assert(value >= 0) }\n",

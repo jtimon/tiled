@@ -1,0 +1,66 @@
+# priority: medium
+# category: backends
+** FIXED #63 Reassess stored closures, namespace scopes and layouts with installed Til
+
+Resolution:
+- Reviewed installed 0cffc6cfc against 4190f4ae3: interpreter borrowing of
+  stored callable fields, struct-field/namespace scope separation (#450),
+  global escape summaries through helper rebindings, and generator-time sizing
+  of compact owned fields (#472). The emitted storage ABI is unchanged.
+- Both hosts build without production-source compatibility changes. Extended
+  runtime_commands_model's shared guest fixture with an ActionHolder: its
+  action has a private shallow-mut counter, passed as a field to a borrowing
+  helper; its format field does not shadow the global formatter inside run.
+  Existing repeated-call, retained/replaced-capture and reload expectations
+  exercise that path in both hosts, including teardown under ASAN.
+- Reviewed JNI callback own/mut/throws generation, process-tree RSS accounting,
+  compiler build dependencies and interface/privacy test changes. JNI execution
+  and cross-host determinism are outside this application's C-host assessment.
+- Rechecked #59's reduced failures with the installed compiler: nested unique
+  VM construction still reports use of hoisted__TilVm_1 after transfer, and
+  alias-only factory construction still lacks Owned_new in generated C. Keep
+  GuestVmOwner.new's concrete factory and callback-before-VM teardown order.
+  [[file:59.org][The existing packets]] remain available for upstream review.
+- Updated generated dependency provenance and build/progress/VM documentation.
+
+Verification (Til 0.0.1-0cffc6cfc and matching installed SDK):
+- ./make.til built both hosts and libraries in the default compact C layout,
+  without width overrides. An unchanged invocation reuses the build cache.
+- ASAN runtime_commands_model passed both hosts' stored closure state,
+  namespace scopes, typed failures, self/same-symbol registration/removal,
+  keymap/discovery updates, rollback, recovery and reload ownership.
+- ASAN guest_reference_callbacks, config_reload_model and tilminal_init_model
+  passed borrowed record/enum/variadic/keyword carriers, live host referents,
+  candidate adoption/rollback, retained captures, PTYs and VM teardown.
+- ASAN literal_editing passed native/guest byte fidelity, lexical shadowing,
+  selection/undo/checkpoint/file round trips and destructor identity with empty
+  runtime PATH. guest_transform passed its ASAN native child, capture cloning,
+  error/exit recovery and post-VM owned data with empty runtime compiler PATH.
+- buffers passed ASAN and interpreted. ASAN frames, session_store, autorevert
+  and terminal_session passed native ownership, checkpoint strings, external
+  edits, PTY/cwd/env/signal handling and the installed Til REPL.
+- Installed til ran the checkout's aggregate_control and bug450 regressions
+  both ASAN-compiled and interpreted. Standalone usize32_sizes/usize64_sizes
+  passed ASAN at their respective widths, including generator and emitted
+  Holder sizes of 8/16, Str sizes of 12/24 and native-width reference slots.
+  The full application integration checks above use the default compact layout.
+- frames_gui and unicode_gui passed under Xvfb with private configuration/files
+  and compiler-free runtime paths: shared frames/undo/session restoration,
+  Unicode input/rendering/clipboard and both hosts' prompts.
+- install_gui passed both relocated hosts with private compiler/SDK/build inputs
+  removed, one shared runtime closure, first-run configuration, runtime commands/
+  reload, Unicode/undo/SVG and shell preservation.
+- Logs and generated test outputs are under tmp/sdk63_*. No personal
+  configuration/checkpoints or compiler checkout files were modified.
+- ./make.til summary regenerated the tracker; git diff --check passed.
+
+Original scope:
+
+Review installed 0.0.1-0cffc6cfc against 4190f4ae3: borrowed stored closures in
+the interpreter, struct-field/namespace scope isolation (#450), helper-mediated
+global escape effects, and compact owned-field target sizing (#472).
+
+Build both hosts with the matching installed SDK, adapt concrete failures,
+verify retained callbacks/reload and native layout boundaries, and exercise
+real GUI and relocated applications. Recheck the reduced #59 compiler packets
+where relevant. Record remaining compiler constraints without hiding errors.
