@@ -135,6 +135,11 @@ relocated applications pass. Callback coverage includes boxed fields, repeated
 reference returns, declared errors and variadic/keyword copies after VM teardown.
 See [[file:../issues/fixed/64.org][the exact SDK verification setup and compiler check results]].
 
+The fixes were merged and installed as =58e92b3cc=. Both hosts and matching
+libraries have also been rebuilt against the system SDK, with ASAN owned-field
+reference callbacks, runtime command/reload checks and compiled/interpreted
+external library consumers passing after the installation.
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

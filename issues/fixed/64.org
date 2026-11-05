@@ -29,6 +29,9 @@ Resolution:
   as requested, including generated bootstrap/statistics artifacts. The commit
   is also retained on branch tiled-sdk-ownership-fixes in
   ~/sync/data_common/code/jt/til_worktrees/tiled-sdk-ownership-fixes.
+- The user merged the fixes as Til 58e92b3cc and installed that SDK. Its code
+  matches e273d64c2; only generated statistics differ. The retained worktree
+  still preserves the original tested commit.
 
 Verification:
 - Til make clean && make test passed 558/558. make test_asan passed 561/561
@@ -38,8 +41,12 @@ Verification:
   under tmp/sdk64_patched_sdk. After committing, a separate private installation
   from the retained worktree reports e273d64c2 under tmp/sdk64_verified_sdk.
   Both hosts were rebuilt and owned-reference, runtime-command and relocated
-  installation checks passed with that committed compiler. Updating /usr/local
-  requires the user's sudo password.
+  installation checks passed with that committed compiler.
+- System installation follow-up: installed Til reports 58e92b3cc. ./make.til
+  rebuilt both hosts and matching libraries against /usr/local/lib/til. ASAN
+  guest_nested_callbacks with empty PATH and runtime_commands_model passed;
+  library_install passed compiled/interpreted external consumers. Logs are in
+  tmp/sdk64_system_*. The system-SDK installation/verification follow-up is done.
 - ./make.til built both compact hosts and matching libraries using the private
   SDK on PATH. The default compact layout has no width override.
 - ASAN guest_nested_callbacks passed with empty runtime PATH: live-buffer reads,
@@ -69,7 +76,7 @@ Verification:
   commands/reload, Unicode/undo/SVG and shell preservation.
 - Application logs/artifacts are under tmp/sdk64_patched_* and sdk64_committed_*.
   ./make.til summary regenerated the tracker; git diff --check passed. Personal config and
-  checkpoints were not changed. System SDK installation remains a user action.
+  checkpoints were not changed.
 
 Original scope: reassess the installed SDK, adapt concrete incompatibilities,
 verify owned callbacks and build reuse through the application, and document
