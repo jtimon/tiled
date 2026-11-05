@@ -12,6 +12,13 @@ user-defined codegen support; the current built-in remains owned by Til.
 
 ** Implemented and exercised
 
+- Til =e273d64c2= fixes callback-return and JNI installer ownership and
+  passes 558 regular and 561 ASAN compiler checks. Both compact hosts pass ASAN
+  integrations, project cache checks, external library consumers and real/
+  relocated GUIs. Callback coverage includes owned record/string/scalar/enum
+  fields, repeated reference returns, typed record errors and variadic/keyword
+  copies through VM teardown. See [[file:../issues/fixed/64.org][the reassessment and SDK setup]].
+
 - Installed Til =0cffc6cfc= passes both compact hosts, ASAN integrations and
   real/relocated GUIs. Runtime-command fixtures now verify persistent private
   state in a stored closure passed to a borrowing helper, plus field/namespace

@@ -125,6 +125,16 @@ checks also pass at U32 and U64, including generator-time owned-field sizes;
 this corrects target-size analysis without changing the storage ABI. See
 [[file:../issues/fixed/63.org][verification and remaining compiler constraints]].
 
+The =4a621551f= / =2e5baf973= reassessment covers owned-field TilVm marshalling
+and stamped compiler output reuse (#442). It also fixes two SDK ownership bugs:
+reference callbacks must not destroy unused value-return storage, and JNI
+installation must retain path owners while formatting substring views. With
+those fixes committed in Til =e273d64c2=, both compact hosts, ASAN callback/reload/session
+checks, project/compiler caches, external library consumers, real GUIs and both
+relocated applications pass. Callback coverage includes boxed fields, repeated
+reference returns, declared errors and variadic/keyword copies after VM teardown.
+See [[file:../issues/fixed/64.org][the exact SDK verification setup and compiler check results]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s
@@ -192,6 +202,15 @@ one cached host configuration per checkout; switching source/static/shared mode
 or optimization options replaces it. Tests/logs under tmp/ are not build inputs.
 The library-only target remains an explicit rebuild. Install always performs
 packaging/config setup even when the development hosts are up to date.
+
+Since installed Til =4a621551f=, eligible C executable invocations can also
+reuse compiler outputs using dependency mtimes and embedded translation/build
+stamps. That compiler-level reuse is separate from Tiled's content-fingerprint
+cache. Libraries, themes and programs declaring value macros still regenerate;
+the editor's Git-version macro therefore remains evaluated when its build runs.
+=til build/run/translate --force-rebuild= bypasses the compiler's reuse check.
+The private build-cache test verifies source/SDK changes, missing generated
+APIs and failed-build recovery with this compiler behavior enabled.
 
 Cache metadata live under gen/ and are removed by clean. Use =./make.til clean=
 after changing host C toolchains/system build dependencies not carried by the

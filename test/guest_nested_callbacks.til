@@ -3,19 +3,21 @@ import("../src/tiled_init")
 import("../gen/tiled_runtime")
 
 BufferMark := enum(U8) { Idle = 3, Ready = 9 }
-BufferLeaf := struct { caption := ""; mark := BufferMark.Idle; tail: I32 = 17 }
+BufferLeaf := struct { own caption: Str = ""; own mark: BufferMark = BufferMark.Idle; own tail: I32 = 17 }
 BufferChoice := enum { Empty, Leaf: BufferLeaf, Mark: BufferMark, Text: Str }
 BufferEnvelope := enum { Empty, Value: BufferChoice }
 BufferLink := enum { None, Some: BufferNode }
 BufferNode := struct { label := ""; next := BufferLink.None; payload := BufferChoice.Empty; stamp: I32 = 29 }
-BufferReport := struct { first := BufferLeaf(); second := BufferLeaf(); choice := BufferEnvelope.Empty; chain := BufferLink.None }
+BufferReport := struct { own first: BufferLeaf = BufferLeaf(); second := BufferLeaf(); choice := BufferEnvelope.Empty; chain := BufferLink.None }
 BufferCallbackFailure := enum { Empty, Report: BufferReport, Chain: BufferLink }
-InspectBuffer := proc(mut BufferReport, I64) returns BufferReport throws BufferCallbackFailure, TiledBufferError
+InspectBuffer := proc(mut BufferReport, I64) returns BufferReport throws BufferCallbackFailure, BufferReport, TiledBufferError
 ConsumeReport := proc(own mut BufferReport) returns BufferReport
 BorrowReport := func() returns ref BufferReport
 EchoReport := func(BufferReport) returns BufferReport
 ReadReport := func() returns BufferReport
 ThrowReport := proc() throws BufferCallbackFailure
+TailReport := func(values: ..BufferReport) returns BufferReport
+KeywordReport := proc(options: ...) returns BufferReport
 
 host_report := func() returns BufferReport {
     return BufferReport(first = BufferLeaf(caption = format("host ", "caption")),
@@ -36,8 +38,9 @@ check_chain := func(chain: BufferLink) {
     }
 }
 check_report := func(value: BufferReport, sequence: I64) {
-    assert(value.first.caption == "deep payload" && value.first.mark == BufferMark.Ready && value.first.tail == 17)
-    assert(value.second.caption == "guest literal" && value.second.mark == BufferMark.Idle && value.second.tail == (100 + sequence).to_i32())
+    ref first_tail : I32 = value.first.tail; ref second_tail : I32 = value.second.tail
+    assert(value.first.caption == "deep payload" && value.first.mark == BufferMark.Ready && first_tail == 17)
+    assert(value.second.caption == "guest literal" && value.second.mark == BufferMark.Idle && second_tail == (100 + sequence).to_i32())
     assert(value.choice == BufferEnvelope.Value(BufferChoice.Leaf(BufferLeaf(caption = "native buffer", mark = BufferMark.Ready, tail = 41))))
     check_chain(value.chain)
 }
@@ -45,30 +48,34 @@ main := proc() {
     root := format(get_cwd_str(), "/tmp/guest-nested-", process_id().to_str()); assert(mkdir_p(root) == 0)
     path := format(root, "/init.til")
     schemas := format("BufferMark := enum(U8) { Idle = 3, Ready = 9 }\n",
-        "BufferLeaf := struct { caption := \"\"; mark := BufferMark.Idle; tail: I32 = 17 }\n",
+        "BufferLeaf := struct { own caption: Str = \"\"; own mark: BufferMark = BufferMark.Idle; own tail: I32 = 17 }\n",
         "BufferChoice := enum { Empty, Leaf: BufferLeaf, Mark: BufferMark, Text: Str }\nBufferEnvelope := enum { Empty, Value: BufferChoice }\n",
         "BufferLink := enum { None, Some: BufferNode }\nBufferNode := struct { label := \"\"; next := BufferLink.None; payload := BufferChoice.Empty; stamp: I32 = 29 }\n",
-        "BufferReport := struct { first := BufferLeaf(); second := BufferLeaf(); choice := BufferEnvelope.Empty; chain := BufferLink.None }\n",
+        "BufferReport := struct { own first: BufferLeaf = BufferLeaf(); second := BufferLeaf(); choice := BufferEnvelope.Empty; chain := BufferLink.None }\n",
         "BufferCallbackFailure := enum { Empty, Report: BufferReport, Chain: BufferLink }\n")
     File.writefile(path, format("mode lib\n", schemas,
         "message := format(\"guest \", \"deep payload\")\nmut calls := 0\n",
-        "stored := BufferReport(first = BufferLeaf(caption = \"borrowed literal\"), chain = BufferLink.Some(BufferNode(label = \"borrowed box\")))\n",
+        "mut stored := BufferReport(first = BufferLeaf(caption = \"borrowed literal\"), chain = BufferLink.Some(BufferNode(label = \"borrowed box\")))\n",
         "borrowed := func() returns ref BufferReport { return stored }\n",
+        "replace_stored := proc() { noop_proc(); stored.first.caption = \"replaced literal\"; stored.first.tail = 73; stored.first.mark = BufferMark.Ready }\n",
         "consume := proc(own mut value: BufferReport) returns BufferReport { noop_proc(); value.first.caption = \"owned mutation\"; value.choice = BufferEnvelope.Value(BufferChoice.Text(message.substr(6, 12))); value.chain = BufferLink.Some(BufferNode(label = \"owned chain\")); return value.clone() }\n",
-        "inspect := proc(mut value: BufferReport, action: I64) returns BufferReport throws BufferCallbackFailure, TiledBufferError { calls++; h := tiled_current_buffer()?; text := tiled_buffer_text(h)?; ",
+        "tail := func(values: ..BufferReport) returns BufferReport { return values[0].clone() }\n",
+        "keyword := proc(options: ...) returns BufferReport { noop_proc(); ref value: BufferReport = options.get(\"value\"); return value.clone() }\n",
+        "inspect := proc(mut value: BufferReport, action: I64) returns BufferReport throws BufferCallbackFailure, BufferReport, TiledBufferError { calls++; h := tiled_current_buffer()?; text := tiled_buffer_text(h)?; ",
         "value.first = BufferLeaf(caption = message.substr(6, 12), mark = BufferMark.Ready, tail = 17); value.second = BufferLeaf(caption = \"guest literal\", tail = (100 + calls).to_i32()); ",
         "value.choice = BufferEnvelope.Value(BufferChoice.Leaf(BufferLeaf(caption = text.clone(), mark = BufferMark.Ready, tail = 41))); ",
         "value.chain = BufferLink.Some(BufferNode(label = text.clone(), payload = BufferChoice.Mark(BufferMark.Ready), next = BufferLink.Some(BufferNode(label = \"leaf literal\", payload = BufferChoice.Text(message.substr(6, 12)))))); ",
         "if action == 1 { throw BufferCallbackFailure.Report(value.clone()) }; if action == 2 { throw BufferCallbackFailure.Chain(value.chain.clone()) }; ",
-        "if action == 3 { tiled_buffer_replace(h, 999, 0, \"bad\")? }; if action == 4 { panic(\"nested callback panic\") }; if action == 5 { exit(0) }; return value.clone() }\n",
+        "if action == 3 { tiled_buffer_replace(h, 999, 0, \"bad\")? }; if action == 4 { panic(\"nested callback panic\") }; if action == 5 { exit(0) }; if action == 7 { throw value }; return value.clone() }\n",
         "init := proc() { noop_proc() }\n"))
     mut vm := TilVm.new(TILED_SDK); mut guests := EditorGuestCommands()
     failure := tiled_load_init(vm, guests, path); if failure.is_some() { panic(failure.unwrap().to_str()) }
     live_editor_begin("", "native buffer")
     mut callback := vm.lookup("inspect", InspectBuffer)!
     mut kept := BufferCallbackFailure.Empty; mut kept_chain := BufferCallbackFailure.Empty; mut native := TiledBufferError()
+    mut record_error := BufferReport()
     mut copies := Vec(BufferReport).new(); mut returned := Vec(Tuple).new()
-    for action in 0..7 {
+    for action in 0..8 {
         original := host_report(); mut args := Tuple.new(); args.push(BufferReport, own original.clone()); args.push(I64, own action.clone())
         mut kind : I64 = 0
         result := call_throwing(InspectBuffer)(callback, args)?
@@ -76,6 +83,7 @@ main := proc() {
             assert(action == 1 || action == 2)
             if action == 1 { kept = err.clone() } else { kept_chain = err.clone() }; kind = 1
         }
+        catch (err: BufferReport) { assert(action == 7); record_error = err.clone(); kind = 1 }
         catch (err: TiledBufferError) { native = err.clone(); kind = 2 }
         catch (err: TilVmError) {
             assert(action == 4 || action == 5)
@@ -85,28 +93,41 @@ main := proc() {
         assert(original.first.caption == "host caption" && original.choice == BufferEnvelope.Value(BufferChoice.Text("host choice")))
         switch original.chain { case .Some(node): assert(node.label == "host root") case: panic("host argument was consumed") }
         if action == 0 || action == 6 { assert(kind == 0); returned.push(own result) }
-        else if action == 1 || action == 2 { assert(kind == 1) }
+        else if action == 1 || action == 2 || action == 7 { assert(kind == 1) }
         else if action == 3 { assert(kind == 2) } else { assert(kind == 3) }
     }
     mut consume := vm.lookup("consume", ConsumeReport)!
     mut owned_args := Tuple.new(); owned_args.push(BufferReport, own host_report())
     consumed := consume.call(owned_args)!
     ref unchanged : BufferReport = owned_args.get(0); assert(unchanged.first.caption == "host caption")
+    mut tail := vm.lookup("tail", TailReport)!; mut keyword := vm.lookup("keyword", KeywordReport)!
+    mut tail_args := Tuple.new(); tail_args.push(BufferReport, own copies[0].clone())
+    tailed := tail.call(tail_args)!
+    mut keywords := KwargsMap.new(); keywords.set("value", "BufferReport", BufferReport.size(), own copies[0].clone())
+    keyed := keyword.call(keywords = keywords)!
+    own keywords.delete(); own tail_args.delete(); own keyword.delete(); own tail.delete()
     mut borrow := vm.lookup("borrowed", BorrowReport)!; borrowed := borrow.call()!
-    own borrow.delete(); own consume.delete(); own callback.delete(); own guests.delete(); own vm.delete()
+    mut replace_stored := vm.lookup("replace_stored")!; replace_stored.call()!
+    borrowed_again := borrow.call()!
+    own replace_stored.delete(); own borrow.delete(); own consume.delete(); own callback.delete(); own guests.delete(); own vm.delete()
     assert(live_editor_state().buffers[0].text == "native buffer"); live_editor_close()
     for i in 0..copies.len() { check_report(copies[i], i.to_i64() + 1) }
     ref first : BufferReport = returned[0].get(0); check_report(first, 1)
     ref recovered : BufferReport = returned[1].get(0); check_report(recovered, 7)
+    ref tail_value : BufferReport = tailed.get(0); check_report(tail_value, 1)
+    ref keyword_value : BufferReport = keyed.get(0); check_report(keyword_value, 1)
     switch kept { case .Report(value): check_report(value, 2) case: panic("missing nested declared error") }
     switch kept_chain { case .Chain(value): check_chain(value) case: panic("missing recursive declared error") }
+    check_report(record_error, 8)
     assert(native.message.contains("outside"))
     ref owned : BufferReport = consumed.get(0)
     assert(owned.first.caption == "owned mutation" && owned.choice == BufferEnvelope.Value(BufferChoice.Text("deep payload")))
     switch owned.chain { case .Some(node): assert(node.label == "owned chain" && node.next.is(BufferLink.None)) case: panic("missing owned result box") }
-    ref stored : BufferReport = borrowed.get(0); assert(stored.first.caption == "borrowed literal")
+    ref stored : BufferReport = borrowed.get(0); assert(stored.first.caption == "borrowed literal" && stored.first.mark == BufferMark.Idle)
+    ref stored_again : BufferReport = borrowed_again.get(0); ref stored_tail : I32 = stored_again.first.tail
+    assert(stored_again.first.caption == "replaced literal" && stored_again.first.mark == BufferMark.Ready && stored_tail == 73)
     switch stored.chain { case .Some(node): assert(node.label == "borrowed box") case: panic("missing borrowed result box") }
-    for invalid : Str in array(Str, schemas.replace("tail: I32", "tail: I64"), schemas.replace("enum(U8)", "enum(U16)"), schemas.replace("stamp: I32", "stamp: I64"), schemas.replace("caption := \"\"", "ref caption: Str = \"\"")) {
+    for invalid : Str in array(Str, schemas.replace("tail: I32", "tail: I64"), schemas.replace("enum(U8)", "enum(U16)"), schemas.replace("stamp: I32", "stamp: I64"), schemas.replace("own caption: Str", "ref caption: Str"), schemas.replace("own first: BufferLeaf", "first: BufferLeaf")) {
         File.writefile(path, format("mode lib\n", invalid,
             "echo := func(value: BufferReport) returns BufferReport { return value.clone() }\nreader := func() returns BufferReport { return BufferReport() }\n",
             "fail := proc() throws BufferCallbackFailure { noop_proc(); throw BufferCallbackFailure.Empty }\ninit := proc() { noop_proc() }\n"))
@@ -121,5 +142,5 @@ main := proc() {
         catch (err: TilVmError) { error = err.to_str().contains("error schema") }
         assert(argument && result && error); own bad_guests.delete(); own bad_vm.delete()
     }
-    println("PASS: nested/recursive callback arguments/results/errors, owned optional boxes, native live-buffer calls, independent strings/active payloads, mut/own/ref boundaries, panic/exit recovery, post-VM lifetimes and deep schema rejection")
+    println("PASS: nested/recursive callback arguments/results/errors, owned record/string/scalar/enum fields and optional boxes, native live-buffer calls, mut/own/ref boundaries, panic/exit recovery, post-VM lifetimes and deep schema rejection")
 }

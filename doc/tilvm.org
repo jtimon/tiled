@@ -174,6 +174,11 @@ and payload layouts must match, as must record fields/types/qualifiers. Records
 can contain records/enums, enums can contain supported records/enums, and owned
 optional enum boxes can close a recursive type graph. Validation checks every
 distinct schema, including fields after recursive edges.
+Installed =4a621551f= also copies explicit own-pointer fields recursively:
+boxed scalars, Str, records and enums keep separate owned allocations using the
+actual slot width. This covers fixed, variadic and keyword inputs, value results
+and declared errors. Read an explicitly owned scalar through a typed reference
+when its pointer field cannot be passed directly to a by-value scalar operation.
 
 Installed =e9c9d59e7= applies ordinary Til ownership at this boundary. Borrowed
 fixed parameters alias their input Tuple elements directly; mutable writes are
@@ -192,8 +197,16 @@ Finish packing a Tuple before borrowing its elements, and do not grow/remove
 elements while guest/returned references to those elements remain live. A host
 reference can outlive the VM if its host owner survives; a reference to guest
 storage requires that guest owner/VM to survive. Schema validation does not
-prove address lifetimes. Explicit owned-pointer record fields, raw Dynamic
-pointer fields and callable payloads remain outside this marshaller.
+prove address lifetimes. Raw owned U8/I8/Dynamic buffers have no field-level
+length contract; those buffers, raw Dynamic fields and callable payloads remain
+outside this marshaller.
+
+The SDK cleanup fix in =e273d64c2= allocates a result destination only
+for value returns. A reference return lends existing guest storage; marshalling
+copies its owned contents without destroying that guest owner or an unused
+destination. Repeated reference returns with owned record/string/scalar/enum
+fields now retain independent host copies through guest mutation and VM teardown.
+[[file:../issues/fixed/64.org][The upgrade record]] identifies the compiler fixes and verification setup.
 
 With installed =959dff083=, the common typer also follows known global-retention
 effects through typed helpers, closures and container deposits. Cloning/moving
@@ -248,10 +261,13 @@ env PATH= ./tmp/guest_enum_callbacks
 
 =test/guest_nested_callbacks.til= verifies the expanded boundary with real
 live-buffer reads and native errors, nested records/enums (including a narrow
-tag next to scalar fields), recursive owned chains in arguments/results/errors,
+tag and boxed scalar fields), explicit owned record/string/enum fields and
+recursive owned chains in arguments/results/errors,
 active-payload replacement, literal/view/native strings, borrowed mutation through
-declared errors/panic/exit, owned/borrowed signatures, recovery and post-VM
-lifetimes. It rejects deep field/tag/reference mismatches in arguments, results
+declared record/enum errors, panic/exit, owned/borrowed signatures, variadic/
+keyword copies, recovery and post-VM lifetimes. Returned tail/keyword values are
+read after both input carriers and the VM are gone. It rejects deep field/tag/
+reference/ownership mismatches in arguments, results
 and declared errors, including a field after a recursive edge. The production
 command registration contracts remain explicit as above.
 
