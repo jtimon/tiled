@@ -1,4 +1,4 @@
-* Word/paragraph editing and the kill ring
+* Text editing, indentation, comments and the kill ring
 
 [[file:configuration.org][Configuration]] | [[file:keybindings.org][Keymaps]] | [[file:unicode.org][Unicode]] | [[file:undo.org][Undo]]
 
@@ -106,3 +106,75 @@ it verifies keys, plain arrows, named commands, cancellation, clipboard
 normalization/rotation, undo and history across buffers. Paragraph movement
 was also checked against Emacs 29.3 at every position in 216 three-line
 documents (2,484 forward/backward position pairs), with no differences.
+
+** Buffer-local indentation and Til comments
+
+| Keys | Named command | Behavior |
+|------+---------------+----------|
+| Enter | newline | LF, plus current leading whitespace when auto-indent is enabled |
+| Tab | indent | Shift current/selected logical lines right one indentation level |
+| Shift-Tab | dedent | Shift those lines left up to one level |
+| M-; | comment-toggle | Toggle ordinary Til line comments |
+
+The commands work through M-x and ordinary user keymaps. Text/image-source
+panes use the text bindings; image presentation, terminal input and prompts keep
+their own contexts. In particular terminal Tab is forwarded, prompt Tab completes,
+and Ctrl+Tab/Shift+Ctrl+Tab still switch layout tabs.
+
+Every text buffer owns an editing policy, shared by its views and frames:
+
+- =indent_width=: 1..16 columns; default 4. Also the visual tab-stop width.
+- =indent_tabs=: default false (spaces). True emits whole indentation tabs plus
+  any remainder spaces. Prefix edits canonicalize mixed existing whitespace to
+  this representation while shifting its visual indentation by one level.
+- =auto_indent=: -1 disables, 0 follows mode, +1 enables. The default is 0:
+  Til buffers preserve indentation on Enter and plain buffers insert bare LF.
+  Automatic mode selection follows the filename, including after Save As.
+
+Enter copies only leading spaces/tabs before the insertion point, using the
+selection's lower endpoint when replacing a region. It preserves those bytes
+rather than guessing brace indentation, continuing comment prefixes or formatting
+strings. Existing newline style elsewhere is untouched; a newly inserted newline
+is LF, as before.
+
+Tab/Shift-Tab act on whole logical lines, not on a rectangle or a literal Tab
+insertion. A selected region ending at the next line's start excludes that line.
+Blank selected lines participate in indentation; comment toggle leaves blank
+lines alone. Indenting an empty current line creates one level of whitespace.
+Dedent at zero and commenting all-blank targets are no-ops without undo entries.
+
+Comment toggle requires Til mode and uses =// = after each line's indentation.
+If every nonblank target starts with an ordinary =//= prefix, it removes those
+two slashes and at most one following space. Otherwise it adds =// = to each
+nonblank target, including already commented lines in a mixed region. =///= docs
+are wrapped and restored rather than stripped; =#= and block comments are also
+wrapped textually. This is whole-line textual editing, not parsing/reformatting
+of block comments or multiline literal contents. CRLF bytes, Unicode, indentation
+and the presence/absence of the final newline are retained.
+
+Each invocation is one undo group. Line-prefix operations keep selection direction,
+explicit marks and mapped byte/grapheme points across visible/hidden views and
+their history, so repeated Tab/Shift-Tab works on the same region. Undo restores
+exact bytes and the normal cursor position; the existing undo policy clears the
+region. Indentation/comment edits do not populate the kill ring.
+
+Use the checked [[file:live-buffers.org][live buffer policy API]] from a general guest command to change
+one buffer's policy. Changes take effect in every view without changing bytes,
+dirty state or text undo. Config reload preserves them; checkpoints intentionally
+restore mode defaults, not these runtime overrides. There is no new global init
+setting or user-defined mode-hook API in this slice.
+
+Implementation: =src/editing_policy.til= owns policy semantics,
+=src/line_editing.til= builds pure prefix plans, and =src/editor_line_editing.til=
+applies them through canonical edits/undo with point snapshots. Rendering,
+measurement and mouse hit testing share the same tab stops. See [[file:../issues/fixed/66.org][#66]].
+
+#+begin_src sh
+./make.til
+til run --asan -o tmp/line_editing -c tmp/line_editing.c test/line_editing.til
+til interpret test/line_editing.til
+til run --asan -o tmp/editing_api -c tmp/editing_api.c test/editing_api.til
+til run --asan -o tmp/line_keymap -c tmp/line_keymap.c test/line_keymap.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/indent_render -c tmp/indent_render.c test/indent_render.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/line_editing_gui -c tmp/line_editing_gui.c test/line_editing_gui.til
+#+end_src

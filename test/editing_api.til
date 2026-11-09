@@ -1,0 +1,42 @@
+mode gui
+import("../src/tiled_init")
+import("../src/editor_session")
+
+main := proc() {
+    root := format(get_cwd_str(), "/tmp/editing-api-", process_id().to_str()); assert(mkdir_p(root) == 0)
+    path := format(root, "/init.til")
+    File.writefile(path, "mode lib\nset_policy := proc() throws TiledBufferError { h := tiled_current_buffer()?; mut p := tiled_buffer_editing(h)?; assert(p.indent_width == 4 && !p.indent_tabs && p.auto_indent == 0); p.indent_width = 2; p.indent_tabs = true; p.auto_indent = 1; tiled_configure_buffer_editing(h, p)? }\ninit := proc() { tiled_command(\"policy\", \"set_policy\") }\n")
+    live_editor_begin("a.til", "text"); ref mut editor: EditorState = live_editor_state()
+    handle := tiled_current_buffer()!; initial := tiled_buffer_editing(handle)!
+    assert(initial.indent_width == 4 && initial.auto_indent == 0)
+    mut loader := TiledConfiguration(path = path.clone(), sdk = TILED_SDK)
+    mut config := TiledConfig(); mut guests := EditorGuestCommands(); mut candidate := loader.prepare()
+    if candidate.error.is_some() { panic(candidate.error.unwrap().to_str()) }; loader.adopt(config, guests, own candidate)
+    mut message := ""; assert(loader.invoke(config, guests, "policy", editor, false, message) && !guests.failed)
+    changed := tiled_buffer_editing(handle)!; assert(changed.indent_width == 2 && changed.indent_tabs && changed.auto_indent == 1)
+    checkpoint := EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())
+    restored := EditorCheckpoint.decode(checkpoint)
+    assert(restored.error.len() == 0 && restored.editor.buffers[0].editing.indent_width == 4 && !restored.editor.buffers[0].editing.indent_tabs && restored.editor.buffers[0].editing.auto_indent == 0)
+    assert(editor.buffers[0].text == "text" && !editor.buffers[0].dirty && editor.buffers[0].undo.nodes.len() == 0)
+    mut invalid := Vec(TiledEditingOptions).new()
+    invalid.push(own TiledEditingOptions(indent_width = 0, indent_tabs = false, auto_indent = 0))
+    invalid.push(own TiledEditingOptions(indent_width = 17, indent_tabs = false, auto_indent = 0))
+    invalid.push(own TiledEditingOptions(indent_width = 4, indent_tabs = false, auto_indent = 2))
+    for bad: TiledEditingOptions in invalid {
+        mut caught := false; tiled_configure_buffer_editing(handle, bad)?
+        catch (error: TiledBufferError) { caught = true }; assert(caught && tiled_buffer_editing(handle)! == changed)
+    }
+    writable := live_editor_write_mode(false); mut blocked := false
+    tiled_configure_buffer_editing(handle, initial)?
+    catch (error: TiledBufferError) { blocked = true }; live_editor_write_mode(writable); assert(blocked)
+    mut reloaded := loader.prepare(); assert(reloaded.error.is_none()); loader.adopt(config, guests, own reloaded)
+    assert(tiled_buffer_editing(handle)! == changed)
+    editor.add_buffer("other.txt", ""); editor.switch_buffer(1)
+    assert(tiled_buffer_editing(tiled_current_buffer()!)!.indent_width == 4 && tiled_buffer_editing(handle)! == changed)
+    blocked = false; tiled_configure_buffer_editing(handle, initial)?
+    catch (error: TiledBufferError) { blocked = true }; assert(blocked)
+    assert(editor.kill_buffer(0, true)); blocked = false; tiled_buffer_editing(handle)?
+    catch (error: TiledBufferError) { blocked = true }; assert(blocked)
+    own guests.delete(); own loader.delete(); live_editor_close()
+    println("PASS: interpreted policy snapshots, validated atomic writes, readonly/inactive/stale guards, reload preservation and buffer-local isolation without text undo")
+}

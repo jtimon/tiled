@@ -8,12 +8,19 @@ TILED_BUFFER_READ : I64 = 1
 TILED_BUFFER_SELECTION : I64 = 2
 TILED_BUFFER_INSERT : I64 = 3
 TILED_BUFFER_REPLACE : I64 = 4
+TILED_BUFFER_EDITING : I64 = 5
+TILED_BUFFER_CONFIGURE_EDITING : I64 = 6
+// Defaultable for checked-call error returns; clients modify a live snapshot.
+TiledEditingOptions := struct { indent_width: I64 = 4; indent_tabs := false; auto_indent: I64 = 0 }
 TiledBufferRequest := struct {
     operation : I64 = 0
     handle : I64 = 0
     start : USize = 0
     count : USize = 0
     text := ""
+    indent_width: I64 = 0
+    indent_tabs := false
+    auto_indent: I64 = 0
 }
 TiledBufferReply := struct {
     error := ""
@@ -21,6 +28,9 @@ TiledBufferReply := struct {
     handle : I64 = 0
     start : USize = 0
     count : USize = 0
+    indent_width: I64 = 0
+    indent_tabs := false
+    auto_indent: I64 = 0
 }
 TiledSelection := struct { start : USize = 0; count : USize = 0; text := "" }
 TiledHostDispatch := proc(TiledBufferRequest) returns TiledBufferReply

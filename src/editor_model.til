@@ -8,6 +8,7 @@ import("zoom")
 import("text_motion")
 import("kill_ring")
 import("file_modes")
+import("editing_policy")
 
 // Buffers own text or reference host-owned terminals. Leaves own views;
 // branches own layout decisions, never native terminal resources.
@@ -18,6 +19,7 @@ EditorBuffer := struct {
     text := ""
     text_revision: I64 = 0
     syntax := BufferSyntax()
+    editing := BufferEditing()
     dirty := false
     disk_text := ""
     label := ""

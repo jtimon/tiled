@@ -1,0 +1,21 @@
+mode cli
+import("../src/editor_commands")
+import("../src/command_discovery")
+
+main := proc() {
+    commands := EditorCommands.new(); ref keys: Keymaps = commands.keys
+    for context: Str in array(Str, "text", "image-source") {
+        tab := keys.sequence_binding(context, false, true, "Tab"); backtab := keys.sequence_binding(context, true, true, "S-Tab")
+        assert(tab >= 0 && keys.bindings[tab.to_usize()].command == "indent" && keys.bindings[tab.to_usize()].repeat)
+        assert(backtab >= 0 && keys.bindings[backtab.to_usize()].command == "dedent")
+        assert(keys.sequence_binding(context, true, true, "M-;") >= 0)
+        mut discovery := CommandDiscovery(); discovery.begin(keys, "view", context, true, true, true, Vec(Str).new(), false)
+        assert(discovery.available("indent") && discovery.available("dedent") && discovery.available("comment-toggle"))
+    }
+    assert(keys.sequence_binding("terminal", false, true, "Tab") < 0)
+    prompt := keys.sequence_binding("minibuffer", false, true, "Tab"); assert(prompt >= 0 && keys.bindings[prompt.to_usize()].command == "complete")
+    tabs := keys.sequence_binding("text", false, true, "C-Tab"); assert(tabs >= 0 && keys.bindings[tabs.to_usize()].command == "tab-next")
+    mut discovery := CommandDiscovery(); discovery.begin(keys, "terminal", "terminal", false, true, true, Vec(Str).new(), false)
+    assert(!discovery.available("indent") && !discovery.available("comment-toggle"))
+    println("PASS: line editing keys/named commands, selection/image-source maps and terminal/minibuffer/layout-tab isolation")
+}

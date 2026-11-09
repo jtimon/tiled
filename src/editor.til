@@ -22,6 +22,7 @@ import("editor_text_fonts")
 import("editor_config")
 import("editor_reload_fonts")
 import("editor_frame_host")
+import("editor_line_editing")
 
 link_c("editor_save.c")
 editor_write_file := ext_proc(path: I8, text: I8, shallow length: UPtr) returns shallow I32 {}
@@ -41,8 +42,8 @@ editor_font_path := proc(config: TiledConfig) returns Str {
     return path
 }
 
-editor_text_width := func(font: Font, text: Str, size: I32) returns I32 {
-    return text_measure(font, text, size)
+editor_text_width := func(font: Font, text: Str, size: I32, tab_width: I32 = 4) returns I32 {
+    return text_measure(font, text, size, tab_width)
 }
 
 editor_draw_text := proc(font: Font, text: Str, x: I32, y: I32, size: I32, color: Color) {
@@ -149,6 +150,7 @@ editor_mouse_text := proc(mut editor: EditorState, fonts: EditorTextFonts, base:
         slot_index := fonts.index(size); assert(slot_index >= 0)
         ref font : Font = fonts.slots[slot_index.to_usize()].text.font
         line_h := text_line_height(font, size)
+        tab_width := buffer.editing.indent_width.to_i32()
         rect := node.rect.clone()
         inside := mouse.x >= rect.x.to_f32() && mouse.x < (rect.x + rect.width).to_f32() &&
             mouse.y >= rect.y.to_f32() && mouse.y < (rect.y + rect.height - ui_line_h - 8).to_f32()
@@ -163,8 +165,8 @@ editor_mouse_text := proc(mut editor: EditorState, fonts: EditorTextFonts, base:
         mut pos := start
         while pos < end {
             next := text_next(buffer.text, pos)
-            a := editor_text_width(font, buffer.text.substr(start, pos - start), size)
-            b := editor_text_width(font, buffer.text.substr(start, next - start), size)
+            a := editor_text_width(font, buffer.text.substr(start, pos - start), size, tab_width)
+            b := editor_text_width(font, buffer.text.substr(start, next - start), size, tab_width)
             if px < (a + b) / 2 { break }
             pos = next
         }
@@ -183,6 +185,7 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     ref mut buffer : EditorBuffer = editor.buffers[view.buffer]
     buffer.syntax.update(buffer.filename, buffer.text, buffer.text_revision)
     colors := styled_text_colors(palette)
+    tab_width := buffer.editing.indent_width.to_i32()
     rect := node.rect.clone()
     if rect.width <= 0 || rect.height <= 0 { return }
     DrawRectangle(rect.x, rect.y, rect.width, rect.height, theme_ink(palette, "background"))
@@ -197,7 +200,7 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     start := text_line_start(buffer.text, view.cursor)
     column := view.cursor - start
     before_cursor := buffer.text.substr(start, column).clone()
-    cursor_px := editor_text_width(font, before_cursor, size)
+    cursor_px := editor_text_width(font, before_cursor, size, tab_width)
     gutter := editor_text_width(font, lines.len().to_str(), size) + 20
     mut text_w := rect.width - gutter - 8
     if text_w < 1 { text_w = 1 }
@@ -237,14 +240,14 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
                     if hi > line_start && lo <= line_start + line.len() {
                         a := terminal_bound(lo.to_i64() - line_start.to_i64(), 0, line.len().to_i64()).to_usize()
                         b := terminal_bound(hi.to_i64() - line_start.to_i64(), 0, line.len().to_i64()).to_usize()
-                        x1 := editor_text_width(font, line.substr(0, a), size)
-                        mut x2 := editor_text_width(font, line.substr(0, b), size)
+                        x1 := editor_text_width(font, line.substr(0, a), size, tab_width)
+                        mut x2 := editor_text_width(font, line.substr(0, b), size, tab_width)
                         if hi > line_start + line.len() { x2 = x2 + 8 }
                         DrawRectangle(rect.x + gutter - view.scroll_x + x1, y, x2 - x1, line_h, theme_ink(palette, "region"))
                     }
                 }
                 text_draw_styled(font, line, line_start, buffer.syntax.spans, rect.x + gutter - view.scroll_x, y,
-                    size, colors, view.selection_start(), view.selection_end())
+                    size, colors, view.selection_start(), view.selection_end(), tab_width)
                 if line_index == cursor_row {
                     mut color := theme_ink(palette, "comment")
                     if active { color = theme_ink(palette, "cursor") }
@@ -810,7 +813,8 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     if command == "undo-branch-previous" { direction = -1 }
                     if editor.buffers[current].undo.branch(direction) { status_msg = "Redo branch selected" }
                     else { status_msg = "No alternate redo branch here" }
-                } else if command == "newline" { live_editor_insert("\n") }
+                } else if editor_line_command(editor, command, status_msg) {
+                }
                 else if command == "beginning-of-buffer" || command == "end-of-buffer" { editor.move_buffer(command == "end-of-buffer", command_mods.band(1) != 0) }
                 else if editor.move_text_unit(command, command_mods.band(1) != 0) {
                 }

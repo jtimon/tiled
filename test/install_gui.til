@@ -34,6 +34,8 @@ main := proc(support_root: Str) {
     Cmd.new("til", "build", "-o", runtime_driver, "-c", format(base, "/runtime-commands-driver.c"), "test/runtime_commands_gui.til").run_checked()
     theme_driver := format(base, "/themes-driver")
     Cmd.new("til", "build", "-o", theme_driver, "-c", format(base, "/themes-driver.c"), "test/themes_gui.til").run_checked()
+    editing_driver := format(base, "/line-editing-driver")
+    Cmd.new("til", "build", "-o", editing_driver, "-c", format(base, "/line-editing-driver.c"), "test/line_editing_gui.til").run_checked()
     // Compile with a private installed SDK so removing it proves that runtime
     // lookup cannot fall back to the SDK used to build the executable.
     query := Cmd.new("sh", "-c", "command -v til"); query.capture_out(); query.run_checked()
@@ -209,6 +211,11 @@ main := proc(support_root: Str) {
     File.writefile(format(base, "/themes-driver.log"), format(themes_check.out(), themes_check.err()))
     if themes_status != 0 { panic("relocated theme verification failed:\n", themes_check.out(), themes_check.err()) }
     assert(themes_check.out().contains("PASS: real plain/Til buffers"))
+    editing_check := Cmd.new(editing_driver, binary); editing_check.cwd(root).env("LD_LIBRARY_PATH", "").capture()
+    editing_status := editing_check.run()
+    File.writefile(format(base, "/line-editing-driver.log"), format(editing_check.out(), editing_check.err()))
+    if editing_status != 0 { panic("relocated line editing verification failed:\n", editing_check.out(), editing_check.err()) }
+    assert(editing_check.out().contains("PASS: real Tab/Shift-Tab"))
     XCloseDisplay(display)
     println("PASS: both relocated applications share one SDK/terminfo/library closure; first-run configuration/themes, compiler-free init/runtime registration/commands/reload, dark/light highlighting and rollback, native terminal state/profile/geometry, removed build inputs, Tiled Unicode/undo/SVG and tilminal shell preservation")
 }

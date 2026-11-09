@@ -25,8 +25,10 @@ init := proc() {
 #+end_src
 
 The live buffer operations are available during commands, after the host has
-adopted its workspace. Calling them during init reports that no live editor
-is attached. Settings and command registration remain startup operations.
+adopted its workspace. Initial startup has no live editor yet. Reload initializers
+may read the existing workspace through checked handles, but cannot edit text or
+policy. Publish startup settings/commands in init and change buffer-local editing
+policy from a general command after startup.
 
 ** Operations and handles
 
@@ -44,10 +46,37 @@ unhandled error into a guest failure reported by the editor.
   point when there is no region.
 - =tiled_buffer_replace(handle, start, count, text)=: replace an explicit byte
   range. Bounds and grapheme boundaries are checked before editing.
+- =tiled_buffer_editing(handle)=: an owned =TiledEditingOptions= snapshot of
+  =indent_width=, =indent_tabs= and =auto_indent=. Inactive live text buffers can
+  be queried, like text snapshots.
+- =tiled_configure_buffer_editing(handle, options)=: validate and atomically
+  replace the active text buffer's editing policy. This requires the ordinary
+  general-command write context; init and selected-text transforms cannot set it.
 
 Selection and mutation currently require that the handle identify the active
 buffer. Supporting hidden-buffer writes without changing focus is a later
 model refactor. Terminal buffers are not text buffers for this API.
+
+*** Editing policy example
+
+#+begin_src til
+two_column_tabs := proc() throws TiledBufferError {
+    handle := tiled_current_buffer()?
+    mut options := tiled_buffer_editing(handle)?
+    options.indent_width = 2 // 1..16; also controls tab-stop geometry.
+    options.indent_tabs = true
+    options.auto_indent = 1 // -1 off, 0 mode default, +1 on.
+    tiled_configure_buffer_editing(handle, options)?
+}
+// In init():
+// tiled_command("two-column-tabs", "two_column_tabs")
+#+end_src
+
+Policy changes share the canonical buffer across views/frames and survive config
+reload. They leave text, dirty state and text undo unchanged, while ending the
+previous kill/yank/edit grouping. They are runtime-only: reopening/restoring a
+buffer begins with four-column spaces and mode-default newline behavior. Invalid
+values and stale/inactive writes reject before changing any field. See [[file:editing.org][editing]].
 
 Handles are process-local, non-owning identities, not buffer slot indices or
 saved-session IDs. Repeated queries return the same handle while its buffer
@@ -82,8 +111,9 @@ restores a workspace, transfers it to that owner, and the GUI borrows it.
 Checkpoints remain value snapshots, not a second editable model.
 
 The shared library installs a typed, non-capturing native dispatcher for that
-owner. Compiled UI operations (currently newline and paste) and interpreted
-guests call the same checked API. The dispatcher delegates to the existing
+owner. Compiled clipboard UI operations and interpreted guests use the checked
+API; built-in line editing uses the same canonical model/undo methods directly.
+The dispatcher delegates to the existing
 editing implementation; no guest-side editing algorithm or buffer copy exists.
 It is detached before the owner closes. Host lifecycle/dispatch entry points
 are internal infrastructure, not the user configuration API.

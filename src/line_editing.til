@@ -1,0 +1,93 @@
+mode lib
+import("editing_policy")
+
+LineEdit := struct { start: USize = 0; count: USize = 0; text := "" }
+IndentPrefix := struct { end: USize = 0; columns: I64 = 0 }
+editing_line_start := func(text: Str, point: USize) returns USize {
+    mut start := point
+    while start > 0 && text.get(start - 1) != '\n' { start-- }
+    return start
+}
+editing_line_end := func(text: Str, start: USize) returns USize {
+    mut end := start
+    while end < text.len() && text.get(end) != '\n' { end++ }
+    return end
+}
+editing_indent := func(text: Str, start: USize, end: USize, width: I64) returns IndentPrefix {
+    mut prefix := IndentPrefix(end = start.clone())
+    while prefix.end < end {
+        ref byte: I8 = text.get(prefix.end)
+        if byte == ' ' { prefix.columns++ }
+        else if byte == '\t' { prefix.columns = (prefix.columns / width + 1) * width }
+        else { break }
+        prefix.end++
+    }
+    return prefix
+}
+editing_whitespace := func(columns: I64, policy: BufferEditing) returns Str {
+    mut tabs: I64 = 0; mut spaces := columns
+    if policy.indent_tabs { tabs = columns / policy.indent_width; spaces = columns.mod(policy.indent_width) }
+    mut result := Str.with_capacity((tabs + spaces).to_usize())
+    for _ in 0..tabs { result.push_str("\t") }
+    for _ in 0..spaces { result.push_str(" ") }
+    return result
+}
+editing_newline := func(text: Str, point: USize, enabled: Bool) returns Str {
+    if !enabled { return "\n" }
+    start := editing_line_start(text, point)
+    prefix := editing_indent(text, start, point, 4) // Only the byte endpoint is used.
+    return format("\n", text.substr(start, prefix.end - start))
+}
+editing_ordinary_comment := func(text: Str, point: USize, end: USize) returns Bool {
+    if end - point < 2 { return false }
+    if text.get(point) != '/' || text.get(point + 1) != '/' { return false }
+    return end - point == 2 || text.get(point + 2) != '/'
+}
+line_edit_plan := func(text: Str, lo: USize, hi: USize, selected: Bool, command: Str, policy: BufferEditing) returns Vec(LineEdit) {
+    assert(lo <= hi && hi <= text.len() && policy.error().len() == 0)
+    assert(command == "indent" || command == "dedent" || command == "comment-toggle")
+    first := editing_line_start(text, lo); mut last := first
+    if selected && hi > lo { last = editing_line_start(text, hi - 1) }
+    mut uncomment := true; mut nonblank := false; mut line := first
+    if command == "comment-toggle" {
+        while line <= last {
+            end := editing_line_end(text, line); mut content_end := end
+            if content_end > line && text.get(content_end - 1) == '\r' { content_end-- }
+            prefix := editing_indent(text, line, content_end, policy.indent_width)
+            if prefix.end < content_end {
+                nonblank = true
+                if !editing_ordinary_comment(text, prefix.end, content_end) { uncomment = false }
+            }
+            if end == text.len() { break }; line = end + 1
+        }
+    }
+    mut edits := Vec(LineEdit).new(); line = first
+    if command == "comment-toggle" && !nonblank { return edits }
+    while line <= last {
+        end := editing_line_end(text, line); mut content_end := end
+        if content_end > line && text.get(content_end - 1) == '\r' { content_end-- }
+        prefix := editing_indent(text, line, content_end, policy.indent_width)
+        if command == "comment-toggle" {
+            if prefix.end < content_end {
+                if uncomment {
+                    mut count: USize = 2
+                    if prefix.end + count < content_end && text.get(prefix.end + count) == ' ' { count++ }
+                    edits.push(own LineEdit(start = prefix.end.clone(), count = count))
+                } else { edits.push(own LineEdit(start = prefix.end.clone(), text = "// ")) }
+            }
+        } else {
+            mut columns := prefix.columns + policy.indent_width
+            if command == "dedent" { columns = prefix.columns - policy.indent_width; if columns < 0 { columns = 0 } }
+            replacement := editing_whitespace(columns, policy)
+            if text.substr(line, prefix.end - line) != replacement { edits.push(own LineEdit(start = line.clone(), count = prefix.end - line, text = replacement)) }
+        }
+        if end == text.len() { break }; line = end + 1
+    }
+    return edits
+}
+editing_map_point := func(point: USize, edit: LineEdit, left: Bool = false) returns USize {
+    if point < edit.start || (left && point == edit.start) { return point.clone() }
+    end := edit.start + edit.count
+    if point >= end { return point - edit.count + edit.text.len() }
+    return edit.start + edit.text.len()
+}

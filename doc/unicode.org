@@ -39,7 +39,10 @@ The GUI lazily adds encountered scalars to the configured font's atlas. Glyph
 measurement, drawing, selection and mouse placement use the same advances;
 supported zero-advance combining marks do not acquire a fake character width.
 Default-ignorable scalars such as variation selectors and joiners are hidden.
-Tabs use four space advances in the text renderer.
+Tabs align to the next buffer-local visual tab stop (four columns by default).
+Drawing, measurement, horizontal scrolling and mouse hit testing use the same
+space-glyph-based stops. A tab remains one logical grapheme for cursor movement
+and mode-line columns. See [[file:editing.org][indentation policy]].
 
 This is scalar glyph rendering, not a full shaping or bidirectional-layout
 engine. Grapheme editing works for emoji/Indic sequences even when their

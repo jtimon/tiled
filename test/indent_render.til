@@ -1,0 +1,39 @@
+mode gui
+import("../src/editor")
+import("terminal_gui_helpers")
+
+XMoveResizeWindow := ext_proc(display: Dynamic, shallow window: UPtr, shallow x: I32, shallow y: I32, shallow width: U32, shallow height: U32) returns shallow I32 {}
+XTestFakeMotionEvent := ext_proc(display: Dynamic, shallow screen: I32, shallow x: I32, shallow y: I32, shallow delay: UPtr) returns shallow I32 {}
+XTestFakeButtonEvent := ext_proc(display: Dynamic, shallow button: U32, shallow pressed: I32, shallow delay: UPtr) returns shallow I32 {}
+main := proc() {
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked(); path := query.out()
+    InitWindow(700, 400, "indent renderer".c_str); SetExitKey(0)
+    ui := TextFont.new(path, 20); mut fonts := EditorTextFonts(); mut editor := EditorState.new("a.til", "\tM\n")
+    { ref mut policy: BufferEditing = editor.buffers[0].editing; policy.indent_width = 2 }
+    editor.arrange(0, EditorRect(width = 700, height = 350)); fonts.sync(editor, path, 20)
+    slot := fonts.index(20); ref font: Font = fonts.slots[slot.to_usize()].text.font
+    space := text_glyph_advance(font, 32, 20)
+    for columns in 1..17 {
+        width := columns.to_i32()
+        assert(text_measure(font, "\t", 20, width) == (space * width.to_f32()).to_i64().to_i32())
+        if width > 1 { assert(text_measure(font, " \t", 20, width) == text_measure(font, "\t", 20, width)) }
+        assert(text_measure(font, "\t\t", 20, width) == (space * (width * 2).to_f32()).to_i64().to_i32())
+        spaces := editing_whitespace(width.cast(I64), BufferEditing(indent_width = width.cast(I64)))
+        for size: I32 in array(I32, 20, 23, 31) {
+            advance := text_glyph_advance(font, 32, size)
+            assert(text_measure(font, format(spaces, "\t"), size, width) == (advance * (width * 2).to_f32()).to_i64().to_i32())
+        }
+    }
+    mut error := ""; palette := configured_theme(tiled_sdk_path(), "", "", error); assert(error.len() == 0)
+    line_h := text_line_height(font, 20)
+    BeginDrawing(); ClearBackground(Color()); editor_draw_view(editor, 0, font, 20, line_h, ui.font, 20, line_h, palette); EndDrawing()
+    display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str); window := find_window("indent renderer")
+    XMoveResizeWindow(display, window, 0, 0, 700, 400); XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(100)
+    gutter := text_measure(font, "2", 20) + 20
+    x := gutter + (space * 1.5).to_i64().to_i32(); y: I32 = 18
+    XTestFakeMotionEvent(display, 0, x, y, 0); XTestFakeButtonEvent(display, 1, 1, 0); XFlush(display); sleep_ms(100); BeginDrawing(); EndDrawing()
+    editor_mouse_text(editor, fonts, 20, line_h); assert(editor.nodes[0].view.cursor == 1)
+    XTestFakeButtonEvent(display, 1, 0, 0); XFlush(display); sleep_ms(50); BeginDrawing(); EndDrawing(); editor_mouse_text(editor, fonts, 20, line_h)
+    fonts.close(); ui.close(); XCloseDisplay(display); CloseWindow()
+    println("PASS: two/four/eight-column visual tab stops and buffer-local tab-aware mouse hit testing")
+}

@@ -10,6 +10,10 @@ See [[file:themes-and-file-modes.org][the implementation and verification contra
 of the theme generator remains in [[file:../issues/open/61.org][#61]], blocked on upstream user-defined
 codegen support. Richer syntax, mode hooks and incremental lexing are later work.
 
+[[file:../issues/fixed/66.org][#66]] adds the next editing baseline: mode-aware Enter, whole-line Tab/Shift-Tab,
+Til comment toggling, buffer-local policy snapshots and consistent visual tab
+stops. Prefix commands retain regions/other view points and use one undo group.
+
 ** Implemented and exercised
 
 - Tiled defaults to til-dark, supplies til-light and reloads valid theme data

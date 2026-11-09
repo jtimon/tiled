@@ -1,0 +1,70 @@
+mode lib
+import("editor_model")
+import("line_editing")
+
+LineViewPoints := struct {
+    node: USize = 0
+    history: I64 = -1
+    cursor: USize = 0
+    mark: USize = 0
+    active := false
+    explicit := false
+namespace:
+    capture := func(node: USize, view: EditorView, history: I64 = -1) returns LineViewPoints {
+        return LineViewPoints(node = node.clone(), history = history.clone(), cursor = view.cursor, mark = view.mark, active = view.mark_active, explicit = view.mark_explicit)
+    }
+    adjust := func(mut points: LineViewPoints, edit: LineEdit) {
+        cursor_left := points.active && points.cursor < points.mark
+        mark_left := points.active && points.mark < points.cursor
+        points.cursor = editing_map_point(points.cursor, edit, cursor_left)
+        points.mark = editing_map_point(points.mark, edit, mark_left)
+    }
+    restore := func(points: LineViewPoints, mut view: EditorView, text: Str) {
+        view.cursor = grapheme_floor(text, points.cursor); view.mark = grapheme_floor(text, points.mark)
+        view.mark_active = points.active; view.mark_explicit = points.explicit; view.dragging = false
+    }
+}
+editor_line_command := func(mut editor: EditorState, command: Str, mut message: Str) returns Bool {
+    if command != "newline" && command != "indent" && command != "dedent" && command != "comment-toggle" { return false }
+    ref view: EditorView = editor.nodes[editor.focused].view
+    id := view.buffer; ref buffer: EditorBuffer = editor.buffers[id]
+    if buffer.terminal >= 0 { message = "Line editing requires a text buffer"; return true }
+    policy := buffer.editing.clone(); assert(policy.error().len() == 0)
+    if command == "comment-toggle" && file_mode(buffer.filename) != FileMode.Til { message = "Comment toggle requires Til mode"; editor.edit_boundary(); return true }
+    started := editor.undo_token == 0
+    if started { editor.begin_edit_command(command) }
+    if command == "newline" {
+        insertion := editing_newline(buffer.text, view.selection_start(), policy.newline_indent(buffer.filename))
+        editor.insert(insertion)
+    } else {
+        edits := line_edit_plan(buffer.text, view.selection_start(), view.selection_end(), view.selected(), command, policy)
+        mut points := Vec(LineViewPoints).new()
+        for i in 0..editor.nodes.len() {
+            ref node: EditorNode = editor.nodes[i]
+            if !node.alive || node.first >= 0 { continue }
+            if node.view.buffer == id { points.push(own LineViewPoints.capture(i, node.view)) }
+            for j in 0..node.history.len() {
+                if node.history[j].buffer == id { points.push(own LineViewPoints.capture(i, node.history[j], j.to_i64())) }
+            }
+        }
+        mut index := edits.len()
+        while index > 0 {
+            index--; ref edit: LineEdit = edits[index]
+            for i in 0..points.len() { ref mut saved: LineViewPoints = points[i]; saved.adjust(edit) }
+            editor.replace(edit.start, edit.count, edit.text)
+        }
+        for saved: LineViewPoints in points {
+            ref mut node: EditorNode = editor.nodes[saved.node]
+            if saved.history < 0 { saved.restore(node.view, editor.buffers[id].text) }
+            else { saved.restore(node.history[saved.history.to_usize()], editor.buffers[id].text) }
+        }
+        if edits.len() > 0 {
+            ref mut changed: EditorBuffer = editor.buffers[id]
+            ref mut undo: UndoNode = changed.undo.nodes[changed.undo.current]
+            undo.after = editor.nodes[editor.focused].view.cursor
+        }
+        if edits.len() == 0 { message = "No line prefix to change" }
+    }
+    if started { editor.end_edit_command() }
+    return true
+}

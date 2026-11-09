@@ -84,6 +84,10 @@ Buffers, unsaved text, selections, undo history, splits/tabs, text-scale amounts
 image viewports and running terminal processes remain attached to the same live
 workspace. Text scales use the new base font size. Terminal fonts/PTY geometry
 update without restarting their shells.
+Runtime [[file:editing.org][buffer-local editing policies]] also survive reload. Configure one
+through a general command using =tiled_buffer_editing= and
+=tiled_configure_buffer_editing=; these are live buffer snapshots, not fields of
+the startup =TiledSettings= record.
 
 Syntax/type/init/registration/keymap/settings/font/theme errors reject the candidate
 and keep the working settings, bindings and callbacks. Diagnostics appear in the

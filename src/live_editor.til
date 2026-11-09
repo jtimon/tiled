@@ -47,12 +47,23 @@ priv live_dispatch := proc(request: Request) returns Reply {
     if index < 0 { return Reply(error = "Stale or invalid buffer handle") }
     id := index.to_usize()
     if request.operation == api.TILED_BUFFER_READ { return Reply(text = live_state.buffers[id].text.clone()) }
+    if request.operation == api.TILED_BUFFER_EDITING {
+        ref policy: BufferEditing = live_state.buffers[id].editing
+        return Reply(indent_width = policy.indent_width, indent_tabs = policy.indent_tabs, auto_indent = policy.auto_indent)
+    }
     if live_state.nodes[live_state.focused].view.buffer != id { return Reply(error = "This operation requires the active buffer") }
     if request.operation == api.TILED_BUFFER_SELECTION {
         ref view : EditorView = live_state.nodes[live_state.focused].view
         return Reply(start = view.selection_start(), count = view.selection_end() - view.selection_start(), text = live_state.selected_text())
     }
     if !live_writable { return Reply(error = "Direct buffer edits require a general command; unavailable during init or text transforms") }
+    if request.operation == api.TILED_BUFFER_CONFIGURE_EDITING {
+        policy := BufferEditing(indent_width = request.indent_width, indent_tabs = request.indent_tabs, auto_indent = request.auto_indent)
+        error := policy.error(); if error.len() > 0 { return Reply(error = error) }
+        live_state.edit_boundary()
+        ref mut buffer: EditorBuffer = live_state.buffers[id]; buffer.editing = policy
+        return Reply()
+    }
     if request.operation == api.TILED_BUFFER_INSERT { live_state.insert(request.text); return Reply() }
     if request.operation == api.TILED_BUFFER_REPLACE {
         ref text : Str = live_state.buffers[id].text

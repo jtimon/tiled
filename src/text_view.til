@@ -64,26 +64,31 @@ text_glyph_advance := func(font: Font, code: I64, size: I32) returns F32 {
     if unicode_grapheme_property(code) == 4 && glyph.value == code.to_i32() { return 0 }
     return (GetGlyphAtlasRec(font, code.to_i32()).width + glyph.offsetX.to_f32()) * scale
 }
-text_measure := func(font: Font, text: Str, size: I32) returns I32 {
+text_tab_stop := func(font: Font, size: I32, offset: F32, tab_width: I32) returns F32 {
+    step := text_glyph_advance(font, 32, size) * tab_width.to_f32()
+    assert(tab_width > 0 && step > 0.0)
+    return ((offset / step).to_i64() + 1).to_f32() * step
+}
+text_measure := func(font: Font, text: Str, size: I32, tab_width: I32 = 4) returns I32 {
     mut pos : USize = 0; mut pen : F32 = 0; mut width : F32 = 0
     while pos < text.len() {
         scalar := text.read_utf8(pos); pos = scalar.end
         if scalar.value == 10 { if pen > width { width = pen }; pen = 0 }
-        else if scalar.value == 9 { pen = pen + text_glyph_advance(font, 32, size) * 4 }
+        else if scalar.value == 9 { pen = text_tab_stop(font, size, pen, tab_width) }
         else { pen = pen + text_glyph_advance(font, scalar.value, size) }
     }
     if pen > width { width = pen }
     return width.to_i64().to_i32()
 }
-text_draw := proc(font: Font, text: Str, x: I32, y: I32, size: I32, color: Color) {
-    mut pos : USize = 0; mut pen := x.to_f32(); mut row := y.to_f32()
+text_draw := proc(font: Font, text: Str, x: I32, y: I32, size: I32, color: Color, tab_width: I32 = 4) {
+    mut pos : USize = 0; mut pen: F32 = 0; mut row := y.to_f32()
     while pos < text.len() {
         scalar := text.read_utf8(pos); pos = scalar.end
         code := scalar.value
-        if code == 10 { pen = x.to_f32(); row = row + size.to_f32() }
-        else if code == 9 { pen = pen + text_glyph_advance(font, 32, size) * 4 }
+        if code == 10 { pen = 0; row = row + size.to_f32() }
+        else if code == 9 { pen = text_tab_stop(font, size, pen, tab_width) }
         else if code != 13 && unicode_ignorable(code) == 0 {
-            DrawTextCodepoint(font, code.to_i32(), Vector2(x = pen, y = row), size.to_f32(), color)
+            DrawTextCodepoint(font, code.to_i32(), Vector2(x = x.to_f32() + pen, y = row), size.to_f32(), color)
             pen = pen + text_glyph_advance(font, code, size)
         }
     }
@@ -95,13 +100,13 @@ styled_text_colors := func(theme: ResolvedTheme) returns StyledTextColors {
     return StyledTextColors(plain = theme_ink(theme, "foreground"), comment = theme_ink(theme, "comment"), documentation = theme_ink(theme, "type"), string = theme_ink(theme, "string"))
 }
 text_draw_styled := proc(font: Font, text: Str, origin: USize, spans: Vec(TextSpan), x: I32, y: I32, size: I32,
-    colors: StyledTextColors, selected_start: USize = 0, selected_end: USize = 0) returns F32 {
+    colors: StyledTextColors, selected_start: USize = 0, selected_end: USize = 0, tab_width: I32 = 4) returns F32 {
     mut first: USize = 0; mut last := spans.len()
     while first < last {
         middle := first + (last - first) / 2
         if spans[middle].end <= origin { first = middle + 1 } else { last = middle }
     }
-    mut span := first; mut pos: USize = 0; mut pen := x.to_f32(); mut row := y.to_f32()
+    mut span := first; mut pos: USize = 0; mut pen: F32 = 0; mut row := y.to_f32()
     while pos < text.len() {
         absolute := origin + pos; scalar := text.read_utf8(pos); pos = scalar.end
         while span < spans.len() && spans[span].end <= absolute { span++ }
@@ -115,12 +120,12 @@ text_draw_styled := proc(font: Font, text: Str, origin: USize, spans: Vec(TextSp
             }
         }
         code := scalar.value
-        if code == 10 { pen = x.to_f32(); row = row + size.to_f32() }
-        else if code == 9 { pen = pen + text_glyph_advance(font, 32, size) * 4 }
+        if code == 10 { pen = 0; row = row + size.to_f32() }
+        else if code == 9 { pen = text_tab_stop(font, size, pen, tab_width) }
         else if code != 13 && unicode_ignorable(code) == 0 {
-            DrawTextCodepoint(font, code.to_i32(), Vector2(x = pen, y = row), size.to_f32(), color)
+            DrawTextCodepoint(font, code.to_i32(), Vector2(x = x.to_f32() + pen, y = row), size.to_f32(), color)
             pen = pen + text_glyph_advance(font, code, size)
         }
     }
-    return pen
+    return x.to_f32() + pen
 }

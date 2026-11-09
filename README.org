@@ -47,6 +47,9 @@ Tiled defaults to =til-dark= and supplies a compatible =til-light= theme.
 and quoted literals; shared views use one buffer-local lexical cache. Select
 =theme_path= in init and use =M-x reload-config= to recolor every frame. See
 [[file:doc/themes-and-file-modes.org][themes and file modes]].
+Til mode also preserves indentation on Enter. Tab/Shift-Tab shift current or
+selected lines, and =M-;= toggles ordinary line comments. Indentation width,
+tabs/spaces and newline behavior are buffer-local; see [[file:doc/editing.org][editing]].
 
 For a relocatable Linux installation, use
 =./make.til install --prefix="$HOME/.local/opt/tiled"= with a fresh application

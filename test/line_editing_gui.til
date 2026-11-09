@@ -1,0 +1,67 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(80) }
+chord := proc(display: Dynamic, key: UPtr, modifier: UPtr = 65507) { send(display, modifier, 1); tap(display, key); send(display, modifier, 0); sleep_ms(80) }
+mx := proc(display: Dynamic, name: Str) { chord(display, 120, 65513); type_text(display, name); sleep_ms(150) }
+probe := proc(app: Cmd, pid: I64, display: Dynamic, path: Str, text: Str, width: I64 = 4, tabs: Bool = false, selected: Bool = false) {
+    File.remove(path); tap(display, 65481)
+    for _ in 0..150 {
+        if File.exists(path) {
+            report := File.readfile(path); lines := report.split("\n")
+            if lines.len() >= 4 {
+                offset := lines[0].len() + lines[1].len() + lines[2].len() + 3
+                body := report.substr(offset, report.len() - offset)
+                if lines[0] == width.to_str() && lines[1] == tabs.to_str() && body == text {
+                    require(app, pid, (lines[2].to_usize() > 0) == selected, "line editing lost or unexpectedly kept the region"); return
+                }
+            }
+        }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, format("line editing state did not become: ", text))
+}
+main := proc(args: ..Str) {
+    mut binary := "./bin/tiled"; if args.len() > 0 { binary = args[0].clone() }
+    home := format(get_cwd_str(), "/tmp/line-editing-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+    report := format(home, "/report"); path := format(home, "/code.til"); File.writefile(path, "alpha\nbeta")
+    font_query := Cmd.new("fc-match", "--format=%{file}", "monospace"); font_query.capture_out(); font_query.run_checked()
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\nimport(\"std/file\")\n",
+        "probe := proc() throws TiledBufferError { h := tiled_current_buffer()?; p := tiled_buffer_editing(h)?; s := tiled_buffer_selection(h)?; File.writefile(", fixture_quote(report), ", format(p.indent_width.to_str(), \"\\n\", p.indent_tabs.to_str(), \"\\n\", s.count.to_str(), \"\\n\", tiled_buffer_text(h)?)) }\n",
+        "two_tabs := proc() throws TiledBufferError { h := tiled_current_buffer()?; mut p := tiled_buffer_editing(h)?; p.indent_width = 2; p.indent_tabs = true; p.auto_indent = 1; tiled_configure_buffer_editing(h, p)? }\n",
+        "init := proc() { mut c := tiled_options(); c.session.enabled = false; c.tile_left = false; c.font_path = ", fixture_quote(font_query.out()), "; tiled_configure(c); tiled_command(\"probe\", \"probe\"); tiled_bind(\"global\", \"F12\", \"probe\"); tiled_command(\"two-tabs\", \"two_tabs\"); tiled_bind(\"global\", \"F6\", \"two-tabs\"); tiled_unbind(\"text-selection\", \"C-x\") }\n"))
+    app := Cmd.new(binary, path); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "")
+    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout(); pid := app.start(); window := wait_window(app, pid, "Tiled - code.til")
+    display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str); XSetInputFocus(display, window, 2, 0); XFlush(display)
+    tap(display, 65289); probe(app, pid, display, report, "    alpha\nbeta")
+    chord(display, 65289, 65505); probe(app, pid, display, report, "alpha\nbeta")
+    tap(display, 65289); tap(display, 65367); tap(display, 65293); type_keys(display, "tail")
+    original := "    alpha\n    tail\nbeta"; probe(app, pid, display, report, original)
+    chord(display, 120); tap(display, 104); tap(display, 65289)
+    shifted := "        alpha\n        tail\n    beta"; probe(app, pid, display, report, shifted, selected = true)
+    chord(display, 65289, 65505); probe(app, pid, display, report, original, selected = true)
+    chord(display, 59, 65513)
+    commented := "    // alpha\n    // tail\n// beta"; probe(app, pid, display, report, commented, selected = true)
+    mx(display, "comment-toggle"); probe(app, pid, display, report, original, selected = true)
+    chord(display, 122); probe(app, pid, display, report, commented)
+    chord(display, 122); probe(app, pid, display, report, original)
+    tap(display, 65475); chord(display, 65360); tap(display, 65289)
+    tabbed := "\t\t\talpha\n    tail\nbeta"; probe(app, pid, display, report, tabbed, 2, true)
+    mx(display, "reload-config"); probe(app, pid, display, report, tabbed, 2, true)
+    tap(display, 65367); tap(display, 65293)
+    probe(app, pid, display, report, "\t\t\talpha\n\t\t\t\n    tail\nbeta", 2, true)
+    chord(display, 122); probe(app, pid, display, report, tabbed, 2, true)
+    // The prompt owns Tab; completion/cancellation must not indent the buffer.
+    chord(display, 120, 65513); type_keys(display, "inden"); tap(display, 65289); chord(display, 103)
+    probe(app, pid, display, report, tabbed, 2, true)
+    mx(display, "new-draft"); probe(app, pid, display, report, "")
+    tap(display, 65289); tap(display, 65293); probe(app, pid, display, report, "    \n")
+    chord(display, 122); chord(display, 122); probe(app, pid, display, report, "")
+    // Return to the edited file and undo the one remaining prefix edit.
+    mx(display, "switch-buffer"); type_text(display, "code.til"); probe(app, pid, display, report, tabbed, 2, true)
+    chord(display, 122); probe(app, pid, display, report, original, 2, true)
+    chord(display, 120); chord(display, 115); close_app(app, pid, display, window); XCloseDisplay(display)
+    assert(File.readfile(path) == original)
+    println("PASS: real Tab/Shift-Tab, Til/plain Enter, named/key comments, preserved regions, atomic undo, per-buffer policies, reload and prompt isolation without compiler PATH")
+}

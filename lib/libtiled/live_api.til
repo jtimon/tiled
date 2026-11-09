@@ -28,3 +28,11 @@ tiled_buffer_replace := proc(handle: I64, start: USize, count: USize, text: Str)
     tiled_checked_buffer_request(TiledBufferRequest(operation = TILED_BUFFER_REPLACE, handle = handle,
         start = start, count = count, text = text.clone()))?
 }
+tiled_buffer_editing := proc(handle: I64) returns TiledEditingOptions throws TiledBufferError {
+    reply := tiled_checked_buffer_request(TiledBufferRequest(operation = TILED_BUFFER_EDITING, handle = handle))?
+    return TiledEditingOptions(indent_width = reply.indent_width, indent_tabs = reply.indent_tabs, auto_indent = reply.auto_indent)
+}
+tiled_configure_buffer_editing := proc(handle: I64, options: TiledEditingOptions) throws TiledBufferError {
+    tiled_checked_buffer_request(TiledBufferRequest(operation = TILED_BUFFER_CONFIGURE_EDITING, handle = handle,
+        indent_width = options.indent_width, indent_tabs = options.indent_tabs, auto_indent = options.auto_indent))?
+}

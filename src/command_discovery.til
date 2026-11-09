@@ -54,7 +54,7 @@ namespace:
         }
         if d.editor_host && (name == "image-mode" || name == "image-toggle-display") { return true }
         for text : Str in array(Str, "save-buffer", "set-mark", "cut", "left", "right", "up", "down", "home", "end", "newline", "backspace", "delete",
-            "beginning-of-buffer", "end-of-buffer", "select-all", "goto-line",
+            "beginning-of-buffer", "end-of-buffer", "select-all", "goto-line", "indent", "dedent", "comment-toggle",
             "forward-word", "backward-word", "forward-paragraph", "backward-paragraph",
             "kill-line", "kill-word", "backward-kill-word", "kill-region", "yank", "yank-pop",
             "isearch-forward", "isearch-backward",

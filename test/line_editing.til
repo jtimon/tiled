@@ -1,0 +1,65 @@
+mode cli
+import("../src/editor_line_editing")
+
+run := func(mut editor: EditorState, command: Str) {
+    mut message := ""; assert(editor_line_command(editor, command, message))
+}
+set_region := func(mut editor: EditorState, cursor: USize, mark: USize) {
+    ref mut view: EditorView = editor.nodes[editor.focused].view
+    view.cursor = cursor.clone(); view.mark = mark.clone(); view.mark_active = cursor != mark; view.mark_explicit = true
+}
+main := proc() {
+    mut til := EditorState.new("sample.TIL", "    alpha"); set_region(til, 9, 9)
+    run(til, "newline"); assert(til.buffers[0].text == "    alpha\n    " && til.nodes[til.focused].view.cursor == 14)
+    assert(til.undo_edit() && til.buffers[0].text == "    alpha" && !til.undo_edit())
+    mut plain := EditorState.new("notes.txt", "    alpha"); set_region(plain, 9, 9)
+    run(plain, "newline"); assert(plain.buffers[0].text == "    alpha\n")
+    assert(plain.undo_edit()); { ref mut policy: BufferEditing = plain.buffers[0].editing; policy.auto_indent = 1 }
+    run(plain, "newline"); assert(plain.buffers[0].text == "    alpha\n    ")
+    mut inside := EditorState.new("a.til", "    x"); set_region(inside, 2, 2); run(inside, "newline")
+    assert(inside.buffers[0].text == "  \n    x" && inside.nodes[inside.focused].view.cursor == 5)
+    mut replaced := EditorState.new("a.til", "  abc\n    def"); set_region(replaced, 4, 10); run(replaced, "newline")
+    assert(replaced.buffers[0].text == "  ab\n  def" && !replaced.nodes[replaced.focused].view.selected())
+    assert(replaced.undo_edit() && replaced.buffers[0].text == "  abc\n    def")
+    for reverse: Bool in array(Bool, false, true) {
+        mut region := EditorState.new("a.til", "one\n  two\nthree")
+        if reverse { set_region(region, 0, 10) } else { set_region(region, 10, 0) }
+        run(region, "indent")
+        assert(region.buffers[0].text == "    one\n      two\nthree")
+        ref view: EditorView = region.nodes[region.focused].view
+        assert(view.selected() && view.selection_start() == 0 && view.selection_end() == 18 && view.mark_explicit)
+        if reverse { assert(view.cursor == 0) } else { assert(view.cursor == 18) }
+        run(region, "dedent"); assert(region.buffers[0].text == "one\n  two\nthree")
+        assert(region.undo_edit() && region.buffers[0].text == "    one\n      two\nthree")
+        assert(region.undo_edit() && region.buffers[0].text == "one\n  two\nthree" && !region.undo_edit())
+    }
+    original := "  alpha\n\n\tbeta\r\n/// doc\n# hash\n\"// literal\""
+    mut comments := EditorState.new("a.til", original); comments.select_all(); run(comments, "comment-toggle")
+    assert(comments.buffers[0].text == "  // alpha\n\n\t// beta\r\n// /// doc\n// # hash\n// \"// literal\"")
+    assert(comments.nodes[comments.focused].view.selected())
+    run(comments, "comment-toggle"); assert(comments.buffers[0].text == original)
+    assert(comments.undo_edit() && comments.undo_edit() && comments.buffers[0].text == original && !comments.undo_edit())
+    mut existing := EditorState.new("a.til", "  // alpha\n//beta\n//\r\n  \n"); existing.select_all(); run(existing, "comment-toggle")
+    assert(existing.buffers[0].text == "  alpha\nbeta\n\r\n  \n")
+    mut mixed := EditorState.new("a.til", " \t alpha")
+    { ref mut policy: BufferEditing = mixed.buffers[0].editing; policy.indent_tabs = true }
+    set_region(mixed, 8, 8); run(mixed, "indent"); assert(mixed.buffers[0].text == "\t\t alpha")
+    run(mixed, "dedent"); assert(mixed.buffers[0].text == "\t alpha")
+    assert(mixed.undo_edit() && mixed.undo_edit() && mixed.buffers[0].text == " \t alpha")
+    mut blank := EditorState.new("a.til", " \t\r\n"); blank.select_all(); run(blank, "comment-toggle"); run(blank, "dedent")
+    assert(blank.buffers[0].text == "\r\n"); assert(blank.undo_edit() && blank.buffers[0].text == " \t\r\n" && !blank.undo_edit())
+    mut empty := EditorState.new("a.til", ""); run(empty, "dedent"); run(empty, "comment-toggle"); assert(empty.buffers[0].undo.nodes.len() == 0)
+    run(empty, "indent"); assert(empty.buffers[0].text == "    " && empty.nodes[empty.focused].view.cursor == 4)
+    mut shared := EditorState.new("a.til", "é界é\nsecond"); shared.arrange(0, EditorRect(width = 1000, height = 700)); assert(shared.split(true, 100, 100))
+    active := shared.focused; mut other: USize = 0
+    for id: USize in shared.views() { if id != active { other = id.clone() } }
+    { ref mut view: EditorView = shared.nodes[other].view; view.cursor = 8; view.mark = 0; view.mark_active = true; view.mark_explicit = true }
+    { ref mut node: EditorNode = shared.nodes[other]; node.history.push(own node.view.clone()) }
+    set_region(shared, 8, 8); run(shared, "indent")
+    assert(shared.buffers[0].text == "    é界é\nsecond")
+    assert(shared.nodes[other].view.cursor == 12 && shared.nodes[other].view.mark == 0 && shared.nodes[other].view.selected())
+    assert(shared.nodes[other].history[0].cursor == 12 && shared.nodes[other].history[0].mark == 0)
+    assert(shared.buffers[0].editing.indent_width == 4)
+    assert(BufferEditing(indent_width = 0).error().len() > 0 && BufferEditing(auto_indent = 2).error().len() > 0)
+    println("PASS: mode-aware newlines, rigid region shifts, comments/docs/CRLF, canonical tabs/spaces, Unicode points, shared marks/history and atomic undo")
+}

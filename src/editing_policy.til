@@ -1,0 +1,17 @@
+mode lib
+import("file_modes")
+
+BufferEditing := struct {
+    indent_width: I64 = 4 // Also the visual tab-stop width.
+    indent_tabs := false
+    auto_indent: I64 = 0 // -1 off, 0 follows mode, +1 on.
+namespace:
+    error := func(policy: BufferEditing) returns Str {
+        if policy.indent_width < 1 || policy.indent_width > 16 { return "indent_width must be from 1 to 16" }
+        if policy.auto_indent < -1 || policy.auto_indent > 1 { return "auto_indent must be -1, 0, or 1" }
+        return ""
+    }
+    newline_indent := func(policy: BufferEditing, filename: Str) returns Bool {
+        return policy.auto_indent > 0 || (policy.auto_indent == 0 && file_mode(filename) == FileMode.Til)
+    }
+}

@@ -1,0 +1,89 @@
+# priority: medium
+# category: features
+** FIXED #66 Add buffer-local indentation and Til line-comment editing
+
+Resolution:
+- Added BufferEditing runtime policy and pure prefix/newline plans in Til.
+  Defaults match the reference mode: four columns, spaces, ordinary // comments.
+  Auto-indent is mode-default/off/on, so Til preserves indentation on Enter and
+  plain buffers retain bare LF until explicitly enabled.
+- Added indent/dedent/comment-toggle commands, Tab/Shift-Tab/M-; bindings and
+  named-command discovery. Whole-line region edits exclude a final BOL endpoint,
+  preserve selection orientation/explicit marks and remap points in other views
+  and history. Canonical edits reuse one undo token and retain exact byte undo.
+- Newline replacement uses the region's lower endpoint and only leading bytes
+  before it. Prefix edits canonicalize indentation to the selected tabs/spaces
+  policy; comment toggles wrap docs/other comment forms rather than strip ///.
+  Blank/comment no-ops produce no text undo. CRLF, Unicode and final-newline
+  presence survive prefix operations.
+- Added typed TiledEditingOptions getter/setter snapshots through the existing
+  checked request/reply API, with scalar wire fields and value-return errors.
+  Width/mode validation precedes mutation; writes require the active text buffer
+  and general-command write context. Readonly/inactive/stale writes reject.
+  Policy changes do not alter text/dirty/undo and survive config reload, while
+  new/restored buffers begin with default runtime policy.
+- Drawing, styled drawing, width measurement, selection/caret placement and
+  mouse hit testing now share true line-relative tab stops at the local width.
+  Relative floating pen positions preserve geometry across color boundaries.
+- Kept terminal Tab forwarding, prompt completion and Ctrl+Tab layout behavior.
+  Added the real editing driver to relocated-install verification and updated
+  public editing/Unicode/configuration/API documentation.
+
+Verification (installed Til 0.0.1-0fafe1c4e, default compact C, matching SDK):
+- ./make.til built both hosts and regenerated matching native bindings/libraries.
+- line_editing passed ASAN and interpreted: auto/default/plain/selection newline,
+  forward/reverse regions, end-at-BOL exclusion, CRLF/docs/mixed comments,
+  tab/space canonicalization, Unicode marks/points, other views/history, no-ops
+  and one-step undo/redo grouping.
+- editing_api passed ASAN with interpreted user handlers: get/modify/set policy,
+  validation/readonly/inactive/stale guards, buffer-local isolation, reload
+  preservation, no text/dirty/undo changes and checkpoint restoration defaults.
+- line_keymap passed ASAN and interpreted checks for text/image-source maps,
+  selection, named-command availability, repeats, prompt/terminal separation and
+  existing Ctrl+Tab layout switching.
+- Real line_editing_gui passed Tab/Shift-Tab, mode-aware Enter, key and M-x
+  comments, retained regions, one-step undo, two-column tabs, reload, separate
+  draft defaults and prompt isolation with empty application compiler PATH.
+- indent_render passed 1..16-column stop measurements at multiple pixel sizes and a mouse
+  position that distinguishes two-column from the old four-column geometry.
+  theme_render passed alpha-mask/position/Unicode/selection comparisons with
+  the updated common tab helper. GPU checks use private Xvfb normally.
+- Existing text_editing, runtime_commands_model, live_buffers_model and
+  config_reload_model checks passed ASAN. Existing Unicode and zoom/hit-testing
+  GUI checks passed after the common measurement change.
+- install_gui passed both relocated hosts after removing private compiler/SDK/
+  build inputs, including the new editing driver, theme driver, runtime
+  commands/reload, Unicode/undo/SVG, native terminal state and shell preservation.
+- No personal config/checkpoints were modified. Logs/artifacts are under
+  tmp/line_*, tmp/editing_api*, tmp/indent_* and tmp/line_editing*.
+- ./make.til summary and git diff --check passed.
+
+Original implementation contract:
+
+Implement the next editing slice after #60. Defaults follow Til's editor mode:
+four columns, spaces, // comments. Buffer-local policy has indent_width (1..16),
+indent_tabs, and auto_indent (-1 off, 0 mode default, +1 on). Mode-default Enter
+preserves indentation for Til buffers; plain buffers insert a literal LF.
+
+Tab/Shift-Tab indent/dedent the current logical line or every touched selected
+line by one level, excluding a final line when the selection ends at its start.
+Tab stops, drawing, measurement and hit testing use the same local width. Prefix
+edits canonicalize leading whitespace to the selected tabs/spaces policy and
+preserve focused/other view points, marks and selection direction. Each command
+is one undo group. Undo retains the editor's normal selection-clearing policy.
+
+comment-toggle (M-;) operates on Til lines. Blank lines stay untouched; if every
+nonblank target has an ordinary // prefix, remove it and at most one following
+space; otherwise prepend // plus a space after indentation on each nonblank
+line. /// docs, # comments and block/literal contents are wrapped textually, not
+parsed/reformatted. Existing line endings and final-newline presence survive.
+
+Expose checked getter/setter snapshots for active text-buffer policy using the
+existing live API. Changes are runtime-only, shared across views/frames and
+preserved by config reload; they are not text edits or checkpoint fields. No
+new callback representation or mode-hook machinery is required.
+
+- [X] Inspect patterns/reference and document the contract.
+- [X] Implement policy, commands and checked API.
+- [X] Verify model/GUI/undo/Unicode/keymaps/reload and both hosts.
+- [X] Update public documentation and close this issue.
