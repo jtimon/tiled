@@ -26,7 +26,8 @@ build_input_key := proc(root: Str, compiler: Str, sdk: Str, mode: Str, opt: Str,
     revision := Cmd.new("git", "rev-parse", "HEAD"); revision.capture_out(); revision.run_checked()
     mut key := format("tiled-build-1\n", root, "\n", compiler, "\n", sdk, "\n", mode, "\n", opt, "\n", prefix, "\n", revision.out(),
         "\nPATH=", get_env("PATH"), "\nCC=", get_env("CC"), "\nCFLAGS=", get_env("CFLAGS"),
-        "\nLIBRARY_PATH=", get_env("LIBRARY_PATH"), "\nLD_LIBRARY_PATH=", get_env("LD_LIBRARY_PATH"), "\n")
+        "\nLIBRARY_PATH=", get_env("LIBRARY_PATH"), "\nLD_LIBRARY_PATH=", get_env("LD_LIBRARY_PATH"),
+        "\nTIL_GC_AUDIT=", get_env("TIL_GC_AUDIT"), "\n")
     for path : Str in array(Str, "make.til", "examples", "src", "lib", "defaults", compiler, sdk) {
         key = format(key, path, " ", build_tree_hash(path).to_str(), "\n")
     }
@@ -43,6 +44,9 @@ build_output_key := proc() returns Str {
 }
 
 build_is_current := proc(key: Str) returns Bool {
+    // The compiler prints ownership decisions while translating. An audited
+    // invocation must reach it every time, even with otherwise current outputs.
+    if get_env("TIL_GC_AUDIT").len() > 0 { return false }
     if !File.is_file("gen/build.state") || !File.is_file("bin/tiled") || !File.is_file("bin/tilminal") { return false }
     return File.readfile("gen/build.state") == format(key, build_output_key())
 }

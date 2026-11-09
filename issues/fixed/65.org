@@ -1,0 +1,47 @@
+# priority: medium
+# category: backends
+** FIXED #65 Reassess nanosecond mtimes, audit reuse and closure cleanup with installed Til
+
+Resolution:
+- Reviewed 58e92b3cc..0fafe1c4e: nanosecond file_mtime, compiler audit reuse
+  suppression, symbol-pool changes and owned/mutable callable cleanup. JNI,
+  FASM and MLIR work does not extend Tiled's native/guest callback contracts.
+- Found and reproduced a concrete integration bug: with a valid normal cache,
+  TIL_GC_AUDIT caused the outer build to print Up to date without invoking Til.
+  build_is_current now rejects reuse for nonempty audits, and the environment
+  filter participates in the input fingerprint. No new flag/cache is added.
+- Extended the private build-cache test to require GC-AUDIT body output on two
+  consecutive matching-filter builds, then normal rebuild/reuse afterward.
+- Audited file_mtime uses: tests compare output and lock stamps, without treating
+  them as seconds. Application checkpoint/auto-revert time handling uses its
+  existing native contracts. No timestamp conversion was required.
+- No compiler checkout edits or worktrees were needed. Continue #60 separately.
+
+Verification (installed 0.0.1-0fafe1c4e, matching SDK, default compact C):
+- ./make.til built both hosts and matching libraries.
+- test/build_cache.til passed source/SDK invalidation, failure recovery, missing
+  outputs, repeated actual ownership-audit diagnostics and normal cache reuse.
+- Installed til test --asan on upstream closures_compile_escape.til passed
+  all 5 tests interpreted and compiled: owned capture teardown and mutable
+  callable-field replacement as well as captured values/records/strings.
+- guest_transform passed its ASAN native child/capture-retention checks with
+  empty runtime compiler PATH. ASAN runtime_commands_model and
+  guest_nested_callbacks passed stored captures, registration/removal, typed
+  errors, owned/ref/variadic/keyword fields and data after VM teardown.
+- ASAN session_browser passed stable lock timestamps and file preservation.
+  config_reload_model and tilminal_init_model passed candidate rollback,
+  retained callbacks, successful reload, PTYs and stable VM ownership.
+- Xvfb install_gui passed both relocated hosts after removing private
+  compiler/SDK/build inputs, including runtime registration/removal/reload,
+  Unicode/undo/SVG, startup settings and shell preservation.
+- Logs/artifacts are under tmp/sdk65_*. Personal configs/checkpoints were not
+  changed. ./make.til summary and git diff --check passed.
+
+Original scope:
+
+Review installed 0fafe1c4e against 58e92b3cc: file_mtime now uses nanoseconds,
+TIL_GC_AUDIT translations must not be reused, and owned/mutable callable
+parameters have corrected cleanup. Inspect Tiled's outer cache and time uses,
+build both hosts, adapt concrete failures and verify relevant integrations.
+
+Continue #60's theme/highlighting implementation after the SDK reassessment.

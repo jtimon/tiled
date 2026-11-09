@@ -140,6 +140,13 @@ libraries have also been rebuilt against the system SDK, with ASAN owned-field
 reference callbacks, runtime command/reload checks and compiled/interpreted
 external library consumers passing after the installation.
 
+Installed =0fafe1c4e= passes both hosts with nanosecond =file_mtime= stamps,
+corrected owned/mutable closure parameters and compiler audit-cache behavior.
+Tiled's mtime consumers compare stamps rather than interpret seconds. Its outer
+cache now also bypasses reuse for every nonempty =TIL_GC_AUDIT= invocation, so
+compiler ownership diagnostics remain visible on repeated builds. See
+[[file:../issues/fixed/65.org][the adaptation and verification record]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s
@@ -211,11 +218,14 @@ packaging/config setup even when the development hosts are up to date.
 Since installed Til =4a621551f=, eligible C executable invocations can also
 reuse compiler outputs using dependency mtimes and embedded translation/build
 stamps. That compiler-level reuse is separate from Tiled's content-fingerprint
-cache. Libraries, themes and programs declaring value macros still regenerate;
+cache. Libraries, themes, programs declaring value macros and ownership-audited
+translations still regenerate;
 the editor's Git-version macro therefore remains evaluated when its build runs.
 =til build/run/translate --force-rebuild= bypasses the compiler's reuse check.
 The private build-cache test verifies source/SDK changes, missing generated
-APIs and failed-build recovery with this compiler behavior enabled.
+APIs, failed-build recovery and repeated ownership audits with this behavior enabled.
+=TIL_GC_AUDIT=src/tiled.til ./make.til= prints the selected unit's ownership
+decisions on every invocation; both compiler and outer project reuse are bypassed.
 
 Cache metadata live under gen/ and are removed by clean. Use =./make.til clean=
 after changing host C toolchains/system build dependencies not carried by the

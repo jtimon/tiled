@@ -1,9 +1,9 @@
 mode cli
 import("../examples/install_tiled")
 
-invoke := proc(root: Str, toolchain: Str, success: Bool = true) returns Str {
+invoke := proc(root: Str, toolchain: Str, success: Bool = true, audit: Str = "") returns Str {
     cmd := Cmd.new("./make.til")
-    cmd.cwd(root).env("PATH", format(toolchain, "/bin:", get_env("PATH"))).capture()
+    cmd.cwd(root).env("PATH", format(toolchain, "/bin:", get_env("PATH"))).env("TIL_GC_AUDIT", audit).capture()
     status := cmd.run()
     if success && status != 0 { panic("fixture build failed:\n", cmd.out(), cmd.err()) }
     if !success { assert(status != 0) }
@@ -51,5 +51,11 @@ main := proc(support_root: Str) {
     assert(!invoke(project, toolchain).contains("Up to date"))
     File.remove(format(project, "/gen/tilminal_startup_api.til"))
     assert(!invoke(project, toolchain).contains("Up to date") && File.is_file(format(project, "/gen/tilminal_startup_api.til")))
-    println("PASS: driver/host cache reuse, source and SDK invalidation, failure recovery and missing-output rebuild")
+    for _ in 0..2 {
+        audited := invoke(project, toolchain, audit = "src/tiled.til")
+        assert(!audited.contains("Up to date") && audited.contains("GC-AUDIT body"))
+    }
+    assert(!invoke(project, toolchain).contains("Up to date")) // Restore the ordinary build generation.
+    assert(invoke(project, toolchain).contains("Up to date"))
+    println("PASS: driver/host cache reuse, source and SDK invalidation, failure recovery, missing-output rebuild and repeated ownership audits")
 }
