@@ -1,0 +1,34 @@
+mode theme
+
+// Light counterpart for Tiled, using the same mode-theme schema and roles.
+// Original Tomorrow palette attribution and MIT notice: LICENSE.txt.
+theme := Theme(
+    name = "til-light",
+    header = "A light counterpart to til-dark",
+    description = "A light Til theme with the same complete semantic palette as til-dark.",
+    source_theme = "til-dark / Tomorrow day palette",
+    source_package = "Tiled themes",
+    source_url = "https://github.com/chriskempson/tomorrow-theme",
+    source_license = "Original Tomorrow palette under the MIT License.",
+    palette_note = "Light palette with darker syntax accents",
+    palette_footer = "Compatible with the current Til Theme and ThemeColor schema",
+    constant_face_note = "Dark amber",
+    type_face_note = "Documentation comments use this role in Tiled",
+    background = ThemeColor(value = "#ffffff"),
+    foreground = ThemeColor(value = "#4d4d4c"),
+    cursor = ThemeColor(value = "#4d4d4c"),
+    highlight = ThemeColor(value = "#e8edf2"),
+    hl_line = ThemeColor(value = "#f3f4f2"),
+    region = ThemeColor(value = "#d6dfe7"),
+    comment = ThemeColor(value = "#6b6d69"),
+    string = ThemeColor(value = "#3e7672"),
+    keyword = ThemeColor(value = "#5a671d"),
+    constant = ThemeColor(value = "#8f5c00"),
+    type = ThemeColor(value = "#365f85"),
+    function = ThemeColor(value = "#006b36"),
+    variable = ThemeColor(value = "#8e4a32"),
+    builtin = ThemeColor(value = "#435c7b"),
+    preprocessor = ThemeColor(value = "#6f4d83"),
+    warning = ThemeColor(value = "#975015"),
+    error = ThemeColor(value = "#b03a3e")
+)

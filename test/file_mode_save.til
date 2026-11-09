@@ -1,0 +1,16 @@
+mode gui
+import("../src/editor")
+
+main := proc() {
+    root := format("tmp/mode-save-", process_id().to_str()); assert(mkdir_p(root) == 0)
+    mut editor := EditorState.new("", "# saved source")
+    assert(editor.buffers[0].syntax.mode == FileMode.Plain)
+    { ref mut buffer: EditorBuffer = editor.buffers[0]; buffer.filename = format(root, "/new.TIL") }
+    mut message := ""; assert(editor_save_buffer(editor, 0, message))
+    ref mut buffer: EditorBuffer = editor.buffers[0]
+    assert(buffer.syntax.mode == FileMode.Til && !buffer.dirty)
+    buffer.syntax.update(buffer.filename, buffer.text, buffer.text_revision)
+    assert(buffer.syntax.spans.len() == 1 && buffer.syntax.spans[0].face == TextFace.Comment)
+    assert(File.readfile(buffer.filename) == "# saved source")
+    println("PASS: successful file saving reselects Til mode without changing source bytes")
+}

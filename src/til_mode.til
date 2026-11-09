@@ -1,0 +1,42 @@
+mode lib
+import("text_style")
+
+// Byte ranges only. Invalid/incomplete source is normal while editing; this
+// lexer colors it without changing bytes or borrowing the source afterward.
+til_mode_spans := func(text: Str) returns Vec(TextSpan) {
+    mut spans := Vec(TextSpan).new(); mut pos: USize = 0
+    while pos < text.len() {
+        start := pos; tail := text.substr(pos, text.len() - pos)
+        mut face := TextFace.Plain
+        if tail.starts_with("//") || text.get(pos) == '#' {
+            face = TextFace.Comment
+            if tail.starts_with("///") { face = TextFace.Documentation }
+            while pos < text.len() && text.get(pos) != '\n' { pos++ }
+        } else if tail.starts_with("/*") {
+            face = TextFace.Comment
+            if tail.starts_with("/**") && !tail.starts_with("/**/") { face = TextFace.Documentation }
+            pos = pos + 2; mut depth: I64 = 1
+            while pos < text.len() && depth > 0 {
+                part := text.substr(pos, text.len() - pos)
+                if part.starts_with("/*") { depth++; pos = pos + 2 }
+                else if part.starts_with("*/") { depth--; pos = pos + 2 }
+                else { pos++ }
+            }
+        } else if text.get(pos) == '"' || text.get(pos) == '\'' {
+            quote := text.get(pos).clone(); face = TextFace.String; pos++
+            while pos < text.len() {
+                ref ch: I8 = text.get(pos)
+                if quote == '\'' && (ch == '\n' || ch == '\r') { break }
+                pos++
+                if ch == '\\' {
+                    if pos < text.len() {
+                        if quote == '\'' && (text.get(pos) == '\n' || text.get(pos) == '\r') { break }
+                        pos++
+                    }
+                } else if ch == quote { break }
+            }
+        } else { pos++ }
+        if face != TextFace.Plain { spans.push(own TextSpan(start = start, end = pos.clone(), face = face)) }
+    }
+    return spans
+}

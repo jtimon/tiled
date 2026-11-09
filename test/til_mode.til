@@ -1,0 +1,38 @@
+mode cli
+import("../src/file_modes")
+
+check := func(text: Str, starts: Array(USize), ends: Array(USize), faces: Array(TextFace)) {
+    spans := til_mode_spans(text)
+    assert(spans.len() == starts.len() && starts.len() == ends.len() && faces.len() == starts.len())
+    for i in 0..spans.len() {
+        assert(spans[i].start == starts[i] && spans[i].end == ends[i] && spans[i].face == faces[i])
+    }
+}
+main := proc() {
+    assert(file_mode("/a.til/code.TiL") == FileMode.Til)
+    assert(file_mode("a.til.bak") == FileMode.Plain && file_mode("") == FileMode.Plain && file_mode("x.til", true) == FileMode.Plain)
+    check("x // a\ny # b", array(USize, 2, 9), array(USize, 6, 12), array(TextFace, TextFace.Comment, TextFace.Comment))
+    check("/// a\n////b", array(USize, 0, 6), array(USize, 5, 11), array(TextFace, TextFace.Documentation, TextFace.Documentation))
+    check("/**/ /***/", array(USize, 0, 5), array(USize, 4, 10), array(TextFace, TextFace.Comment, TextFace.Documentation))
+    check("/* a /** b */ c */", array(USize, 0), array(USize, 18), array(TextFace, TextFace.Comment))
+    check("/** a /* b */ c */", array(USize, 0), array(USize, 18), array(TextFace, TextFace.Documentation))
+    check("\"// # /*\" // x", array(USize, 0, 10), array(USize, 9, 14), array(TextFace, TextFace.String, TextFace.Comment))
+    check("'\"' \"x\"", array(USize, 0, 4), array(USize, 3, 7), array(TextFace, TextFace.String, TextFace.String))
+    check("\"a\\\"b\"", array(USize, 0), array(USize, 6), array(TextFace, TextFace.String))
+    check("\"a\\\\\" //x", array(USize, 0, 6), array(USize, 5, 9), array(TextFace, TextFace.String, TextFace.Comment))
+    check("'x\n// ok", array(USize, 0, 3), array(USize, 2, 8), array(TextFace, TextFace.String, TextFace.Comment))
+    check("\"x\n界", array(USize, 0), array(USize, 6), array(TextFace, TextFace.String))
+    check("x /*", array(USize, 2), array(USize, 4), array(TextFace, TextFace.Comment))
+    check("//a\r\n#b", array(USize, 0, 5), array(USize, 4, 7), array(TextFace, TextFace.Comment, TextFace.Comment))
+    check("/**", array(USize, 0), array(USize, 3), array(TextFace, TextFace.Documentation))
+    check(format("\"a", Str.from_byte(0), "b\""), array(USize, 0), array(USize, 5), array(TextFace, TextFace.String))
+    mut syntax := BufferSyntax.for_file("x.til")
+    syntax.update("x.til", "\"a\"", 0); assert(syntax.scans == 1 && syntax.spans.len() == 1)
+    syntax.update("x.til", "\"a\"", 0); assert(syntax.scans == 1)
+    syntax.update("x.til", "abc", 1); assert(syntax.scans == 2 && syntax.spans.len() == 0)
+    syntax.update("x.txt", "\"a\"", 1); assert(syntax.mode == FileMode.Plain && syntax.spans.len() == 0)
+    syntax.update("x.TIL", "\"a\"", 1); assert(syntax.scans == 3 && syntax.spans.len() == 1)
+    malformed := format(Str.from_byte(255), "//\0")
+    spans := til_mode_spans(malformed); assert(spans.len() == 1 && spans[0].start == 1 && spans[0].end == 4)
+    println("PASS: Til byte spans, nested/doc comments, quote shielding, incomplete source, filename modes and revision caching")
+}

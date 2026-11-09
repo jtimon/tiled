@@ -1,0 +1,21 @@
+mode cli
+import("../src/theme_source")
+import("../gen/theme_schema")
+
+main := proc() {
+    sample := Theme(name = "reader"); assert(sample.name == "reader")
+    source := "mode theme\npriv title := \"reader\"\n/* outer /* nested */ */\ntheme := Theme(name = title, background = ThemeColor(value = \"#abc\"))\n"
+    mut parsed := ThemeSource(source = source.clone(), path = "palette.til"); parsed.parse()
+    assert(parsed.error.len() == 0 && parsed.value.kind == 3)
+    assert(parsed.value.origins.len() == parsed.value.code.len())
+    literal := parsed.value.code.find("\"reader\"").to_usize()
+    assert(parsed.value.origins[literal] == source.find("\"reader\"").to_usize())
+    assert(theme_location(source, parsed.value.origins[literal]) == "2:15")
+    for input: Str in array(Str, "mode theme\ntheme := Theme(name = later)\npriv later := \"x\"",
+        "mode theme\npriv loop := loop\ntheme := loop", "mode theme\ntheme := Theme(name = \"x\")\nexit(0)",
+        "mode theme\ntheme := Theme(name = \"x\", name = \"y\")") {
+        mut invalid := ThemeSource(source = input, path = "bad.til"); invalid.parse()
+        assert(invalid.error.contains("bad.til:") && invalid.error.len() > 0)
+    }
+    println("PASS: static theme grammar, nested comments, alias expansion provenance and pre-evaluation rejection")
+}

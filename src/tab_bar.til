@@ -46,15 +46,25 @@ tab_bar_event := func(mut group: TabGroup, active: USize, left: I32, top: I32, w
     return TabHit()
 }
 
+TabBarColors := struct {
+    background := Color(r = 28, g = 30, b = 40, a = 255)
+    foreground := Color(r = 220, g = 220, b = 225, a = 255)
+    inactive := Color(r = 220, g = 220, b = 225, a = 255)
+    selection := Color(r = 55, g = 65, b = 85, a = 255)
+    accent := Color(r = 255, g = 200, b = 0, a = 255)
+}
+themed_tabs := func(theme: ResolvedTheme) returns TabBarColors {
+    return TabBarColors(background = theme_ink(theme, "background"), foreground = theme_ink(theme, "foreground"), inactive = theme_ink(theme, "comment"), selection = theme_ink(theme, "highlight"), accent = theme_ink(theme, "cursor"))
+}
 draw_tab_bar := proc(mut group: TabGroup, active: USize, captions: Vec(TabCaption), font: Font, size: I32,
-    left: I32, top: I32, width: I32, height: I32) {
+    left: I32, top: I32, width: I32, height: I32, colors: TabBarColors = TabBarColors()) {
     if width <= 0 || height <= 0 || group.items.len() == 0 { return }
     assert(captions.len() == group.items.len())
     layout := TabLayout.calculate(width, height, group.items.len())
     group.reveal(active, layout.count)
     BeginScissorMode(left, top, width, height)
-    DrawRectangle(left, top, width, height, Color(r = 28, g = 30, b = 40, a = 255))
-    ink := Color(r = 220, g = 220, b = 225, a = 255)
+    DrawRectangle(left, top, width, height, colors.background)
+    ink := colors.foreground.clone()
     minibuffer_text(font, "<", left + 4, top + 4, size, ink)
     minibuffer_text(font, ">", left + width - layout.button * 2 + 4, top + 4, size, ink)
     minibuffer_text(font, "+", left + width - layout.button + 4, top + 4, size, ink)
@@ -63,15 +73,16 @@ draw_tab_bar := proc(mut group: TabGroup, active: USize, captions: Vec(TabCaptio
         if index >= group.items.len() { break }
         x := left + layout.button + column.to_i32() * layout.tab_width
         selected := group.items[index] == active
+        mut label_ink := colors.inactive.clone(); if selected { label_ink = ink.clone() }
         if selected {
-            DrawRectangle(x, top, layout.tab_width - 1, height, Color(r = 55, g = 65, b = 85, a = 255))
-            DrawRectangle(x, top + height - 2, layout.tab_width - 1, 2, Color(r = 255, g = 200, b = 0, a = 255))
+            DrawRectangle(x, top, layout.tab_width - 1, height, colors.selection)
+            DrawRectangle(x, top + height - 2, layout.tab_width - 1, 2, colors.accent)
         }
         mut label := captions[index].name.clone()
         if captions[index].marked { label = format(label, " *") }
         label = minibuffer_tail(font, label, size, layout.tab_width - layout.button - 8)
-        minibuffer_text(font, label, x + 4, top + 4, size, ink)
-        minibuffer_text(font, "x", x + layout.tab_width - layout.button + 4, top + 4, size, ink)
+        minibuffer_text(font, label, x + 4, top + 4, size, label_ink)
+        minibuffer_text(font, "x", x + layout.tab_width - layout.button + 4, top + 4, size, label_ink)
     }
     EndScissorMode()
 }

@@ -22,9 +22,10 @@ snapshot := proc(app: Cmd, pid: I64, display: Dynamic, path: Str, expected: Str)
     }
     require(app, pid, false, format("Unicode document did not become: ", expected))
 }
-rendered := proc(app: Cmd, pid: I64, display: Dynamic, window: UPtr, reference: UPtr, font: Font, text: Str, left: I32, prompt: Bool) {
-    mut paper := Color(r = 30, g = 30, b = 40, a = 255); mut ink := Color(r = 220, g = 220, b = 220, a = 255)
-    if prompt { paper = Color(r = 24, g = 28, b = 42, a = 255); ink = Color(r = 240, g = 230, b = 190, a = 255) }
+rendered := proc(app: Cmd, pid: I64, display: Dynamic, window: UPtr, reference: UPtr, font: Font, text: Str, left: I32, prompt: Bool, editor: Bool = true) {
+    mut paper := Color(r = 29, g = 31, b = 33, a = 255); mut ink := Color(r = 197, g = 200, b = 198, a = 255)
+    if prompt { ink = Color(r = 181, g = 189, b = 104, a = 255) }
+    if !editor { paper = Color(r = 24, g = 28, b = 42, a = 255); ink = Color(r = 240, g = 230, b = 190, a = 255) }
     BeginDrawing(); ClearBackground(paper)
     DrawTextEx(font, text.c_str, Vector2(x = 0, y = 0), 28, 0, ink)
     EndDrawing()
@@ -105,7 +106,7 @@ main := proc() {
     XSetInputFocus(display, terminal_window, 2, 0); XFlush(display)
     send(display, 65513, 1); tap(display, 120); send(display, 65513, 0)
     type_keys(display, "caf"); scalar_key(display, 200)
-    rendered(terminal, terminal_pid, display, terminal_window, reference, font, "M-x café", 8, true)
+    rendered(terminal, terminal_pid, display, terminal_window, reference, font, "M-x café", 8, true, false)
     tap(display, 65288); scalar_key(display, 200); tap(display, 65293)
     for _ in 0..100 { if File.exists(marker) || terminal.poll() { break }; sleep_ms(50) }
     require(terminal, terminal_pid, File.exists(marker), "Unicode command was not invoked in tilminal")

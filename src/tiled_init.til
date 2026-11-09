@@ -16,7 +16,7 @@ tiled_read_config := proc(mut error: Str) returns TiledConfig {
         maximized = options.maximized, tile_left = options.tile_left,
         initial_file = options.initial_file.clone(), draft_text = options.draft_text.clone(),
         scratch_text = options.scratch_text.clone(), font_path = options.font_path.clone(),
-        font_size = options.font_size, tabs_visible = options.tabs_visible, tab_bar_show = options.tab_bar_show,
+        font_size = options.font_size, theme_path = options.theme_path.clone(), tabs_visible = options.tabs_visible, tab_bar_show = options.tab_bar_show,
         auto_revert = options.auto_revert, auto_revert_interval_ms = options.auto_revert_interval_ms,
         session = SessionConfig(enabled = options.session.enabled, restore = options.session.restore,
             name = options.session.name.clone(), interval_ms = options.session.interval_ms))
@@ -148,6 +148,7 @@ namespace:
                 else if !session_name_valid(config.session.name) { message = "invalid session name" }
                 else if config.font_path.len() > 0 && !File.is_file(config.font_path) { message = format("font file not found: ", config.font_path) }
             }
+            if message.len() == 0 { candidate.config.theme = configured_theme(loader.sdk, config.theme_path, loader.path, message) }
             if message.len() > 0 { candidate.reject(loader.path, message) }
             else { candidate.snapshot = TiledStartupSnapshot.capture() }
         }

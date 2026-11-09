@@ -51,6 +51,14 @@ main := proc(support_root: Str) {
     assert(!invoke(project, toolchain).contains("Up to date"))
     File.remove(format(project, "/gen/tilminal_startup_api.til"))
     assert(!invoke(project, toolchain).contains("Up to date") && File.is_file(format(project, "/gen/tilminal_startup_api.til")))
+    for name: Str in array(Str, "theme_reader.til", "theme_schema.til") {
+        File.remove(format(project, "/gen/", name))
+        assert(!invoke(project, toolchain).contains("Up to date") && File.is_file(format(project, "/gen/", name)))
+    }
+    theme := format(project, "/defaults/themes/til-dark.til")
+    File.writefile(theme, File.readfile(theme).replace("#1d1f21", "#202122"))
+    assert(!invoke(project, toolchain).contains("Up to date"))
+    assert(File.readfile(format(project, "/gen/themes/til-dark.til")) == File.readfile(theme))
     for _ in 0..2 {
         audited := invoke(project, toolchain, audit = "src/tiled.til")
         assert(!audited.contains("Up to date") && audited.contains("GC-AUDIT body"))

@@ -20,18 +20,22 @@ main := proc() {
     slot := fonts.index(24); assert(slot >= 0 && fonts.index(20) == -1)
     ref font : Font = fonts.slots[slot.to_usize()].text.font
     line_h := text_line_height(font, 24); ui_h := text_line_height(ui.font, 20)
+    mut theme_error := ""; palette := configured_theme(tiled_sdk_path(), "", "", theme_error); assert(theme_error.len() == 0)
     BeginDrawing(); ClearBackground(Color(r = 0, g = 0, b = 0, a = 255))
-    editor_draw_view(editor, 0, font, 24, line_h, ui.font, 20, ui_h); EndDrawing()
+    editor_draw_view(editor, 0, font, 24, line_h, ui.font, 20, ui_h, palette); EndDrawing()
     display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
     window := find_window("zoom renderer")
     XMoveResizeWindow(display, window, 0, 0, 900, 650); XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(100)
     gutter := text_measure(font, "3", 24) + 20
     x := gutter + text_measure(font, "ABC", 24)
-    y := ui_h + 8 + 8 + line_h + 12
+    // draw_view's rect already excludes frame chrome; target its second row.
+    y := editor.nodes[0].rect.y + 8 + line_h + 12
     XTestFakeMotionEvent(display, 0, x, y, 0); XTestFakeButtonEvent(display, 1, 1, 0); XFlush(display); sleep_ms(70)
     BeginDrawing(); EndDrawing()
     editor_mouse_text(editor, fonts, 20, ui_h)
-    assert(editor.nodes[0].view.cursor == 8 && editor.nodes[0].view.mark == 8)
+    if editor.nodes[0].view.cursor != 8 || editor.nodes[0].view.mark != 8 {
+        panic("scaled hit test: cursor=", editor.nodes[0].view.cursor.to_str(), " mark=", editor.nodes[0].view.mark.to_str(), " mouse=", frame_mouse_position().to_str(), " expected-x=", x.to_str(), " expected-y=", y.to_str(), " line-height=", line_h.to_str())
+    }
     XTestFakeButtonEvent(display, 1, 0, 0); XFlush(display); sleep_ms(70); BeginDrawing(); EndDrawing()
     editor_mouse_text(editor, fonts, 20, ui_h)
     assert(!editor.nodes[0].view.dragging && !editor.buffers[0].dirty)

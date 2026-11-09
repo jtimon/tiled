@@ -3,7 +3,7 @@ mode lib
 import("emacs_defaults")
 // import("vim_defaults") // Alternative starter; normal/visual modes are pending.
 
-// Copy all three init/preset files to $XDG_CONFIG_HOME/tiled/ (default ~/.config/tiled/).
+// Copy init/preset files and themes/ to $XDG_CONFIG_HOME/tiled/ (default ~/.config/tiled/).
 // Tiled supplies its API as a host prelude.
 // User helper modules can be imported relative to this file.
 // Tiled interprets init() in-process before opening its window.
@@ -32,6 +32,9 @@ init := proc() {
     config.height = 700
     // Font size in pixels; increase or decrease this to suit your display.
     config.font_size = 28
+    // Relative to this init file. Change to themes/til-light.til and reload-config.
+    // Empty selects the bundled dark source instead of the editable user copy.
+    config.theme_path = "themes/til-dark.til"
     // One frame-wide bar of window layouts, like Emacs tab-bar-mode.
     config.tabs_visible = false
     // -1: auto-enable on tab creation; -2: never show; 0: always; 1: only multiple tabs.

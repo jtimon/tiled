@@ -1,0 +1,11 @@
+mode gui
+import("../src/file_dialogs")
+
+strerror := ext_proc(shallow code: I32) returns ref I8 {}
+main := proc() {
+    ref native: I8 = strerror(2) // A libc-owned string outside Til's cage.
+    owned := editor_dialog_path(Option(ref I8).Some(native))
+    assert(owned.len() == c_str_len(native) && owned.len() > 0 && owned.get(0) == native)
+    assert(editor_dialog_path(Option(ref I8).None) == "")
+    println("PASS: foreign native dialog strings become owned Til bytes; cancellation remains empty")
+}

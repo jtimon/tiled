@@ -44,6 +44,7 @@ PREFIX/
     libtilrt-<matching revision/target>.so
     tiled_startup_api.til
     tilminal_startup_api.til
+    theme_reader.til
     terminfo/
     sdk/src/
     sdk/lib/             # only when the build SDK has installed libraries
@@ -52,6 +53,9 @@ PREFIX/
   share/tiled/init.til
   share/tiled/emacs_defaults.til
   share/tiled/vim_defaults.til
+  share/tiled/themes/til-dark.til
+  share/tiled/themes/til-light.til
+  share/tiled/themes/LICENSE.txt
   share/tiled/til-dependency.org
   share/tilminal/init.til
 #+end_example
@@ -81,6 +85,9 @@ An absent or completely empty =tiled/= directory receives:
 init.til
 emacs_defaults.til
 vim_defaults.til
+themes/til-dark.til
+themes/til-light.til
+themes/LICENSE.txt
 #+end_example
 
 An absent or completely empty =tilminal/= directory receives =init.til= from
@@ -118,6 +125,13 @@ Unicode notice is in LICENSE/unicode.txt alongside the other license notices.
 Minimizing that payload is
 separate from establishing a correct installed runtime.
 
+The theme schema is generated from the selected SDK during the build and embedded
+in the host, including the same schema source used by its disposable reader VM.
+The fixed =theme_reader.til= ships in the existing runtime directory. Both source
+palettes and their notice ship under =share/tiled/themes/=. Theme loading/reload
+uses these executable-relative assets and requires no runtime translation or
+generated Elisp. Nonempty user config roots retain their existing files.
+
 System dependencies remain: a compatible Linux system/graphics stack, fonts,
 and fontconfig unless =font_path= is explicitly configured. A GUI file-dialog
 provider is needed for native dialogs. Embedded terminals use the selected
@@ -154,7 +168,7 @@ Pass the matching installed SDK root for a nondefault Til prefix. The test:
 - copies the compiler/SDK and current application sources into private build
   inputs under =tmp/=;
 - installs through the real make.til target and checks existing-runtime refusal;
-- checks Tiled's three starter files and tilminal's init under private HOME and
+- checks Tiled's starter files/themes and tilminal's init under private HOME and
   installed prefix, plus both hosts' first launch for a different user;
 - launches the installed starter with either relative preset import after
   relocation, from an unrelated cwd with empty compiler PATH;
@@ -163,6 +177,8 @@ Pass the matching installed SDK root for a nondefault Til prefix. The test:
 - creates private init/helper files after installation and launches from an
   unrelated directory with empty PATH and LD_LIBRARY_PATH;
 - checks shared native/guest settings, key/M-x edits, native save and undo;
+- runs dark/light syntax-coloring and failed-theme reload checks across shared
+  frames using the relocated binary and its packaged source themes;
 - starts a shell and verifies relocated TERMINFO and inherited cwd;
 - runs the complete tilminal init/reload GUI driver against the relocated binary,
   checking same-process init/helpers, retained commands, failed/repaired reload,

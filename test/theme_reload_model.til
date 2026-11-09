@@ -1,0 +1,33 @@
+mode gui
+import("../src/tiled_init")
+import("config_helpers")
+
+configure := proc(path: Str, selected: Str) {
+    File.writefile(path, format("mode lib\ninit := proc() { mut c := tiled_options(); c.theme_path = ", fixture_quote(selected), "; tiled_configure(c) }\n"))
+}
+main := proc() {
+    root := format(get_cwd_str(), "/tmp/theme-reload-", process_id().to_str()); assert(mkdir_p(format(root, "/themes")) == 0)
+    dark := File.readfile("defaults/themes/til-dark.til"); light := File.readfile("defaults/themes/til-light.til")
+    theme_path := format(root, "/themes/selected.til"); File.writefile(theme_path, dark)
+    path := format(root, "/init.til"); configure(path, "themes/selected.til")
+    mut loader := TiledConfiguration(path = path.clone(), sdk = TILED_SDK)
+    mut config := TiledConfig(); mut guests := EditorGuestCommands(); mut first := loader.prepare()
+    if first.error.is_some() { panic(first.error.unwrap().to_str()) }
+    loader.adopt(config, guests, own first); assert(config.theme.source.name == "til-dark")
+    live_editor_begin("sample.til", "// comment"); ref mut editor: EditorState = live_editor_state()
+    editor.buffers[0].syntax.update("sample.til", editor.buffers[0].text, editor.buffers[0].text_revision)
+    scans := editor.buffers[0].syntax.scans
+    File.writefile(theme_path, light)
+    mut second := loader.prepare(); assert(second.error.is_none()); loader.adopt(config, guests, own second)
+    assert(config.theme.source.name == "til-light" && config.theme.color("background").r == 255)
+    for bad: Str in array(Str, light.replace("#ffffff", "invalid"), format(light, "\nexit(0)"), "mode theme\ntheme := Theme()") {
+        File.writefile(theme_path, bad); failed := loader.prepare(); assert(failed.error.is_some())
+        assert(config.theme.source.name == "til-light" && config.theme.color("background").r == 255)
+        assert(editor.buffers[0].text == "// comment" && editor.buffers[0].syntax.scans == scans)
+    }
+    configure(path, "missing.til"); missing := loader.prepare(); assert(missing.error.is_some() && missing.error.unwrap().to_str().contains("missing.til"))
+    configure(path, ""); mut bundled := loader.prepare(); assert(bundled.error.is_none()); loader.adopt(config, guests, own bundled)
+    assert(config.theme.source.name == "til-dark" && editor.buffers[0].syntax.scans == scans)
+    own guests.delete(); own loader.delete(); live_editor_close()
+    println("PASS: relative/default themes, theme-only reload, invalid/missing rollback, preserved buffers and theme-independent spans")
+}

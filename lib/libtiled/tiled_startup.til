@@ -19,6 +19,7 @@ TiledSettings := struct {
     scratch_text := ""
     font_path := ""
     font_size : I32 = 28
+    theme_path := ""
     tabs_visible := false
     tab_bar_show : I64 = -1
     auto_revert := false

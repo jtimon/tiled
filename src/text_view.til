@@ -1,5 +1,7 @@
 mode lib
 import("minibuffer")
+import("theme")
+import("text_style")
 
 // GUI policy is separate from the pure Unicode module. Load encountered scalars
 // from the configured font; finite fonts use raylib's '?' missing-glyph marker.
@@ -85,4 +87,40 @@ text_draw := proc(font: Font, text: Str, x: I32, y: I32, size: I32, color: Color
             pen = pen + text_glyph_advance(font, code, size)
         }
     }
+}
+theme_gui_color := func(value: ThemeRgb) returns Color { return Color(r = value.r, g = value.g, b = value.b, a = value.a) }
+theme_ink := func(theme: ResolvedTheme, name: Str) returns Color { return theme_gui_color(theme.color(name)) }
+StyledTextColors := struct { plain: Color; comment: Color; documentation: Color; string: Color }
+styled_text_colors := func(theme: ResolvedTheme) returns StyledTextColors {
+    return StyledTextColors(plain = theme_ink(theme, "foreground"), comment = theme_ink(theme, "comment"), documentation = theme_ink(theme, "type"), string = theme_ink(theme, "string"))
+}
+text_draw_styled := proc(font: Font, text: Str, origin: USize, spans: Vec(TextSpan), x: I32, y: I32, size: I32,
+    colors: StyledTextColors, selected_start: USize = 0, selected_end: USize = 0) returns F32 {
+    mut first: USize = 0; mut last := spans.len()
+    while first < last {
+        middle := first + (last - first) / 2
+        if spans[middle].end <= origin { first = middle + 1 } else { last = middle }
+    }
+    mut span := first; mut pos: USize = 0; mut pen := x.to_f32(); mut row := y.to_f32()
+    while pos < text.len() {
+        absolute := origin + pos; scalar := text.read_utf8(pos); pos = scalar.end
+        while span < spans.len() && spans[span].end <= absolute { span++ }
+        mut color := colors.plain
+        if !(absolute >= selected_start && absolute < selected_end) && span < spans.len() && spans[span].start <= absolute {
+            switch spans[span].face {
+            case .Comment: color = colors.comment
+            case .Documentation: color = colors.documentation
+            case .String: color = colors.string
+            case:
+            }
+        }
+        code := scalar.value
+        if code == 10 { pen = x.to_f32(); row = row + size.to_f32() }
+        else if code == 9 { pen = pen + text_glyph_advance(font, 32, size) * 4 }
+        else if code != 13 && unicode_ignorable(code) == 0 {
+            DrawTextCodepoint(font, code.to_i32(), Vector2(x = pen, y = row), size.to_f32(), color)
+            pen = pen + text_glyph_advance(font, code, size)
+        }
+    }
+    return pen
 }

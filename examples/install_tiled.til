@@ -50,10 +50,12 @@ install_tiled := proc(prefix: Str, opt: Str, sdk: Str) {
     install_tree("src", format(work, "/src"))
     install_tree("lib", format(work, "/lib"))
     install_copy("gen/terminal_api.til", format(work, "/gen/terminal_api.til"))
+    install_copy("gen/theme_schema.til", format(work, "/gen/theme_schema.til"))
     File.writefile(format(work, "/gen/terminal_profile.til"), "mode lib\nTERMINAL_TERMINFO := \"\"\n")
     File.writefile(format(work, "/gen/tiled_runtime.til"), "mode lib\nTILED_PACKAGED := true\nTILED_SDK := \"\"\nTILED_API_BASE := \"\"\n")
     runtime := format(work, "/payload/lib/tiled")
     assert(mkdir_p(runtime) == 0)
+    install_copy("lib/libtiled/theme_reader.til", format(runtime, "/theme_reader.til"))
     mut libraries := Set(Str).new()
     for host : Str in array(Str, "tiled", "tilminal") {
         library := format("lib", host, "_startup.so")
@@ -89,6 +91,7 @@ install_tiled := proc(prefix: Str, opt: Str, sdk: Str) {
     for name : Str in array(Str, "init.til", "emacs_defaults.til", "vim_defaults.til") {
         install_copy(format("defaults/", name), format(destination, "/share/tiled/", name))
     }
+    install_tree("defaults/themes", format(destination, "/share/tiled/themes"))
     install_copy("doc/til-dependency.org", format(destination, "/share/tiled/til-dependency.org"))
     install_copy("doc/unicode-license.txt", format(destination, "/share/tiled/unicode-license.txt"))
     install_copy("defaults/tilminal.til", format(destination, "/share/tilminal/init.til"))

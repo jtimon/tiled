@@ -45,7 +45,7 @@ ink_width := proc(display: Dynamic, window: UPtr) returns I64 {
     ref image : Dynamic = XGetImage(display, window, 550, 40, 440, 110, 16777215, 2)
     assert(!is_null(image)); mut left : I64 = 440; mut right : I64 = -1
     for y in 0..110 { for x in 0..440 {
-        if XGetPixel(image, x.to_i32(), y.to_i32()).band(16777215) == 14474460 { if x < left { left = x }; if x > right { right = x } }
+        if XGetPixel(image, x.to_i32(), y.to_i32()).band(16777215) == 0xC5C8C6 { if x < left { left = x }; if x > right { right = x } }
     } }
     XDestroyImage(image); return right - left + 1
 }

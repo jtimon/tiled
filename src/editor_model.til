@@ -7,6 +7,7 @@ import("image_model")
 import("zoom")
 import("text_motion")
 import("kill_ring")
+import("file_modes")
 
 // Buffers own text or reference host-owned terminals. Leaves own views;
 // branches own layout decisions, never native terminal resources.
@@ -15,6 +16,8 @@ EditorBuffer := struct {
     alive := true
     filename := ""
     text := ""
+    text_revision: I64 = 0
+    syntax := BufferSyntax()
     dirty := false
     disk_text := ""
     label := ""
@@ -211,7 +214,7 @@ EditorState := struct {
 namespace:
     new := func(filename: Str, text: Str) returns EditorState {
         mut buffers := Vec(EditorBuffer).new()
-        buffers.push(own EditorBuffer(session_id = 1, filename = filename.clone(), text = text.clone(), disk_text = text.clone()))
+        buffers.push(own EditorBuffer(session_id = 1, filename = filename.clone(), text = text.clone(), disk_text = text.clone(), syntax = BufferSyntax.for_file(filename)))
         mut nodes := Vec(EditorNode).new()
         nodes.push(own EditorNode(session_id = 2, tabs = TabGroup.single(0)))
         mut state := EditorState(buffers = buffers, nodes = nodes)
@@ -560,7 +563,7 @@ namespace:
     }
 
     add_buffer := func(mut self: EditorState, filename: Str, text: Str) returns USize {
-        buffer := EditorBuffer(session_id = self.next_session_id, filename = filename.clone(), text = text.clone(), disk_text = text.clone())
+        buffer := EditorBuffer(session_id = self.next_session_id, filename = filename.clone(), text = text.clone(), disk_text = text.clone(), syntax = BufferSyntax.for_file(filename))
         self.next_session_id = self.next_session_id + 1
         for id in 0..self.buffers.len() {
             if !self.buffers[id].alive {
@@ -863,6 +866,7 @@ namespace:
             }
         }
         buffer.text = text.clone(); buffer.disk_text = text.clone()
+        buffer.text_revision++
         buffer.dirty = false; buffer.needs_save = false; buffer.recovery_note = ""
         buffer.undo.mark_saved()
     }
@@ -876,6 +880,7 @@ namespace:
         replacement := format(buffer.text.substr(0, start), inserted,
             buffer.text.substr(end, buffer.text.len() - end))
         buffer.text = replacement
+        buffer.text_revision++
         buffer.dirty = buffer.needs_save || buffer.text != buffer.disk_text
         // Other views retain their own points, adjusted for the shared edit.
         mut i : USize = 0

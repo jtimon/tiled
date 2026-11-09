@@ -2,9 +2,9 @@
 
 [[file:../README.org][Tiled]] | [[file:configuration.org][Configuration]] | [[file:unicode.org][Unicode]] | [[file:tilvm.org][TilVm]]
 
-Design-first plan for [[file:../issues/open/60.org][#60]], requested before implementation.
-This document specifies proposed behavior and acceptance checks; it does not
-describe a theme/highlighting feature already shipped in Tiled.
+Implemented baseline for [[file:../issues/fixed/60.org][#60]], following the requested design-first
+review. Tiled ships compatible dark/light themes, transactional theme reload,
+automatic Til buffer mode and the first comment/documentation/literal faces.
 
 ** Goal and first slice
 
@@ -42,18 +42,19 @@ Reference files in the Til repository, reviewed for this plan:
   beginning =/**= except the empty =/**/=. The Emacs mode explicitly notes its
   nested-comment limitation; the Tiled scanner should follow Til's nesting.
 
-During this documentation phase, installed Til =959dff083= translated the
+During the documentation phase, installed Til =959dff083= translated the
 unchanged upstream dark source into a disposable Elisp file which compared
 byte-for-byte with the tracked =til-dark-theme.el=. This confirms the current
-reference contract; light-theme and Tiled-renderer checks belong to implementation.
+reference contract. Implementation with installed =0fafe1c4e= translates both
+shipped themes and private aliases, and dark output still matches the reference
+byte-for-byte. Actual light/dark colors and renderer behavior have GUI coverage.
 
-Tiled currently draws editable text through =editor_draw_view= in
-=src/editor.til= and =text_draw/text_measure= in =src/text_view.til=. Colors are
-embedded in those renderers; there is no major-mode or syntax-span pipeline yet.
-=EditorBuffer= owns the text shared by all views/frames, making it the correct
-owner of mode identity and lexical cache. =TiledConfiguration= already stages
-init/reload resources before adoption. Defaults/config installation and Linux
-relocation already have preservation and executable-relative path contracts.
+Tiled draws editable text through =editor_draw_view= in =src/editor.til= and
+=text_draw_styled/text_measure= in =src/text_view.til=. =EditorBuffer= owns
+the text, mode identity, revision and lexical cache shared by all views/frames.
+=TiledConfiguration= validates the complete theme with the candidate before
+adoption. Defaults/config installation and Linux relocation retain their
+preservation and executable-relative path contracts.
 
 ** Mode-theme compatibility is a source requirement
 
@@ -99,15 +100,17 @@ backends through the upstream interface. That handover must preserve existing
 theme files and Emacs output, and converge on one authoritative implementation.
 The first highlighter does not depend on that distant migration.
 
-** Proposed modules and data boundaries
+** Modules and data boundaries
 
-Names/locations below are the proposed implementation layout:
+Implementation layout:
 
 | Location                           | Responsibility                                      |
 |------------------------------------+-----------------------------------------------------|
 | defaults/themes/til-dark.til        | Canonical default palette, current mode-theme source |
 | defaults/themes/til-light.til       | Compatible light counterpart                         |
 | src/theme.til                      | Theme loading/validation, resolved colors, face map  |
+| src/theme_source.til               | Static data grammar and original-byte provenance    |
+| examples/theme_schema.til          | Generate native/VM schema and SDK-field accessors    |
 | lib/libtiled/theme_reader.til       | Fixed data-access adapter for theme VM loading       |
 | src/file_modes.til                 | Text-buffer mode selection and lexer dispatch        |
 | src/text_style.til                 | Semantic face/span values, without GPU ownership     |
@@ -123,22 +126,30 @@ buffer state owns text/cache revisions, and the renderer owns glyph layout and
 GPU resources. Scanner spans contain only offsets/face IDs, never references
 into text that survive an edit or VM-owned pointers to rendering resources.
 
-** Theme loading proposal and implementation gates
+** Theme loading and validation
 
-Use the matching installed/bundled SDK and the existing public TilVm boundary.
-A disposable reader VM can consume the selected SDK's Theme/ThemeColor schema
-and a theme's data through a synthetic prelude, with a fixed =mode lib= getter
-returning an owned =Theme=. Normalize the =mode theme= declaration only inside
-the adapter's in-memory input; keep the original source file unchanged. Preserve
-line structure and original-path diagnostics.
+The matching installed/bundled SDK and public TilVm boundary serve a disposable
+reader VM. It receives the SDK-derived Theme/ThemeColor schema and validated
+static data through a synthetic prelude, with a fixed =mode lib= getter returning
+an owned =Theme=. Source files are never rewritten. Canonicalized constructor
+bytes retain original byte offsets, including expanded aliases, for original-path
+diagnostics. Schema/reader diagnostics retain their own paths.
 
-A scratch ASAN feasibility probe loaded the current =til-dark-theme.til= data
-this way through public =load_file(prelude_source=...)= and =lookup/call=, checked
-the name/background/string colors, destroyed getter/VM, and read the returned
-owned theme afterwards. No application code or theme asset was implemented by
-that probe. It demonstrates value transport, not complete source validation.
+The first source profile requires =mode theme= on the first line, named
+Theme/ThemeColor constructor arguments, string literals, SDK field defaults,
+comments and immutable =priv name := value= aliases declared before use. Aliases
+are expanded as static data; forward/cyclic aliases, typed/positional declaration
+forms and other expressions receive an unsupported-form diagnostic. This profile
+is intentionally narrower than every possible upstream static form. Paired
+translation tests verify the supported canonical/alias forms before expansion.
 
-Before shipping the loader, these gates must be resolved and tested:
+The public =load_file(prelude_source=...)= and =lookup/call= reader is now covered
+by =test/themes.til=, including both complete palettes, metadata/notes, SDK-decoded
+literal bytes and post-VM ownership. =test/theme_source.til= checks the grammar and
+alias provenance compiled and interpreted without nesting an outer interpreter
+around the VM host.
+
+The implemented loader enforces these contract/acceptance requirements:
 
 - Enforce the current declarative mode-theme contract before evaluation. A plain
   library reinterpretation is too permissive: do not silently accept imports,
@@ -146,14 +157,16 @@ Before shipping the loader, these gates must be resolved and tested:
   which the current theme translator rejects.
 - The first supported source profile is the canonical static Theme/ThemeColor
   constructor style used by til-dark, including named fields, schema defaults,
-  comments and static private aliases. Any additional valid upstream form outside
+  comments and earlier static private aliases. Any additional valid upstream form outside
   that profile needs a clear unsupported-form diagnostic and paired conformance
   tests before support expands. A rejected form must not yield a different palette.
 - Preserve metadata/notes and validate names, colors and relevant single-line
   metadata rules against the current contract. Decode literal bytes with the
   selected SDK's rules rather than ad-hoc C escapes or regexp string splitting.
 - Obtain the native/VM schema from the same SDK contract through a small isolated
-  build/runtime adapter. Generated schema staging must be regenerated by the
+  build/runtime adapter. =gen/theme_schema.til= copies the selected SDK's schema,
+  embeds that same source for VM loading and derives complete field accessors.
+  The fixed =theme_reader.til= is staged beside the existing API. Generated schema staging is regenerated by the
   build, not maintained as a second hand-edited definition. Resolve paths from
   the selected SDK/bundled runtime, never from =~/code/jt/til= in production.
 - Keep the fixed getter as a shipped internal adapter. Supply theme data/schema
@@ -162,13 +175,14 @@ Before shipping the loader, these gates must be resolved and tested:
 - Validate/copy all data and resolve colors before discarding the temporary VM.
   Release its callback first. No Theme value may keep guest-owned borrowed storage.
 
-The implementation proof should establish these details before finalizing its
-public setting/schema-staging plumbing. It must not reach into private compiler
-AST/codegen APIs merely to bypass the missing user-defined-codegen interface.
+The native and guest schema therefore have one SDK source of truth. The loader
+does not import private compiler AST/codegen APIs, invoke a compiler or accept
+executable declarations. All data/colors are copied and validated before the
+temporary VM is destroyed, with its callback released first.
 
 *** Startup, reload and paths
 
-Proposed configuration is one =theme_path= setting in Tiled's ordinary settings
+Configuration is one =theme_path= setting in Tiled's ordinary settings
 snapshot. Empty selects the bundled til-dark source. An explicit relative path
 is relative to the selected init file's directory; an absolute path is used as
 given. An explicitly missing/invalid theme is diagnosed, not replaced silently.
@@ -185,11 +199,11 @@ lexical roles are independent of the selected global dark/light palette.
 
 ** Palette and semantic face plan
 
-til-dark preserves these current source values. The proposed light values are
-reviewable starting values, to validate in the implementation, not shipped assets
-or measured GUI results yet. All colors are opaque in the first implementation.
+til-dark preserves these source values. til-light is the shipped light
+counterpart; both palettes and their initial consumers have pixel/GUI coverage.
+All colors are opaque in this implementation.
 
-| Current Theme field | til-dark                  | Proposed til-light |
+| Current Theme field | til-dark                  | til-light          |
 |---------------------+---------------------------+--------------------|
 | background          | #1d1f21                   | #ffffff            |
 | foreground          | #c5c8c6                   | #4d4d4c            |
@@ -240,7 +254,7 @@ are not evidence that keyword/type inference or another future feature works.
 ** Buffer-local mode selection
 
 Use the authoritative buffer filename, not the label, a directory component,
-current view or a content heuristic. Proposed association is ASCII-case-insensitive
+current view or a content heuristic. The association is ASCII-case-insensitive
 =.til= on the basename (including =.TIL=/=.TiL=); =file.til.bak= is plain text.
 The fallback text mode is plain. Unnamed drafts stay plain until named/saved.
 Terminal buffers and image presentation do not enter Til mode; editable source
@@ -299,7 +313,10 @@ Invalidate on every canonical text mutation, including typing, paste, kills,
 undo/redo, guest/native replacement and auto-revert. Filename/mode changes and
 buffer slot reuse invalidate too. Theme-only changes reuse semantic spans.
 
-A full scan is the initial correctness baseline. Measure edits/long lines/large
+A full scan is the initial correctness baseline. A local optimized check of
+1,048,599 bytes / 59,076 spans took 4 ms; 1,000 unchanged cache calls were below
+the millisecond timer's resolution. This is one lexer measurement, not a
+whole-editor performance claim. Measure edits/long lines/large
 buffers and add incremental restart checkpoints later if needed; do not silently
 skip coloring or display stale spans beyond a guessed dirty line. Opening a quote
 or block comment can change every later line.
@@ -362,6 +379,26 @@ for the first slice: use the normal init setting and reload-config workflow.
    source asset/schema availability. Documentation-only planning needs no host
    rebuild; implementation uses ./make.til for both hosts and relevant checks.
 
-The next implementation step is the loader/model proof, then theme consumption
-and the three lexical faces. The external codegen migration remains in #61 and
-must wait for upstream support rather than growing this first slice implicitly.
+The loader proof, theme consumption and three lexical faces are implemented.
+The external codegen migration remains in #61 and waits for upstream support.
+
+Focused checks (run after =./make.til=):
+
+#+begin_src sh
+til run -o tmp/theme_compatibility -c tmp/theme_compatibility.c test/theme_compatibility.til
+til build --asan -o tmp/themes -c tmp/themes.c test/themes.til
+env PATH= ./tmp/themes /usr/local/lib/til
+til run --asan -o tmp/theme_source -c tmp/theme_source.c test/theme_source.til
+til interpret test/theme_source.til
+til run --asan -o tmp/file_modes -c tmp/file_modes.c test/file_modes.til
+til interpret test/file_modes.til
+til interpret test/til_mode.til
+til run --asan -o tmp/theme_reload_model -c tmp/theme_reload_model.c test/theme_reload_model.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/theme_render -c tmp/theme_render.c test/theme_render.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/themes_gui -c tmp/themes_gui.c test/themes_gui.til
+#+end_src
+
+Use the matching SDK root for a nondefault installation. The relocated-install
+test also runs the theme GUI driver against packaged binaries and assets after
+removing build inputs. See [[file:../issues/fixed/60.org][#60]] for the complete verification record,
+including the optional Mesa/LLVM ASAN leak and nested-interpreter limitations.

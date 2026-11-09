@@ -1,0 +1,24 @@
+mode cli
+import("std/sys")
+import("std/file")
+
+main := proc() {
+    root := format("tmp/theme-compatibility-", process_id().to_str()); assert(mkdir_p(root) == 0)
+    for name: Str in array(Str, "til-dark", "til-light") {
+        output := format(root, "/", name, ".el")
+        Cmd.new("til", "translate", "-o", output, format("defaults/themes/", name, ".til")).run_checked()
+        generated := File.readfile(output)
+        assert(generated.contains(format("(deftheme ", name)) && generated.contains("font-lock-comment-face") && generated.contains("font-lock-string-face"))
+        if name == "til-dark" { assert(generated.contains("(background \"#1d1f21\")") && generated.contains("(type \"#81a2be\")")) }
+        else { assert(generated.contains("(background \"#ffffff\")") && generated.contains("(type \"#365f85\")")) }
+    }
+    source := File.readfile("defaults/themes/til-dark.til")
+    alias := source.replace("theme :=", "priv aqua := ThemeColor(value = \"#8abeb7\", note = \"aqua\")\ntheme :=").replace("ThemeColor(value = \"#8abeb7\", note = \"aqua\"),", "aqua,")
+    path := format(root, "/aliases.til"); File.writefile(path, alias)
+    output := format(root, "/aliases.el"); Cmd.new("til", "translate", "-o", output, path).run_checked()
+    assert(File.readfile(output) == File.readfile(format(root, "/til-dark.el")))
+    File.writefile(path, source.replace("name = \"til-dark\"", "name = \"til_dark2\""))
+    Cmd.new("til", "translate", "-o", output, path).run_checked()
+    assert(File.readfile(output).contains("(deftheme til_dark2"))
+    println("PASS: both source themes and private static aliases conform to the installed mode-theme translator")
+}

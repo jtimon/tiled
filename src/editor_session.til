@@ -201,7 +201,7 @@ namespace:
             if r.error.len() > 0 { break }
             if kind != "text" && kind != "terminal-output" { r.error = "unknown resource kind" }
             if filename.contains(Str.from_byte(0)) || directory.contains(Str.from_byte(0)) { r.error = "invalid filename/directory" }
-            mut buffer := EditorBuffer(session_id = id, filename = filename, text = text, disk_text = baseline, dirty = dirty,
+            mut buffer := EditorBuffer(session_id = id, filename = filename.clone(), text = text, disk_text = baseline, dirty = dirty, syntax = BufferSyntax.for_file(filename),
                 label = label, restored_terminal = kind == "terminal-output", saved_directory = directory)
             if r.version >= 3 { buffer.text_scale.amount = r.signed(32) }
             if buffer.restored_terminal { buffer.recovery_note = "not attached" }
@@ -301,6 +301,7 @@ namespace:
                 buffer.dirty = true; buffer.needs_save = true; buffer.recovery_note = "file missing/unreadable; recovered text"; warnings++
             } else if !buffer.dirty {
                 buffer.text = disk.clone(); buffer.disk_text = disk
+                buffer.text_revision++
             } else if disk != buffer.disk_text {
                 buffer.needs_save = true
                 buffer.recovery_note = "disk changed; recovered edits"; warnings++

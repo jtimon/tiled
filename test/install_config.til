@@ -48,6 +48,9 @@ main := proc(args: ..Str) {
     for name : Str in array(Str, "init.til", "emacs_defaults.til", "vim_defaults.til") {
         assert(File.readfile(format(root, "/new config/tiled/", name)) == File.readfile(format("defaults/", name)))
     }
+    for name: Str in array(Str, "til-dark.til", "til-light.til", "LICENSE.txt") {
+        assert(File.readfile(format(root, "/new config/tiled/themes/", name)) == File.readfile(format("defaults/themes/", name)))
+    }
     load_preset(first, true)
     File.writefile(first, File.readfile(first).replace("import(\"emacs_defaults\")", "import(\"vim_defaults\")"))
     load_preset(first, false)
@@ -60,7 +63,7 @@ main := proc(args: ..Str) {
         if name == "partial" { File.writefile(format(directory, "/emacs_defaults.til"), "user") }
         if name == "data-only" { assert(mkdir_p(format(directory, "/sessions")) == 0) }
         installed := install_user_configuration("defaults", format(directory, "/init.til"))
-        if name == "empty" { assert(installed && Dir.list(directory).len() == 3) }
+        if name == "empty" { assert(installed && Dir.list(directory).len() == 4 && File.is_file(format(directory, "/themes/til-light.til"))) }
         else { assert(!installed && Dir.list(directory).len() == 1 && !File.exists(format(directory, "/init.til"))) }
     }
     blocked := format(root, "/blocked"); File.writefile(blocked, "user")

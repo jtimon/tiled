@@ -28,7 +28,8 @@ WM-global shortcuts need explicit forwarding/inhibition rules to coexist with
 editor-local bindings. See [[file:../issues/open/8.org][#8]] for this design; the WM is not implemented yet.
 
 Tiled automatically saves/restores its workspace. On first launch an absent or
-empty config directory receives init and its Emacs/Vim helpers before init loads.
+empty config directory receives init, its Emacs/Vim helpers and editable themes
+before init loads.
 With no saved workspace or requested file, it opens a =*draft*= buffer (with
 welcome text from the shipped init) in the left half of the current monitor,
 using its full height. A draft has no filename; =C-x C-s= opens Save draft as,
@@ -71,6 +72,7 @@ transient zoom and command-discovery state are cleared after adoption.
 |---------+-----------------|
 | Keybindings and guest commands | Replace immediately |
 | =font_path= / =font_size= | Rebuild UI/document/terminal fonts and metrics live |
+| =theme_path= / selected theme file | Validate and recolor all Tiled frames live |
 | =auto_revert= / =auto_revert_interval_ms= | Apply live; buffer-local overrides remain |
 | =session.interval_ms= | Apply to the current checkpoint writer |
 | =tabs_visible= / =tab_bar_show= | Apply the single frame bar's mode/visibility policy live |
@@ -83,7 +85,7 @@ image viewports and running terminal processes remain attached to the same live
 workspace. Text scales use the new base font size. Terminal fonts/PTY geometry
 update without restarting their shells.
 
-Syntax/type/init/registration/keymap/settings/font errors reject the candidate
+Syntax/type/init/registration/keymap/settings/font/theme errors reject the candidate
 and keep the working settings, bindings and callbacks. Diagnostics appear in the
 status area and VM diagnostics are printed with their source locations. A missing
 init on reload is an error; restoring/fixing it allows another attempt. Candidate
@@ -98,6 +100,26 @@ tiled_bind("global", "F5", "reload-config")
 Reload is available from Tiled text, image and terminal contexts, outside prompts.
 Standalone tilminal has its own [[file:tilminal-config.org][interpreted configuration and reload API]], using
 the same candidate-validation approach while preserving live terminal sessions.
+
+*** Themes and automatic Til mode
+
+The shipped starter sets =config.theme_path = "themes/til-dark.til"=, selecting
+its editable copy beside init. Change it to ="themes/til-light.til"= and run
+=M-x reload-config= for the light palette. Relative paths resolve against the
+selected init file's directory; absolute paths work too. Empty selects bundled
+til-dark, including existing init files with no theme setting.
+
+Themes remain current Til =mode theme= / =Theme= / =ThemeColor= source files.
+The data-only loader accepts named static constructors, SDK defaults, comments
+and earlier private static aliases; it rejects imports, actions and dynamic
+expressions before evaluation. Invalid/missing themes stop startup or reject
+reload while retaining the active palette/configuration. Editing only the theme
+file and reloading rereads it; no compiler is required at runtime.
+
+=.til= filenames (ASCII case-insensitive) select buffer-local Til mode and show
+=[Til]= in the mode line. Comments, documentation comments and quoted literals
+receive distinct faces. Drafts and other filenames are plain; saving a draft
+with a Til extension selects the mode. See [[file:themes-and-file-modes.org][the complete contract and tests]].
 
 ** Exiting with unsaved edits
 
@@ -367,13 +389,13 @@ to save a fresh workspace without restoring. Both config types expose
 =--fresh= bypasses restoration and =--no-session= disables persistence for that launch.
 Dirty-buffer exit prompts offer =keep= when a session checkpoint is available.
 
-[[file:../defaults/init.til][defaults/init.til]] and its two preset helpers form the starter configuration;
+[[file:../defaults/init.til][defaults/init.til]], its two preset helpers and =defaults/themes/= form the starter configuration;
 Tiled supplies the application API as a host prelude. First launch and installation
 populate absent/empty user config directories with the complete starter set.
 Development startup uses this checkout's templates independently of launch cwd;
 installed startup uses the executable-relative =share/tiled/= templates.
 The build also keeps an identical
-=gen/tiled_init.til= convenience copy with both helpers beside it.
+=gen/tiled_init.til= convenience copy with both helpers and themes beside it.
 From the repository root:
 
 #+begin_src sh
@@ -382,6 +404,7 @@ config="${XDG_CONFIG_HOME:-$HOME/.config}"
 case "$config" in /*) ;; *) config="$HOME/.config" ;; esac
 mkdir -p "$config/tiled"
 cp defaults/init.til defaults/emacs_defaults.til defaults/vim_defaults.til "$config/tiled/"
+cp -r defaults/themes "$config/tiled/"
 #+end_src
 
 It defines a zero-argument =init()=, interpreted before the editor opens.
@@ -393,7 +416,7 @@ this same pattern without changing the single init entry point.
 then call =tiled_configure(config)= to publish them to the shared startup library.
 The supported fields are =width=, =height=, =maximized=, =tile_left=, =draft_text=,
 =initial_file=, =font_path=, =font_size=, =tabs_visible=, =tab_bar_show=, =auto_revert=,
-=auto_revert_interval_ms= and =session=.
+=auto_revert_interval_ms=, =theme_path= and =session=.
 =tiled_bind= and =tiled_unbind= configure built-in [[file:keybindings.org][commands and keymaps]].
 =tiled_text_command(name, symbol)= registers a live guest selected-text transform;
 see [[file:tilvm.org][the callback contract and example]].

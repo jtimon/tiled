@@ -11,8 +11,8 @@ mx := proc(display: Dynamic, command: Str) {
 footer := proc(app: Cmd, pid: I64, display: Dynamic, window: UPtr, reference: UPtr, font: Font, text: Str) {
     size : I32 = 28
     height := MeasureTextEx(font, "Mg".c_str, size.to_f32(), 0).y.to_i64().to_i32() + 14
-    BeginDrawing(); ClearBackground(Color(r = 24, g = 28, b = 42, a = 255))
-    DrawTextEx(font, text.c_str, Vector2(x = 0, y = 0), size.to_f32(), 0, Color(r = 240, g = 230, b = 190, a = 255)); EndDrawing()
+    BeginDrawing(); ClearBackground(Color(r = 29, g = 31, b = 33, a = 255))
+    DrawTextEx(font, text.c_str, Vector2(x = 0, y = 0), size.to_f32(), 0, Color(r = 181, g = 189, b = 104, a = 255)); EndDrawing()
     width := MeasureTextEx(font, text.c_str, size.to_f32(), 0).x.to_i64().to_i32().cast(U32)
     mut matched := false
     for _ in 0..100 {

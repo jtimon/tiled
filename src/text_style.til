@@ -1,0 +1,4 @@
+mode lib
+
+TextFace := enum { Plain, Comment, Documentation, String }
+TextSpan := struct { start: USize = 0; end: USize = 0; face := TextFace.Plain }

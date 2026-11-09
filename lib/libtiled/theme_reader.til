@@ -1,0 +1,3 @@
+mode lib
+// Schema and validated static data are supplied through the public VM prelude.
+read_theme := proc() returns Theme { noop_proc(); return theme.clone() }

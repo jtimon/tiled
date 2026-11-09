@@ -26,8 +26,9 @@ editor_dialog_directory := proc(filename: Str) returns Str {
 editor_dialog_path := func(selected: Option(ref I8)) returns Str {
     switch selected {
     case .Some(result):
-        view := Str(c_str = result, count = c_str_len(result), cap = CAP_VIEW)
-        return view.clone()
+        // The chooser owns this pointer outside Til's allocation cage. The
+        // SDK copies it into representable storage under the compact layout.
+        return Str.from_c_str(result).clone()
     case .None: return ""
     }
 }

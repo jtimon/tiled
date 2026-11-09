@@ -1,0 +1,88 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+
+XMoveResizeWindow := ext_proc(display: Dynamic, shallow window: UPtr, shallow x: I32, shallow y: I32, shallow width: U32, shallow height: U32) returns shallow I32 {}
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(80) }
+chord := proc(display: Dynamic, key: UPtr) { send(display, 65507, 1); tap(display, key); send(display, 65507, 0); sleep_ms(80) }
+mx := proc(display: Dynamic, name: Str) { send(display, 65513, 1); tap(display, 120); send(display, 65513, 0); type_text(display, name); sleep_ms(200) }
+configure := proc(home: Str, report: Str, version: Str, font: Str) {
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\nimport(\"std/file\")\n",
+        "probe := proc() throws TiledBufferError { File.writefile(", fixture_quote(report), ", format(", fixture_quote(version), ", \"|\", tiled_buffer_text(tiled_current_buffer()?)?)) }\n",
+        "init := proc() { mut c := tiled_options(); c.tile_left = false; c.width = 600; c.height = 420; c.font_size = 20; c.font_path = ", fixture_quote(font), "; c.session.enabled = false; c.theme_path = \"themes/selected.til\"; tiled_configure(c); tiled_command(\"probe\", \"probe\"); tiled_bind(\"global\", \"F12\", \"probe\") }\n"))
+}
+wait_pixel := proc(app: Cmd, pid: I64, display: Dynamic, window: UPtr, expected: UPtr) {
+    for _ in 0..100 {
+        ref image: Dynamic = XGetImage(display, window, 500, 170, 1, 1, 0xFFFFFF, 2)
+        if !is_null(image) { pixel := XGetPixel(image, 0, 0).band(0xFFFFFF); XDestroyImage(image); if pixel == expected { return } }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, "theme background was not adopted")
+}
+inks := proc(display: Dynamic, window: UPtr, values: Array(UPtr)) returns Vec(I64) {
+    ref image: Dynamic = XGetImage(display, window, 45, 0, 500, 125, 0xFFFFFF, 2); assert(!is_null(image))
+    mut counts := Vec(I64).new(); for _ in values { counts.push(own 0) }
+    for y in 0..125 { for x in 0..500 {
+        pixel := XGetPixel(image, x.to_i32(), y.to_i32()).band(0xFFFFFF)
+        for i in 0..values.len() { if pixel == values[i] { ref mut count: I64 = counts[i]; count++ } }
+    } }
+    XDestroyImage(image); return counts
+}
+finish := proc(app: Cmd, pid: I64) {
+    for _ in 0..200 { if app.poll() { break }; sleep_ms(50) }
+    require(app, pid, app.poll(), "theme fixture did not exit"); assert(app.wait() == 0)
+}
+main := proc(args: ..Str) {
+    mut binary := "./bin/tiled"; mut templates := "defaults/themes"
+    if args.len() > 0 { binary = args[0].clone() }
+    if args.len() > 1 { templates = args[1].clone() }
+    home := format(get_cwd_str(), "/tmp/themes-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled/themes")) == 0)
+    dark := File.readfile(format(templates, "/til-dark.til")); light := File.readfile(format(templates, "/til-light.til"))
+    selected := format(home, "/.config/tiled/themes/selected.til"); File.writefile(selected, dark)
+    query_font := Cmd.new("fc-match", "--format=%{file}", "monospace"); query_font.capture_out(); query_font.run_checked(); font := query_font.out()
+    report := format(home, "/report"); configure(home, report, "dark", font)
+    text := "// MMMM\n/// MMMM\n\"MMMM\" é界\n"
+    plain_path := format(home, "/plain.txt"); path := format(home, "/sample.TIL"); File.writefile(plain_path, text); File.writefile(path, text)
+    display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str)
+    plain := Cmd.new(binary, plain_path); plain.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "")
+    plain.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout(); plain_pid := plain.start(); plain_window := wait_window(plain, plain_pid, "Tiled - plain.txt")
+    wait_pixel(plain, plain_pid, display, plain_window, 0x1d1f21)
+    unstyled := inks(display, plain_window, array(UPtr, 0x969896, 0x81a2be, 0x8abeb7, 0xc5c8c6))
+    require(plain, plain_pid, unstyled[0] == 0 && unstyled[1] == 0 && unstyled[2] == 0 && unstyled[3] > 0, "plain text acquired syntax colors")
+    request_close(display, plain_window); finish(plain, plain_pid)
+    app := Cmd.new(binary, path); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "")
+    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout(); pid := app.start(); first := wait_window(app, pid, "Tiled - sample.TIL")
+    XMoveResizeWindow(display, first, 0, 0, 600, 420); XSetInputFocus(display, first, 2, 0); XFlush(display)
+    wait_pixel(app, pid, display, first, 0x1d1f21); sleep_ms(200)
+    colored := inks(display, first, array(UPtr, 0x969896, 0x81a2be, 0x8abeb7))
+    require(app, pid, colored[0] > 0 && colored[1] > 0 && colored[2] > 0, "missing ordinary/doc/literal foreground colors")
+    chord(display, 120); tap(display, 104); sleep_ms(200)
+    selection := inks(display, first, array(UPtr, 0x969896, 0x81a2be, 0x8abeb7, 0xc5c8c6))
+    require(app, pid, selection[0] == 0 && selection[1] == 0 && selection[2] == 0 && selection[3] > 0, "syntax foreground overrode selected text")
+    chord(display, 103); chord(display, 120); tap(display, 53); tap(display, 50)
+    mut second: UPtr = 0
+    for _ in 0..100 {
+        query := Cmd.new("xwininfo", "-root", "-tree", "-int"); query.capture_out(); query.run_checked()
+        for line: Str in query.out().split("\n") {
+            if line.contains("\"Tiled - sample.TIL\"") {
+                fields := line.trim().split(" "); id := fields[0].to_i64().cast(UPtr)
+                if id != first { second = id.clone() }
+            }
+        }
+        if second != 0 { break }; sleep_ms(50)
+    }
+    require(app, pid, second != 0, "missing shared-buffer theme frame")
+    XMoveResizeWindow(display, second, 650, 0, 600, 420); XSetInputFocus(display, second, 2, 0); XFlush(display); sleep_ms(200)
+    File.writefile(selected, light); configure(home, report, "light", font); mx(display, "reload-config")
+    wait_pixel(app, pid, display, first, 0xffffff); wait_pixel(app, pid, display, second, 0xffffff)
+    bright := inks(display, second, array(UPtr, 0x6b6d69, 0x365f85, 0x3e7672))
+    require(app, pid, bright[0] > 0 && bright[1] > 0 && bright[2] > 0, "light palette did not recolor existing spans")
+    File.writefile(selected, light.replace("#ffffff", "invalid")); configure(home, report, "bad", font); mx(display, "reload-config"); sleep_ms(300)
+    wait_pixel(app, pid, display, first, 0xffffff); wait_pixel(app, pid, display, second, 0xffffff)
+    tap(display, 65481)
+    for _ in 0..100 { if File.exists(report) { break }; sleep_ms(50) }
+    require(app, pid, File.exists(report) && File.readfile(report) == format("light|", text), "invalid theme reload replaced live callbacks or buffer text")
+    request_close(display, first); sleep_ms(250); request_close(display, second); finish(app, pid); XCloseDisplay(display)
+    assert(File.readfile(path) == text && File.readfile(plain_path) == text)
+    println("PASS: real plain/Til buffers, all three syntax faces, selection precedence, shared-frame dark/light reload and invalid-theme rollback without compiler PATH")
+}

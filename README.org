@@ -30,8 +30,9 @@ and =tmp/=, preserving reference repositories under =.inspirations/=.
 Tiled automatically saves/restores opened files, tabs and layout. Customize
 that behavior in =~/.config/tiled/init.til= (or =$XDG_CONFIG_HOME/tiled/init.til=);
 see [[file:doc/sessions.org][saved sessions]]. First launch and installation populate an absent or empty config
-directory with [[file:defaults/init.til][init.til]] and Emacs/Vim starter helpers; nonempty directories
-are preserved. For manual setup, copy all three files as described in
+directory with [[file:defaults/init.til][init.til]], Emacs/Vim starter helpers and editable dark/light
+themes; nonempty directories are preserved. For manual setup, copy the starter
+files and =themes/= directory as described in
 [[file:doc/configuration.org][configuration]]. Tiled interprets init in-process and supplies
 its API automatically to init and user helper modules; no binding import is needed.
 Tilminal likewise supports [[file:doc/tilminal-config.org][in-process init and validated live reload]] through its
@@ -40,6 +41,12 @@ Use =--no-session= to bypass persistence for one launch.
 Saved workspaces live in the host's =sessions/= subdirectory beside init/presets.
 =M-x list-sessions= lists and inspects Tiled checkpoints without switching the
 current workspace or enabling persistence.
+
+Tiled defaults to =til-dark= and supplies a compatible =til-light= theme.
+=.til= buffers automatically highlight ordinary comments, documentation comments
+and quoted literals; shared views use one buffer-local lexical cache. Select
+=theme_path= in init and use =M-x reload-config= to recolor every frame. See
+[[file:doc/themes-and-file-modes.org][themes and file modes]].
 
 For a relocatable Linux installation, use
 =./make.til install --prefix="$HOME/.local/opt/tiled"= with a fresh application
@@ -60,7 +67,7 @@ runtime/SDK and separate host configuration. See [[file:doc/install.org][install
 - [[file:doc/tabs.org][Terminal/buffer tabs and show/hide controls]]
 - [[file:doc/architecture.org][Buffers, windows, frames and desktop hosting]]
 - [[file:doc/keybindings.org][Commands, configurable keymaps and future extensions]]
-- [[file:doc/themes-and-file-modes.org][Design plan: compatible themes, file modes and initial Til highlighting]]
+- [[file:doc/themes-and-file-modes.org][Compatible themes, file modes and initial Til highlighting]]
 - [[file:doc/editing.org][Word/paragraph movement, line/word kills and shared kill-ring yank/pop]]
 - [[file:doc/unicode.org][Unicode input, grapheme editing and rendering]]
 - [[file:doc/images.org][Image/SVG buffers, source views and generated-chart refresh]]

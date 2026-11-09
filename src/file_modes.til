@@ -1,0 +1,30 @@
+mode lib
+import("til_mode")
+
+FileMode := enum { Plain, Til }
+file_mode := func(filename: Str, terminal: Bool = false) returns FileMode {
+    if terminal || filename.len() < 4 { return FileMode.Plain }
+    n := filename.len()
+    if filename.get(n - 4) == '.' && (filename.get(n - 3) == 't' || filename.get(n - 3) == 'T') &&
+        (filename.get(n - 2) == 'i' || filename.get(n - 2) == 'I') && (filename.get(n - 1) == 'l' || filename.get(n - 1) == 'L') { return FileMode.Til }
+    return FileMode.Plain
+}
+BufferSyntax := struct {
+    mode := FileMode.Plain
+    revision: I64 = -1
+    scans: I64 = 0
+    spans := Vec(TextSpan).new()
+namespace:
+    for_file := func(filename: Str) returns BufferSyntax { return BufferSyntax(mode = file_mode(filename)) }
+    select := func(mut syntax: BufferSyntax, filename: Str, terminal: Bool = false) {
+        mode := file_mode(filename, terminal)
+        if syntax.mode != mode { syntax.mode = mode; syntax.revision = -1; syntax.spans.clear() }
+    }
+    update := func(mut syntax: BufferSyntax, filename: Str, text: Str, revision: I64, terminal: Bool = false) {
+        syntax.select(filename, terminal)
+        if syntax.revision == revision { return }
+        syntax.spans.clear()
+        if syntax.mode == FileMode.Til { syntax.spans = til_mode_spans(text); syntax.scans++ }
+        syntax.revision = revision.clone()
+    }
+}

@@ -1,6 +1,7 @@
 mode lib
 import("editor_commands")
 import("session_store")
+import("theme")
 
 TiledConfig := struct {
     width : I32 = 800
@@ -13,6 +14,8 @@ TiledConfig := struct {
     scratch_text := ""
     font_path := ""
     font_size : I32 = 28
+    theme_path := ""
+    theme := ResolvedTheme()
     commands := EditorCommands.new()
     session := SessionConfig()
     tabs_visible := false

@@ -2,15 +2,22 @@
 
 [[file:../README.org][Tiled]] | [[file:build.org][Build and run]] | [[file:configuration.org][Configuration]] | [[file:architecture.org][Architecture]]
 
-** Planned next slice
+** Theme/highlighting baseline
 
-The design-first [[file:themes-and-file-modes.org][theme/file-mode plan]] is tracked in [[file:../issues/open/60.org][#60]]: compatible
-mode-theme dark/light sources, buffer-local Til mode and initial comment/doc/
-literal highlighting. Implementation has not started. Eventual external ownership
-of the theme generator is tracked separately in [[file:../issues/open/61.org][#61]], blocked on upstream
-user-defined codegen support; the current built-in remains owned by Til.
+[[file:../issues/fixed/60.org][#60]] implements compatible dark/light =mode theme= sources, validated
+theme loading/reload and buffer-local Til comment/doc/literal highlighting.
+See [[file:themes-and-file-modes.org][the implementation and verification contract]]. Eventual external ownership
+of the theme generator remains in [[file:../issues/open/61.org][#61]], blocked on upstream user-defined
+codegen support. Richer syntax, mode hooks and incremental lexing are later work.
 
 ** Implemented and exercised
+
+- Tiled defaults to til-dark, supplies til-light and reloads valid theme data
+  transactionally across every frame. One SDK-derived schema serves native and
+  VM data, without a runtime compiler. Shared buffers cache byte spans by text
+  revision/mode; styling retains existing Unicode geometry and selection priority.
+  Compiled/interpreted model checks, ASAN ownership checks, real pixel/GUI checks,
+  config preservation, cache invalidation and both relocated hosts pass. See [[file:../issues/fixed/60.org][#60]].
 
 - Installed Til =0fafe1c4e= passes compact builds, closure ownership/callback/
   reload checks, session timestamp comparisons and both relocated applications.

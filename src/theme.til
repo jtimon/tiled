@@ -1,0 +1,135 @@
+mode lib
+import("std/tilvm")
+import("theme_source")
+import("../gen/theme_schema")
+import("runtime_paths")
+
+ThemeRgb := struct { r: U8 = 0; g: U8 = 0; b: U8 = 0; a: U8 = 255 }
+ThemeRead := proc() returns Theme
+ResolvedTheme := struct {
+    source := Theme()
+    names := Vec(Str).new()
+    colors := Vec(ThemeRgb).new()
+namespace:
+    color := func(theme: ResolvedTheme, name: Str) returns ThemeRgb {
+        for i in 0..theme.names.len() { if theme.names[i] == name { return theme.colors[i].clone() } }
+        panic("missing resolved theme color: ", name)
+    }
+}
+ThemeFace := struct { foreground := ThemeRgb(); background := ThemeRgb(); has_background := false; underline := false }
+// Consumer mapping, not another theme schema. Reserved faces retain background
+// and underline semantics even before their UI/syntax consumer exists.
+theme_face := func(theme: ResolvedTheme, role: Str) returns ThemeFace {
+    mut face := ThemeFace(foreground = theme.color("foreground"), background = theme.color("background"))
+    mut key := role.clone()
+    if role == "plain" || role == "default" || role == "fringe" { face.has_background = true; return face }
+    if role == "comment_delimiter" || role == "gutter" || role == "vertical_border" || role == "directory_ignored" { key = "comment" }
+    if role == "documentation_comment" || role == "compilation_info" || role == "directory_symlink" { key = "type" }
+    if role == "byte_literal" { key = "string" }
+    if role == "prompt" || role == "directory" { key = "keyword" }
+    if role == "directory_mark" { key = "function" }
+    if role == "escape_glyph" || role == "nobreak_space" { key = "constant" }
+    if role == "compilation_error" { key = "error" }; if role == "compilation_warning" { key = "warning" }
+    if role == "link" || role == "button" || role == "link_visited" {
+        face.underline = true; key = "keyword"; if role == "link_visited" { key = "function" }
+    }
+    if role == "region" || role == "highlight" || role == "hl_line" || role == "cursor" || role == "mode_line" || role == "header" || role == "tab_active" || role == "mode_line_inactive" || role == "tab_inactive" || role == "matching_delimiter" || role == "mismatching_delimiter" || role == "search" || role == "lazy_search" || role == "trailing_whitespace" {
+        face.has_background = true
+        if role == "mode_line" || role == "header" || role == "tab_active" || role == "matching_delimiter" { key = "highlight" }
+        if role == "mode_line_inactive" || role == "tab_inactive" { key = "background"; face.foreground = theme.color("comment") }
+        if role == "matching_delimiter" { face.foreground = theme.color("keyword") }
+        if role == "mismatching_delimiter" { key = "error" }
+        if role == "search" { key = "keyword"; face.foreground = theme.color("background") }
+        if role == "lazy_search" { key = "function"; face.foreground = theme.color("background") }
+        if role == "trailing_whitespace" { key = "warning" }
+        face.background = theme.color(key); return face
+    }
+    face.foreground = theme.color(key); return face
+}
+theme_hex := func(ch: I8) returns I64 {
+    if ch >= '0' && ch <= '9' { return ch.cast(I64) - 48 }
+    if ch >= 'a' && ch <= 'f' { return ch.cast(I64) - 87 }
+    if ch >= 'A' && ch <= 'F' { return ch.cast(I64) - 55 }
+    return -1
+}
+theme_color := func(text: Str, mut error: Str) returns ThemeRgb {
+    if (text.len() != 4 && text.len() != 7) || text.get(0) != '#' { error = "color must be #RGB or #RRGGBB"; return ThemeRgb() }
+    mut channels := Vec(U8).new(); mut i: USize = 1
+    while i < text.len() {
+        hi := theme_hex(text.get(i)); mut lo := hi
+        if text.len() == 7 { i++; lo = theme_hex(text.get(i)) }
+        if hi < 0 || lo < 0 { error = "color must be #RGB or #RRGGBB"; return ThemeRgb() }
+        channels.push(own (hi * 16 + lo).to_u8()); i++
+    }
+    return ThemeRgb(r = channels[0], g = channels[1], b = channels[2])
+}
+theme_validate := func(value: Theme, mut error: Str) returns ResolvedTheme {
+    mut result := ResolvedTheme(source = value.clone(), names = theme_color_names())
+    if value.name.len() == 0 { error = "theme name must start with an ASCII letter"; return result }
+    for i in 0..value.name.len() {
+        ref ch: I8 = value.name.get(i)
+        letter := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+        if !letter && (i == 0 || ((ch < '0' || ch > '9') && ch != '-' && ch != '_')) { error = "theme name is not an Elisp symbol"; return result }
+    }
+    names := theme_metadata_names(); metadata := theme_metadata_values(value)
+    for i in 0..metadata.len() {
+        if names[i] != "description" && (metadata[i].contains("\n") || metadata[i].contains("\r")) { error = format("theme field '", names[i], "' must fit on one line"); return result }
+    }
+    colors := theme_color_values(value)
+    for i in 0..colors.len() {
+        ref color: ThemeColor = colors[i]
+        parsed := theme_color(color.value, error)
+        if error.len() > 0 { error = format(result.names[i], ": ", error); return result }
+        if color.note.contains("\n") || color.note.contains("\r") { error = format(result.names[i], ": color note must fit on one line"); return result }
+        result.colors.push(own parsed)
+    }
+    return result
+}
+// Map public VM diagnostics back through canonicalized tokens/alias expansion.
+theme_vm_error := func(error: TilVmError, parser: ThemeSource, prefix: Str) returns Str {
+    mut message := format(parser.path, ": ", error.phase)
+    for diagnostic: TilVmDiagnostic in error.diagnostics {
+        if diagnostic.path != parser.path {
+            message = format(message, "\n", diagnostic.path, ":", diagnostic.line.to_str(), ":", diagnostic.col.to_str(), ": ", diagnostic.message)
+            continue
+        }
+        mut line: I64 = 1; mut column: I64 = 1; mut offset: USize = 0
+        generated := format(prefix, parser.value.code)
+        while offset < generated.len() && (line < diagnostic.line.to_i64() || (line == diagnostic.line.to_i64() && column < diagnostic.col.to_i64())) {
+            if generated.get(offset) == '\n' { line++; column = 1 } else { column++ }; offset++
+        }
+        mut original := parser.pos
+        if offset >= prefix.len() && offset - prefix.len() < parser.value.origins.len() { original = parser.value.origins[offset - prefix.len()] }
+        message = format(message, "\n", parser.path, ":", theme_location(parser.source, original), ": ", diagnostic.message)
+    }
+    return message
+}
+theme_load := proc(sdk: Str, reader: Str, path: Str, mut error: Str) returns ResolvedTheme {
+    error = ""
+    if !File.is_file(path) { error = format(path, ": theme file not found"); return ResolvedTheme() }
+    mut parser := ThemeSource(source = File.readfile(path), path = path.clone()); parser.parse()
+    if parser.error.len() > 0 { error = parser.error.clone(); return ResolvedTheme() }
+    prefix := format(THEME_SCHEMA_SOURCE, "\ntheme := ")
+    mut vm := TilVm.new(sdk)
+    vm.load_file(reader, prelude_source = format(prefix, parser.value.code), prelude_name = path, prelude_base = ".")?
+    catch (failure: TilVmError) { error = theme_vm_error(failure, parser, prefix); return ResolvedTheme() }
+    mut callback := vm.lookup("read_theme", ThemeRead)?
+    catch (failure: TilVmError) { error = theme_vm_error(failure, parser, prefix); return ResolvedTheme() }
+    result := callback.call()?
+    catch (failure: TilVmError) { error = theme_vm_error(failure, parser, prefix); return ResolvedTheme() }
+    ref value: Theme = result.get(0)
+    resolved := theme_validate(value, error)
+    if error.len() > 0 { error = format(path, ":", theme_location(parser.source, parser.value.origins[0]), ": ", error) }
+    own callback.delete(); own vm.delete()
+    return resolved
+}
+configured_theme := proc(sdk: Str, selected: Str, init_path: Str, mut error: Str) returns ResolvedTheme {
+    mut path := selected.clone()
+    if path.len() == 0 { path = format(tiled_defaults_path(), "/themes/til-dark.til") }
+    else if !File.is_absolute(path) {
+        mut directory := "."; split := init_path.rfind("/")
+        if split >= 0 { directory = init_path.substr(0, split.to_usize()).clone() }
+        path = format(directory, "/", selected)
+    }
+    return theme_load(sdk, format(tiled_api_path(), "/theme_reader.til"), path, error)
+}

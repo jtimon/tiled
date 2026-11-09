@@ -1,0 +1,27 @@
+mode gui
+import("../src/text_view")
+import("../src/til_mode")
+
+main := proc() {
+    SetConfigFlags(FLAG_WINDOW_HIDDEN.cast(U32)); InitWindow(700, 120, "theme render".c_str); SetExitKey(0)
+    font := GetFontDefault(); text := "Mi\t\"é界é\" // MMM"; size: I32 = 23
+    colors := StyledTextColors(plain = Color(r = 240, g = 240, b = 240, a = 255), comment = Color(r = 40, g = 180, b = 90, a = 255), documentation = Color(r = 80, g = 120, b = 240, a = 255), string = Color(r = 220, g = 80, b = 120, a = 255))
+    spans := til_mode_spans(text)
+    plain := LoadRenderTexture(700, 80); styled := LoadRenderTexture(700, 80)
+    BeginTextureMode(plain); ClearBackground(Color()); text_draw(font, text, 3, 4, size, colors.plain); EndTextureMode()
+    BeginTextureMode(styled); ClearBackground(Color()); pen := text_draw_styled(font, text, 0, spans, 3, 4, size, colors); EndTextureMode()
+    assert(pen.to_i64().to_i32() == text_measure(font, text, size) + 3)
+    a := LoadImageFromTexture(plain.texture); b := LoadImageFromTexture(styled.texture)
+    mut changed := false; mut visible := false
+    for y in 0..80 { for x in 0..700 {
+        one := GetImageColor(a, x.to_i32(), y.to_i32()); two := GetImageColor(b, x.to_i32(), y.to_i32())
+        assert(one.a == two.a) // Identical glyph coverage and positions across face boundaries.
+        if one.a > 0 { visible = true; if one.r != two.r || one.g != two.g || one.b != two.b { changed = true } }
+    } }
+    assert(visible && changed)
+    BeginTextureMode(styled); ClearBackground(Color()); text_draw_styled(font, text, 0, spans, 3, 4, size, colors, 0, text.len()); EndTextureMode()
+    selected := LoadImageFromTexture(styled.texture)
+    for y in 0..80 { for x in 0..700 { assert(GetImageColor(a, x.to_i32(), y.to_i32()) == GetImageColor(selected, x.to_i32(), y.to_i32())) } }
+    UnloadImage(a); UnloadImage(b); UnloadImage(selected); UnloadRenderTexture(plain); UnloadRenderTexture(styled); CloseWindow()
+    println("PASS: styled scalar rendering preserves fractional geometry, tabs/Unicode coverage and selection foreground precedence")
+}

@@ -21,7 +21,10 @@ check_footer := proc(app: Cmd, pid: I64, display: Dynamic, window: UPtr, referen
     size: I32, footer: I32, text: Str, prompt: Bool, editor: Bool) {
     mut ink := Color(r = 240, g = 230, b = 190, a = 255)
     mut paper := Color(r = 24, g = 28, b = 42, a = 255)
-    if editor && !prompt { ink = Color(r = 160, g = 160, b = 180, a = 255); paper = Color(r = 38, g = 38, b = 52, a = 255) }
+    if editor {
+        ink = Color(r = 181, g = 189, b = 104, a = 255); paper = Color(r = 29, g = 31, b = 33, a = 255)
+        if !prompt { ink = Color(r = 150, g = 152, b = 150, a = 255); paper = Color(r = 45, g = 59, b = 68, a = 255) }
+    }
     BeginDrawing(); ClearBackground(paper)
     DrawTextEx(font, text.c_str, Vector2(x = 0, y = 0), size.to_f32(), 0, ink)
     EndDrawing()

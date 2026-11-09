@@ -1,0 +1,42 @@
+mode lib
+import("std/file")
+
+theme_schema_quote := func(text: Str) returns Str {
+    return format("\"", text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r"), "\"")
+}
+// One schema authority: the selected SDK. The generated host definition and
+// embedded VM prelude have identical source; the accessors follow its fields.
+stage_theme_schema := proc(sdk: Str) {
+    source := File.readfile(format(sdk, "/src/modes/theme.til"))
+    if !source.starts_with("mode lib\n") { panic("unsupported SDK theme schema mode") }
+    mut colors := Vec(Str).new(); mut metadata := Vec(Str).new(); mut section := ""
+    for raw: Str in source.split("\n") {
+        line := raw.trim()
+        if line == "Theme := struct {" { section = "theme"; continue }
+        if line == "ThemeColor := struct {" { section = "color"; continue }
+        if line == "}" { section = ""; continue }
+        if line.len() == 0 || line.starts_with("//") || line == "mode lib" { continue }
+        if section.len() == 0 { panic("unsupported SDK theme schema declaration: ", line) }
+        parts := line.split(":=")
+        if parts.len() != 2 { panic("unsupported SDK theme schema field: ", line) }
+        name := parts[0].trim(); value := parts[1].trim()
+        if section == "theme" {
+            if value == "ThemeColor()" { colors.push(own name.clone()) }
+            else if value == "\"\"" { metadata.push(own name.clone()) }
+            else { panic("unsupported SDK theme field type: ", line) }
+        } else if (name != "value" && name != "note") || value != "\"\"" { panic("unsupported SDK ThemeColor schema: ", line) }
+    }
+    if colors.len() == 0 || metadata.len() == 0 { panic("missing SDK theme schema") }
+    mut output := format(source, "\n// Generated from the selected SDK; edit its schema, not this file.\nTHEME_SCHEMA_SOURCE := ", theme_schema_quote(source.strip_prefix("mode lib\n")), "\n")
+    for kind: Str in array(Str, "color", "metadata") {
+        mut fields := colors.clone(); mut typ := "ThemeColor"
+        if kind == "metadata" { fields = metadata.clone(); typ = "Str" }
+        output = format(output, "theme_", kind, "_names := func() returns Vec(Str) { mut out := Vec(Str).new(); ")
+        for name: Str in fields { output = format(output, "out.push(own ", theme_schema_quote(name), "); ") }
+        output = format(output, "return out }\n", "theme_", kind, "_values := func(value: Theme) returns Vec(", typ, ") { mut out := Vec(", typ, ").new(); ")
+        for name: Str in fields { output = format(output, "out.push(own value.", name, ".clone()); ") }
+        output = format(output, "return out }\n")
+    }
+    File.writefile("gen/theme_schema.til", output)
+    File.writefile("gen/theme_reader.til", File.readfile("lib/libtiled/theme_reader.til"))
+}

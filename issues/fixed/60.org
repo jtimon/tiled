@@ -1,0 +1,112 @@
+# priority: medium
+# category: features
+** FIXED #60 Add themes, automatic Til file mode and initial lexical highlighting
+
+Resolution:
+- Reviewed the design and proved the public-VM loader before integration. The
+  selected SDK is the one schema authority: examples/theme_schema.til generates
+  native definitions/accessors and embeds identical schema source for the fixed
+  shipped theme_reader. No compiler/private AST interface is used at runtime.
+- Added a static source grammar with original-byte provenance. The first profile
+  accepts the first-line mode theme header, named Theme/ThemeColor constructors,
+  defaults, comments and earlier private static aliases. Imports, actions,
+  dynamic/forward/cyclic forms and unknown/duplicate fields reject before VM
+  evaluation. The SDK decodes literal bytes; all metadata, color values and
+  single-line rules are checked, and returned data survives callback/VM teardown.
+- Shipped complete compatible til-dark/til-light source palettes and the original
+  Tomorrow MIT notice/provenance. Dark output matches the reference Elisp exactly.
+  The consumer adapter retains the full semantic face map, backgrounds and
+  underline roles. Initial documentation comments use the existing type color.
+- Added theme_path to shared settings and native configuration. Empty selects
+  bundled dark; relative paths resolve beside init. Startup/candidate reload
+  validates a complete palette before adoption. Valid theme-only reload recolors
+  all frames; invalid/missing data preserves the active generation and workspace.
+- Applied theme colors to editor text, gutters, carets, selection, mode lines,
+  tabs, prompts, image chrome and status. Terminal content keeps its own policy;
+  image pixels are unchanged. Tilminal's shared UI helpers keep explicit legacy
+  defaults while Tiled supplies its theme colors.
+- Added automatic ASCII-case-insensitive .til association and [Til] mode labels.
+  Buffers own revision/mode-keyed byte spans shared by views/frames. Open, save,
+  restore and slot reuse select modes; canonical edits, undo/redo, guest edits
+  and auto-revert invalidate revisions. Cache/mode state is runtime-only.
+- Implemented til_mode.til comments/docs/nested blocks, escape-aware multiline
+  strings, character shielding and incomplete-source recovery. The styled
+  scalar renderer preserves one floating pen, Unicode/tab advances, clipping
+  and selection foreground precedence across face boundaries.
+- Staged and packaged the fixed reader, embedded SDK schema and both palettes.
+  Fresh/empty config roots receive editable themes with starter files; all
+  nonempty roots remain intact. Build fingerprints cover theme assets and tests
+  exercise missing schema/reader regeneration and source-theme edits.
+- Broader GUI verification exposed an existing invalid uncaged dialog Str view.
+  file_dialogs now uses the SDK C-string copy helper; an ASAN foreign-string
+  check and real chooser/zoom checks pass. The direct zoom renderer fixture's
+  old extra frame-chrome offset was corrected to target its actual second row.
+
+Verification (installed Til 0.0.1-0fafe1c4e, matching SDK, default compact C):
+- ./make.til built both hosts and all matching native/generated assets.
+- themes and theme_reload_model passed ASAN: complete dark/light palettes,
+  private aliases, SDK literal bytes/NUL/escapes/Unicode, preserved metadata,
+  owned post-VM data, relative/default paths, theme-only adoption and invalid/
+  missing rollback. Runtime compiler PATH was empty for the palette model.
+- theme_source, til_mode and file_modes passed compiled ASAN and interpreted
+  checks: grammar/provenance, lexical ranges, nested/docs/quote/EOF behavior,
+  malformed bytes, shared caching, edits/undo/redo/revert, restore and slot reuse.
+  file_mode_save and file_dialogs passed ASAN saving/native-pointer checks.
+- theme_compatibility passed installed mode-theme translation of both source
+  assets and private aliases, including underscore/digit theme names. Dark
+  Elisp compared byte-for-byte with Til's tracked reference.
+- theme_render passed real GPU raster comparisons: identical alpha masks and
+  positions through face changes, fractional advances, tabs/Unicode and selected
+  foreground. themes_gui passed real plain/Til colors, all three initial faces,
+  selection, shared-frame light/dark reload and invalid-theme callback rollback
+  with empty application PATH.
+- Existing buffers/config_reload_model/runtime_commands_model/guest_reference_
+  callbacks/session_model checks passed ASAN. install_config passed complete
+  themes, nonempty/hidden/partial preservation, races and interpreted presets.
+- Existing Unicode, frames, config-reload/fonts, zoom/hit-testing, discovery,
+  session-browser and image-resource GUI checks passed under private Xvfb state.
+  Color reference checks now use the canonical dark palette.
+- build_cache passed source/SDK invalidation, theme edits, missing generated
+  reader/schema, repeated ownership audits and normal reuse.
+- install_gui passed both relocated applications after deleting private build/
+  SDK inputs, including the theme GUI driver using only packaged palettes,
+  compiler-free runtime reload, first-run config/themes, terminal state and shell
+  preservation. Personal configs/checkpoints were not changed.
+- One local optimized full-scan measurement: 1,048,599 bytes, 59,076 spans, 4 ms;
+  1,000 unchanged cache calls measured 0 ms at clock_ms resolution. This does
+  not measure whole-editor latency or prove an incremental lexer is unnecessary.
+- Optional checks retained as limitations: the ASAN GPU raster run passed its
+  assertions but LeakSanitizer reports 368 bytes in Mesa/LLVM GLX allocations.
+  The complete VM-host themes test under an outer til interpret hits the SDK's
+  core AST clone Dynamic-null binding error (nul). The production compiled
+  VM host and separately interpreted static parser/lexer/buffer models pass.
+- ./make.til summary and git diff --check passed. Logs and scratch measurements
+  are under tmp/themes_*, tmp/theme_* and tmp/til_mode_perf*.
+
+Original scope:
+
+Document the design before implementation, using Til's editor/til-mode.el and
+editor/themes/til-dark-theme.til as references. Select Til mode for .til text
+buffers and implement til_mode.til in Til. The initial highlighting slice is
+ordinary comments, documentation comments and literal strings.
+
+Ship mode-theme-compatible defaults/themes/til-dark.til and til-light.til, with
+til-dark as Tiled's default. Retain the complete palette/semantic face mapping
+while distinguishing initial consumers from future roles. Specify buffer-local
+mode selection, theme scope/loading/reload, edit invalidation, Unicode-safe
+rendering, packaging/config preservation, and focused model/GUI verification.
+
+Track the eventual user-defined mode-theme extraction in [[file:../open/61.org][#61]]; it depends
+on upstream user-defined codegen support. This task begins with documentation.
+
+Design: [[file:../../doc/themes-and-file-modes.org][themes, file modes and initial Til highlighting]]. The document records
+reference behavior/palettes, compatibility and dependency boundaries, the public
+VM data-reader feasibility probe, remaining validation gates, proposed paths/
+configuration and implementation/verification sequence. The initial documentation
+phase preceded the implementation and verification recorded above.
+
+- [X] Document the initial design.
+- [X] Review the design before implementation.
+- [X] Implement theme model/loading and the compatible dark/light assets.
+- [X] Implement buffer mode selection and the initial Til lexer/rendering.
+- [X] Verify model, GUI, reload, edit and relocated-install behavior.

@@ -1,0 +1,26 @@
+mode cli
+import("../src/editor_session")
+
+refresh := func(mut editor: EditorState) {
+    ref mut buffer: EditorBuffer = editor.buffers[0]
+    buffer.syntax.update(buffer.filename, buffer.text, buffer.text_revision)
+}
+main := proc() {
+    mut editor := EditorState.new("sample.TIL", "abc")
+    assert(editor.buffers[0].syntax.mode == FileMode.Til)
+    refresh(editor); assert(editor.buffers[0].syntax.scans == 1 && editor.buffers[0].syntax.spans.len() == 0)
+    editor.arrange(0, EditorRect(width = 1000, height = 700)); assert(editor.split(true, 100, 100))
+    editor.insert("/*"); refresh(editor); assert(editor.buffers[0].syntax.spans.len() == 1)
+    scans := editor.buffers[0].syntax.scans; editor.next_view(); refresh(editor); assert(editor.buffers[0].syntax.scans == scans)
+    assert(editor.undo_edit()); refresh(editor); assert(editor.buffers[0].syntax.spans.len() == 0)
+    assert(editor.redo_edit()); refresh(editor); assert(editor.buffers[0].syntax.spans.len() == 1)
+    encoded := EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new()); restored := EditorCheckpoint.decode(encoded)
+    assert(restored.error.len() == 0 && restored.editor.buffers[0].syntax.mode == FileMode.Til && restored.editor.buffers[0].syntax.scans == 0)
+    editor.mark_saved(0); editor.revert_file_buffer(0, "\"x\""); refresh(editor)
+    assert(editor.buffers[0].syntax.spans.len() == 1 && editor.buffers[0].syntax.spans[0].face == TextFace.String)
+    { ref mut buffer: EditorBuffer = editor.buffers[0]; buffer.filename = "plain.txt" }
+    refresh(editor); assert(editor.buffers[0].syntax.mode == FileMode.Plain && editor.buffers[0].syntax.spans.len() == 0)
+    assert(editor.kill_buffer(0, true)); id := editor.add_buffer("new.til", "# fresh"); assert(id == 0)
+    refresh(editor); assert(editor.buffers[0].syntax.spans.len() == 1 && editor.buffers[0].syntax.scans == 1)
+    println("PASS: shared lexical cache, edit/undo/redo/revert invalidation, derived restore modes, rename and buffer slot reuse")
+}

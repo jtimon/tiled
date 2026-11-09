@@ -133,14 +133,14 @@ namespace:
             if inside && wheel != 0 { view.image.y = view.image.y - wheel * 40.0 }
         }
     }
-    draw := proc(images: EditorImages, mut editor: EditorState, index: USize, font: Font, size: I32, line_h: I32) {
+    draw := proc(images: EditorImages, mut editor: EditorState, index: USize, font: Font, size: I32, line_h: I32, colors: ImageColors = ImageColors(), input_active: Bool = true) {
         ref mut view : EditorView = editor.nodes[index].view
         ref buffer : EditorBuffer = editor.buffers[view.buffer]
         ref asset : ImageAsset = images.assets[view.buffer]
         rect := editor.nodes[index].rect.clone()
         body_h := rect.height - line_h - 8
         if body_h <= 0 || rect.width <= 0 { return }
-        DrawRectangle(rect.x, rect.y, rect.width, rect.height, Color(r = 30, g = 30, b = 40, a = 255))
+        DrawRectangle(rect.x, rect.y, rect.width, rect.height, colors.background)
         BeginScissorMode(rect.x, rect.y, rect.width, body_h)
         mut dimensions := ""
         if asset.texture.id != 0 {
@@ -158,16 +158,30 @@ namespace:
                 Rectangle(x = x, y = y, width = width, height = height), Vector2(), 0.0, Color(r = 255, g = 255, b = 255, a = 255))
             dimensions = format(" ", asset.texture.width.to_str(), "x", asset.texture.height.to_str(), " ", (scale * 100.0).to_i64().to_str(), "%")
         }
-        if asset.note.len() > 0 { text_draw(font, asset.note, rect.x + 8, rect.y + 8, size, Color(r = 255, g = 180, b = 100, a = 255)) }
-        if buffer.auto_revert_note.len() > 0 { text_draw(font, buffer.auto_revert_note, rect.x + 8, rect.y + 12 + line_h, size, Color(r = 255, g = 180, b = 100, a = 255)) }
+        if asset.note.len() > 0 { text_draw(font, asset.note, rect.x + 8, rect.y + 8, size, colors.warning) }
+        if buffer.auto_revert_note.len() > 0 { text_draw(font, buffer.auto_revert_note, rect.x + 8, rect.y + 12 + line_h, size, colors.warning) }
         EndScissorMode()
         BeginScissorMode(rect.x, rect.y + body_h, rect.width, line_h + 8)
-        DrawRectangle(rect.x, rect.y + body_h, rect.width, line_h + 8, Color(r = 60, g = 60, b = 85, a = 255))
+        active := index == editor.focused && input_active
+        mut background := colors.background.clone(); mut ink := colors.muted.clone()
+        if active { background = colors.highlight.clone(); ink = colors.foreground.clone() }
+        DrawRectangle(rect.x, rect.y + body_h, rect.width, line_h + 8, background)
         mut label := format("Image[", image_format(buffer.filename), "]", dimensions, " ", editor.buffer_name(view.buffer))
         if buffer.dirty { label = format(label, " *") }
         if buffer.auto_revert_active { label = format(label, " [AR]") }
-        if index == editor.focused { DrawRectangle(rect.x, rect.y + body_h, rect.width, 2, Color(r = 255, g = 200, b = 0, a = 255)) }
-        text_draw(font, label, rect.x + 8, rect.y + body_h + 4, size, Color(r = 220, g = 220, b = 220, a = 255))
+        if active { DrawRectangle(rect.x, rect.y + body_h, rect.width, 2, colors.cursor) }
+        text_draw(font, label, rect.x + 8, rect.y + body_h + 4, size, ink)
         EndScissorMode()
     }
+}
+ImageColors := struct {
+    background := Color(r = 30, g = 30, b = 40, a = 255)
+    foreground := Color(r = 220, g = 220, b = 220, a = 255)
+    muted := Color(r = 220, g = 220, b = 220, a = 255)
+    warning := Color(r = 255, g = 180, b = 100, a = 255)
+    highlight := Color(r = 60, g = 60, b = 85, a = 255)
+    cursor := Color(r = 255, g = 200, b = 0, a = 255)
+}
+themed_images := func(theme: ResolvedTheme) returns ImageColors {
+    return ImageColors(background = theme_ink(theme, "background"), foreground = theme_ink(theme, "foreground"), muted = theme_ink(theme, "comment"), warning = theme_ink(theme, "warning"), highlight = theme_ink(theme, "highlight"), cursor = theme_ink(theme, "cursor"))
 }

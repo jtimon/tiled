@@ -32,6 +32,8 @@ main := proc(support_root: Str) {
     Cmd.new("til", "build", "-o", terminal_driver, "-c", format(base, "/tilminal-init-driver.c"), "test/tilminal_init_gui.til").run_checked()
     runtime_driver := format(base, "/runtime-commands-driver")
     Cmd.new("til", "build", "-o", runtime_driver, "-c", format(base, "/runtime-commands-driver.c"), "test/runtime_commands_gui.til").run_checked()
+    theme_driver := format(base, "/themes-driver")
+    Cmd.new("til", "build", "-o", theme_driver, "-c", format(base, "/themes-driver.c"), "test/themes_gui.til").run_checked()
     // Compile with a private installed SDK so removing it proves that runtime
     // lookup cannot fall back to the SDK used to build the executable.
     query := Cmd.new("sh", "-c", "command -v til"); query.capture_out(); query.run_checked()
@@ -59,6 +61,11 @@ main := proc(support_root: Str) {
         assert(File.readfile(format(original, "/share/tiled/", name)) == File.readfile(format("defaults/", name)))
     }
     assert(File.is_file(format(original, "/bin/tilminal")))
+    assert(File.is_file(format(original, "/lib/tiled/theme_reader.til")))
+    for name: Str in array(Str, "til-dark.til", "til-light.til", "LICENSE.txt") {
+        assert(File.readfile(format(original, "/share/tiled/themes/", name)) == File.readfile(format("defaults/themes/", name)))
+        assert(File.readfile(format(home, "/.config/tiled/themes/", name)) == File.readfile(format("defaults/themes/", name)))
+    }
     assert(File.readfile(format(home, "/.config/tilminal/init.til")) == File.readfile("defaults/tilminal.til"))
     assert(File.readfile(format(original, "/share/tilminal/init.til")) == File.readfile("defaults/tilminal.til"))
     // A second install must not clobber an existing application runtime.
@@ -196,6 +203,12 @@ main := proc(support_root: Str) {
     File.writefile(format(base, "/runtime-driver.log"), format(runtime_check.out(), runtime_check.err()))
     if runtime_status != 0 { panic("relocated runtime registration verification failed:\n", runtime_check.out(), runtime_check.err()) }
     assert(runtime_check.out().contains("PASS: tiled runtime keys/M-x") && runtime_check.out().contains("PASS: tilminal runtime keys/M-x"))
+    themes_check := Cmd.new(theme_driver, binary, format(relocated, "/share/tiled/themes"))
+    themes_check.cwd(root).env("LD_LIBRARY_PATH", "").capture()
+    themes_status := themes_check.run()
+    File.writefile(format(base, "/themes-driver.log"), format(themes_check.out(), themes_check.err()))
+    if themes_status != 0 { panic("relocated theme verification failed:\n", themes_check.out(), themes_check.err()) }
+    assert(themes_check.out().contains("PASS: real plain/Til buffers"))
     XCloseDisplay(display)
-    println("PASS: both relocated applications share one SDK/terminfo/library closure; first-run configuration, compiler-free init/runtime registration/commands/reload, native terminal state/profile/geometry, removed build inputs, Tiled Unicode/undo/SVG and tilminal shell preservation")
+    println("PASS: both relocated applications share one SDK/terminfo/library closure; first-run configuration/themes, compiler-free init/runtime registration/commands/reload, dark/light highlighting and rollback, native terminal state/profile/geometry, removed build inputs, Tiled Unicode/undo/SVG and tilminal shell preservation")
 }

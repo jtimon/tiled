@@ -79,6 +79,7 @@ editor_save_buffer := proc(mut editor: EditorState, id: USize, mut message: Str)
     resolved := realpath_str(path)
     if resolved.len() > 0 { path = resolved.clone() }
     buffer.filename = path
+    buffer.syntax.select(buffer.filename)
     editor.mark_saved(id)
     buffer.label = ""; buffer.recovery_note = ""; buffer.restored_terminal = false
     message = "Saved!"
@@ -176,13 +177,15 @@ editor_mouse_text := proc(mut editor: EditorState, fonts: EditorTextFonts, base:
 }
 
 editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size: I32, line_h: I32,
-                        ui_font: Font, ui_size: I32, ui_line_h: I32, input_active: Bool = true) {
+                        ui_font: Font, ui_size: I32, ui_line_h: I32, palette: ResolvedTheme, input_active: Bool = true) {
     ref mut node : EditorNode = editor.nodes[index]
     ref mut view : EditorView = node.view
-    ref buffer : EditorBuffer = editor.buffers[view.buffer]
+    ref mut buffer : EditorBuffer = editor.buffers[view.buffer]
+    buffer.syntax.update(buffer.filename, buffer.text, buffer.text_revision)
+    colors := styled_text_colors(palette)
     rect := node.rect.clone()
     if rect.width <= 0 || rect.height <= 0 { return }
-    DrawRectangle(rect.x, rect.y, rect.width, rect.height, Color(r = 30, g = 30, b = 40, a = 255))
+    DrawRectangle(rect.x, rect.y, rect.width, rect.height, theme_ink(palette, "background"))
     active := index == editor.focused && input_active
     mode_h := ui_line_h + 8
     mut text_h := rect.height - mode_h
@@ -214,7 +217,7 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
         if line_index < lines.len().to_i32() {
             number := (line_index + 1).to_str()
             editor_draw_text(font, number, rect.x + gutter - editor_text_width(font, number, size) - 10,
-                rect.y + 8 + row * line_h, size, Color(r = 110, g = 110, b = 130, a = 255))
+                rect.y + 8 + row * line_h, size, theme_ink(palette, "comment"))
         }
         row = row + 1
     }
@@ -227,9 +230,9 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
             line_index := view.scroll_y + row
             if line_index < lines.len().to_i32() {
                 ref line : Str = lines[line_index.to_usize()]
+                line_start := text_row_start(buffer.text, line_index)
                 y := rect.y + 8 + row * line_h
                 if view.selected() {
-                    line_start := text_row_start(buffer.text, line_index)
                     lo := view.selection_start(); hi := view.selection_end()
                     if hi > line_start && lo <= line_start + line.len() {
                         a := terminal_bound(lo.to_i64() - line_start.to_i64(), 0, line.len().to_i64()).to_usize()
@@ -237,14 +240,14 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
                         x1 := editor_text_width(font, line.substr(0, a), size)
                         mut x2 := editor_text_width(font, line.substr(0, b), size)
                         if hi > line_start + line.len() { x2 = x2 + 8 }
-                        DrawRectangle(rect.x + gutter - view.scroll_x + x1, y, x2 - x1, line_h, Color(r = 55, g = 85, b = 125, a = 255))
+                        DrawRectangle(rect.x + gutter - view.scroll_x + x1, y, x2 - x1, line_h, theme_ink(palette, "region"))
                     }
                 }
-                editor_draw_text(font, line, rect.x + gutter - view.scroll_x, y,
-                    size, Color(r = 220, g = 220, b = 220, a = 255))
+                text_draw_styled(font, line, line_start, buffer.syntax.spans, rect.x + gutter - view.scroll_x, y,
+                    size, colors, view.selection_start(), view.selection_end())
                 if line_index == cursor_row {
-                    mut color := Color(r = 100, g = 100, b = 120, a = 255)
-                    if active { color = Color(r = 255, g = 200, b = 0, a = 255) }
+                    mut color := theme_ink(palette, "comment")
+                    if active { color = theme_ink(palette, "cursor") }
                     DrawRectangle(rect.x + gutter + cursor_px - view.scroll_x, y, 2, line_h, color)
                 }
             }
@@ -255,16 +258,18 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
 
     sy := rect.y + text_h
     BeginScissorMode(rect.x, rect.y, rect.width, rect.height)
-    mut background := Color(r = 38, g = 38, b = 52, a = 255)
-    if active { background = Color(r = 60, g = 60, b = 85, a = 255) }
+    mut background := theme_ink(palette, "background")
+    if active { background = theme_ink(palette, "highlight") }
+    mut mode_ink := theme_ink(palette, "comment"); if active { mode_ink = theme_ink(palette, "foreground") }
     DrawRectangle(rect.x, sy, rect.width, mode_h, background)
-    if active { DrawRectangle(rect.x, sy, rect.width, 2, Color(r = 255, g = 200, b = 0, a = 255)) }
+    if active { DrawRectangle(rect.x, sy, rect.width, 2, theme_ink(palette, "cursor")) }
     EndScissorMode()
     mut name := editor_buffer_name(buffer)
     if buffer.recovery_note.len() > 0 { name = format(name, " [", buffer.recovery_note, "]") }
     if buffer.auto_revert_active { name = format(name, " [AR]") }
     if buffer.auto_revert_note.len() > 0 { name = format(name, " [", buffer.auto_revert_note, "]") }
     if buffer.dirty { name = format(name, " *") }
+    if buffer.syntax.mode == FileMode.Til { name = format(name, " [Til]") }
     position := format("Ln ", (cursor_row + 1).to_str(), " Col ", (grapheme_count(buffer.text, start, view.cursor) + 1).to_str())
     if buffer.text_scale.amount != 0 { name = format(name, " [", size.to_str(), "px]") }
     position_w := editor_text_width(ui_font, position, ui_size)
@@ -272,19 +277,19 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     if rect.width > position_w + 100 { name_w = rect.width - position_w - 32 }
     if name_w > 0 {
         BeginScissorMode(rect.x + 8, sy, name_w, rect.height - text_h)
-        editor_draw_text(ui_font, name, rect.x + 8, sy + 4, ui_size, Color(r = 220, g = 220, b = 220, a = 255))
+        editor_draw_text(ui_font, name, rect.x + 8, sy + 4, ui_size, mode_ink)
         EndScissorMode()
     }
     if rect.width > position_w + 100 {
         BeginScissorMode(rect.x, sy, rect.width, rect.height - text_h)
         editor_draw_text(ui_font, position, rect.x + rect.width - position_w - 8, sy + 4,
-            ui_size, Color(r = 180, g = 180, b = 180, a = 255))
+            ui_size, theme_ink(palette, "comment"))
         EndScissorMode()
     }
 }
 
 editor_draw_terminal := proc(mut terminals: EditorTerminals, editor: EditorState, index: USize,
-                            font: Font, size: I32, line_h: I32, input_active: Bool) {
+                            font: Font, size: I32, line_h: I32, input_active: Bool, palette: ResolvedTheme) {
     ref node : EditorNode = editor.nodes[index]
     ref buffer : EditorBuffer = editor.buffers[node.view.buffer]
     rect := node.rect.clone()
@@ -292,22 +297,23 @@ editor_draw_terminal := proc(mut terminals: EditorTerminals, editor: EditorState
     ref mut slot : EditorTerminal = terminals.slots[buffer.terminal.to_usize()]
     mut body_h := rect.height - line_h - 8
     if body_h < 0 { body_h = 0 }
-    active := index == editor.focused
+    active := index == editor.focused && input_active
     DrawRectangle(rect.x, rect.y, rect.width, rect.height, Color(r = 16, g = 18, b = 24, a = 255))
     slot.view.draw_scrolled(slot.terminal.screen, rect.x.cast(I64), rect.y.cast(I64),
         rect.width.cast(I64), body_h.cast(I64), active && input_active, slot.terminal.ended,
         node.view.terminal_viewport.offset, node.view.terminal_viewport.selection)
     sy := rect.y + body_h
-    mut background := Color(r = 38, g = 38, b = 52, a = 255)
-    if active { background = Color(r = 60, g = 60, b = 85, a = 255) }
+    mut background := theme_ink(palette, "background")
+    if active { background = theme_ink(palette, "highlight") }
     BeginScissorMode(rect.x, sy, rect.width, rect.height - body_h)
+    mut mode_ink := theme_ink(palette, "comment"); if active { mode_ink = theme_ink(palette, "foreground") }
     DrawRectangle(rect.x, sy, rect.width, rect.height - body_h, background)
-    if active { DrawRectangle(rect.x, sy, rect.width, 2, Color(r = 255, g = 200, b = 0, a = 255)) }
+    if active { DrawRectangle(rect.x, sy, rect.width, 2, theme_ink(palette, "cursor")) }
     mut state := "running"
     if slot.terminal.ended { state = format("exit ", buffer.terminal_status.to_str()) }
     if node.view.terminal_viewport.offset > 0 { state = format(state, "; scrollback ", node.view.terminal_viewport.offset.to_str()) }
     editor_draw_text(font, format(buffer.terminal_name, " [", state, "]"), rect.x + 8, sy + 4, size,
-        Color(r = 220, g = 220, b = 220, a = 255))
+        mode_ink)
     EndScissorMode()
 }
 
@@ -322,6 +328,10 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
 }
 
 start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuestCommands, mut loader: TiledConfiguration, args: ..Str) {
+    if config.theme.colors.len() == 0 {
+        mut error := ""; config.theme = configured_theme(tiled_sdk_path(), config.theme_path, loader.path, error)
+        if error.len() > 0 { panic(error) }
+    }
     options := SessionArgs.parse(..args)
     mut session := SessionStore.new("tiled", config.session, options)
     mut font_size := config.font_size
@@ -874,39 +884,39 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
             text_font.prompt(prompt.mini); text_font.prompt(exit_prompt.mini); text_font.prompt(discovery.mini); text_font.prompt(undo_prompt.mini)
             text_font.include(status_msg); text_font.refresh(); font = text_font.font.clone()
             BeginTextureMode(ui.surface.target)
-            ClearBackground(Color(r = 70, g = 70, b = 90, a = 255))
+            ClearBackground(theme_ink(config.theme, "comment"))
             for index : USize in editor.views() {
                 id := editor.nodes[index].view.buffer
                 if editor.buffers[id].terminal >= 0 {
                     editor_draw_terminal(terminals, editor, index, font, font_size, line_h,
-                        frame_id == editor.selected_frame && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active)
-                } else if editor.nodes[index].view.image.showing(editor.buffers[id].filename) { images.draw(editor, index, font, font_size, line_h) }
+                        frame_id == editor.selected_frame && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active, config.theme)
+                } else if editor.nodes[index].view.image.showing(editor.buffers[id].filename) { images.draw(editor, index, font, font_size, line_h, themed_images(config.theme), frame_id == editor.selected_frame) }
                 else {
                     size := editor.buffers[id].text_scale.pixels(font_size.cast(I64))
                     slot_index := text_fonts.index(size); assert(slot_index >= 0)
                     ref content_font : Font = text_fonts.slots[slot_index.to_usize()].text.font
-                    editor_draw_view(editor, index, content_font, size, text_line_height(content_font, size), font, font_size, line_h, frame_id == editor.selected_frame)
+                    editor_draw_view(editor, index, content_font, size, text_line_height(content_font, size), font, font_size, line_h, config.theme, frame_id == editor.selected_frame)
                 }
             }
             if editor.tab_bar_visible() {
                 mut captions := Vec(TabCaption).new()
                 for id : USize in editor.tab_order.items { captions.push(own TabCaption(name = editor.tab_name(id))) }
-                draw_tab_bar(editor.tab_order, editor.current_tab, captions, font, font_size, 0, 0, width, line_h + 8)
+                draw_tab_bar(editor.tab_order, editor.current_tab, captions, font, font_size, 0, 0, width, line_h + 8, themed_tabs(config.theme))
             }
             active_buffer := editor.nodes[editor.focused].view.buffer
             window_title := format("Tiled - ", editor_buffer_name(editor.buffers[active_buffer]))
             glfwSetWindowTitle(ui.surface.window, window_title.c_str)
-            DrawRectangle(0, height - footer_h, width, footer_h, Color(r = 38, g = 38, b = 52, a = 255))
+            DrawRectangle(0, height - footer_h, width, footer_h, theme_ink(config.theme, "highlight"))
             BeginScissorMode(8, height - footer_h, width - 16, footer_h)
             mut message := "C-x C-t Terminal  C-x b Buffers  C-x t 2 New layout tab"
             if status_msg.len() > 0 { message = status_msg.clone() }
             editor_draw_text(font, message, 8, height - footer_h + 4, font_size,
-                Color(r = 160, g = 160, b = 180, a = 255))
+                theme_ink(config.theme, "comment"))
             EndScissorMode()
-            if prompt.mini.active { draw_minibuffer(prompt.mini, font, font_size, line_h, width, height, footer_h) }
-            if exit_prompt.mini.active { draw_minibuffer(exit_prompt.mini, font, font_size, line_h, width, height, footer_h) }
-            if undo_prompt.mini.active { draw_minibuffer(undo_prompt.mini, font, font_size, line_h, width, height, footer_h) }
-            if discovery.active() { draw_minibuffer(discovery.mini, font, font_size, line_h, width, height, footer_h) }
+            if prompt.mini.active { draw_minibuffer(prompt.mini, font, font_size, line_h, width, height, footer_h, themed_minibuffer(config.theme)) }
+            if exit_prompt.mini.active { draw_minibuffer(exit_prompt.mini, font, font_size, line_h, width, height, footer_h, themed_minibuffer(config.theme)) }
+            if undo_prompt.mini.active { draw_minibuffer(undo_prompt.mini, font, font_size, line_h, width, height, footer_h, themed_minibuffer(config.theme)) }
+            if discovery.active() { draw_minibuffer(discovery.mini, font, font_size, line_h, width, height, footer_h, themed_minibuffer(config.theme)) }
             EndTextureMode(); ui.surface.present()
         }
         frame_ui_swap(ui, status_msg, status_timer, key_state, discovery, prompt, exit_prompt, undo_prompt, wheel_steps)

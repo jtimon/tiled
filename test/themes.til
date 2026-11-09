@@ -1,0 +1,58 @@
+mode cli
+import("../src/theme")
+import("std/sys")
+
+rejected := proc(sdk: Str, directory: Str, source: Str, needle: Str) {
+    path := format(directory, "/invalid.til"); File.writefile(path, source)
+    mut error := ""; theme_load(sdk, "gen/theme_reader.til", path, error)
+    assert(error.contains(path) && error.contains(needle))
+}
+main := proc(sdk: Str) {
+    root := format("tmp/themes-", process_id().to_str()); assert(mkdir_p(root) == 0)
+    source := File.readfile("defaults/themes/til-dark.til")
+    mut error := ""; dark := theme_load(sdk, "gen/theme_reader.til", "defaults/themes/til-dark.til", error)
+    if error.len() > 0 { panic(error) }
+    assert(dark.source.name == "til-dark" && dark.colors.len() == 17)
+    assert(dark.color("background") == ThemeRgb(r = 29, g = 31, b = 33))
+    assert(dark.color("error") == ThemeRgb(r = 204, g = 102, b = 102))
+    assert(dark.source.string.note == "aqua" && dark.source.constant_face_note == "Changed to orange")
+    assert(theme_face(dark, "documentation_comment").foreground == ThemeRgb(r = 129, g = 162, b = 190))
+    link := theme_face(dark, "link"); assert(link.underline && !link.has_background && link.foreground == ThemeRgb(r = 181, g = 189, b = 104))
+    search := theme_face(dark, "search"); assert(search.has_background && search.background == link.foreground && search.foreground == dark.color("background"))
+    mismatch := theme_face(dark, "mismatching_delimiter"); assert(mismatch.has_background && mismatch.background == ThemeRgb(r = 204, g = 102, b = 102))
+    inactive := theme_face(dark, "mode_line_inactive"); assert(inactive.has_background && inactive.foreground == ThemeRgb(r = 150, g = 152, b = 150))
+    light := theme_load(sdk, "gen/theme_reader.til", "defaults/themes/til-light.til", error)
+    assert(error.len() == 0 && light.source.name == "til-light" && light.colors.len() == 17)
+    assert(light.color("background") == ThemeRgb(r = 255, g = 255, b = 255))
+    alias := source.replace("theme :=", "priv ocean := ThemeColor(value = \"#8abeb7\", note = \"aqua\")\ntheme :=").replace("ThemeColor(value = \"#8abeb7\", note = \"aqua\"),", "ocean,")
+    path := format(root, "/alias.til"); File.writefile(path, alias)
+    same := theme_load(sdk, "gen/theme_reader.til", path, error)
+    assert(error.len() == 0 && same.source == dark.source && same.colors == dark.colors)
+    File.writefile(path, source.replace("name = \"til-dark\"", "name = \"til_dark2\""))
+    underscored := theme_load(sdk, "gen/theme_reader.til", path, error)
+    assert(error.len() == 0 && underscored.source.name == "til_dark2")
+    rejected(sdk, root, source.replace("#1d1f21", "not-a-color"), "background")
+    rejected(sdk, root, source.replace("name = \"til-dark\"", "name = \"9bad\""), "Elisp symbol")
+    rejected(sdk, root, source.replace("note = \"aqua\"", "note = \"aqua\\nsecond\""), "one line")
+    rejected(sdk, root, source.replace("header = \"", "header = \"line\\n"), "one line")
+    rejected(sdk, root, source.replace("background =", "no_such_field ="), "unknown Theme field")
+    rejected(sdk, root, source.replace("background =", "name = \"duplicate\", background ="), "duplicate theme field")
+    rejected(sdk, root, source.replace("theme :=", "extra := \"not exported\"\ntheme :="), "only exported theme")
+    rejected(sdk, root, source.replace("theme :=", "import(\"std/file\")\ntheme :="), "only exported theme")
+    rejected(sdk, root, source.replace("theme :=", "link_c(\"arbitrary.c\")\ntheme :="), "only exported theme")
+    rejected(sdk, root, source.replace("theme :=", "mut theme :="), "only exported theme")
+    rejected(sdk, root, source.replace("name = \"til-dark\"", "name = format(\"til-\", \"dark\")"), "unsupported dynamic")
+    rejected(sdk, root, source.replace("name = \"til-dark\"", "name = later").replace("theme :=", "priv later_alias := later\ntheme :="), "forward alias")
+    rejected(sdk, root, format(source, "\nexit(0)\n"), "only exported theme")
+    rejected(sdk, root, format(source, "\n/* unfinished"), "unfinished theme comment")
+    rejected(sdk, root, source.replace("#1d1f21\"", "#1d1f21"), "expected")
+    // Byte decoding belongs to the SDK. Embedded NUL, unknown/short-hex escapes,
+    // quotes, backslashes and real multiline descriptions survive VM teardown.
+    bytes := source.replace("description = \"A dark theme designed to use all syntax highlighting capabilities of til-mode, based initially on sanityinc-tomorrow-night.\"", "description = \"a\\0b\\x0Q\\q\\\"\\\\\n界\"")
+    File.writefile(path, bytes); decoded := theme_load(sdk, "gen/theme_reader.til", path, error)
+    if error.len() > 0 { panic(error) }
+    expected := format("a", Str.from_byte(0), "b", Str.from_byte(0), "Q\\q\"\\\n界")
+    assert(decoded.source.description == expected)
+    assert(dark.source.source_license == "Used with permission under the original MIT License.")
+    println("PASS: both complete palettes, static aliases, SDK literal bytes, owned post-VM data and declarative theme rejection")
+}

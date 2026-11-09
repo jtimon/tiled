@@ -8,6 +8,7 @@ import("std/sys")
 import("std/file")
 import("examples/install_tiled")
 import("examples/build_cache")
+import("examples/theme_schema")
 
 get_cwd_str := ext_proc() returns Str {}
 realpath_str := ext_proc(path: Str) returns Str {}
@@ -46,6 +47,7 @@ installed_sdk := proc(executable: Str) returns Str {
     return sdk
 }
 startup_library := proc(opt: Str, sdk: Str) {
+    stage_theme_schema(sdk)
     File.writefile("gen/tiled_runtime.til", format("mode lib\n// Generated development runtime locations.\nTILED_PACKAGED := false\nTILED_SDK := \"",
         sdk.replace("\\", "\\\\").replace("\"", "\\\""), "\"\nTILED_API_BASE := \"",
         format(get_cwd_str(), "/gen").replace("\\", "\\\\").replace("\"", "\\\""), "\"\n"))
@@ -64,6 +66,7 @@ startup_library := proc(opt: Str, sdk: Str) {
     // Retain the convenience copy; the canonical example needs no path rewriting.
     File.writefile("gen/tiled_init.til", File.readfile("defaults/init.til"))
     for name : Str in array(Str, "emacs_defaults.til", "vim_defaults.til") { File.writefile(format("gen/", name), File.readfile(format("defaults/", name))) }
+    if copy_tree("defaults/themes", "gen/themes") != 0 { panic("could not stage development themes") }
     Cmd.new("til", "build", "--cpu=baseline", opt,
         "-c", "gen/tilminal_startup.c", "lib/libtilminal/tilminal_startup.til").run_checked()
     terminal_library := format(get_cwd_str(), "/gen/lib/libtilminal_startup", suffix)

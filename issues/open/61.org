@@ -15,7 +15,7 @@ specific implementation dependency when its upstream contract is agreed.
 
 Until that capability exists, Til owns its built-in mode theme. Tiled's theme
 files must remain valid inputs to the current mode theme / Theme / ThemeColor
-contract. Initial theme/highlighting work is tracked in [[file:60.org][#60]].
+contract. Initial theme/highlighting work is implemented in [[file:../fixed/60.org][#60]].
 
 *** Eventual migration and acceptance
 
