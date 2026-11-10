@@ -1,0 +1,103 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+import("../src/editor_model")
+import("../src/text_scroll")
+
+XMoveResizeWindow := ext_proc(display: Dynamic, shallow window: UPtr, shallow x: I32, shallow y: I32, shallow width: U32, shallow height: U32) returns shallow I32 {}
+XTestFakeMotionEvent := ext_proc(display: Dynamic, shallow screen: I32, shallow x: I32, shallow y: I32, shallow delay: UPtr) returns shallow I32 {}
+XTestFakeButtonEvent := ext_proc(display: Dynamic, shallow button: U32, shallow pressed: I32, shallow delay: UPtr) returns shallow I32 {}
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(80) }
+chord := proc(display: Dynamic, key: UPtr, modifier: UPtr = 65507) { send(display, modifier, 1); tap(display, key); send(display, modifier, 0); sleep_ms(80) }
+mx := proc(display: Dynamic, name: Str) { chord(display, 120, 65513); type_text(display, name); sleep_ms(180) }
+wheel := proc(display: Dynamic, x: I32, y: I32, down: Bool, count: I64 = 1, modifier: UPtr = 0) {
+    XTestFakeMotionEvent(display, 0, x, y, 0); if modifier != 0 { send(display, modifier, 1) }
+    mut button: U32 = 4; if down { button = 5 }
+    for _ in 0..count { XTestFakeButtonEvent(display, button, 1, 0); XTestFakeButtonEvent(display, button, 0, 0) }
+    if modifier != 0 { send(display, modifier, 0) }; XFlush(display); sleep_ms(150)
+}
+ScrollViewProbe := struct { id: USize = 0; top: I32 = 0; point: USize = 0; rect := EditorRect() }
+ScrollProbe := struct { focused: USize = 0; hash: I64 = 0; undo: USize = 0; size: I32 = 20; views := Vec(ScrollViewProbe).new() }
+probe := proc(app: Cmd, pid: I64, display: Dynamic, report: Str) returns ScrollProbe {
+    File.remove(report); tap(display, 65481)
+    for _ in 0..200 { if File.exists(report) { break }; if app.poll() { break }; sleep_ms(50) }
+    require(app, pid, File.exists(report), "missing viewport report")
+    lines := File.readfile(report).split("\n"); require(app, pid, lines.len() >= 5, "short viewport report")
+    mut result := ScrollProbe(focused = lines[0].to_usize(), hash = lines[1].to_i64(), undo = lines[2].to_usize(), size = lines[3].to_i64().to_i32())
+    for i in 4..lines.len() {
+        fields := lines[i].split(":"); if fields.len() != 7 { continue }
+        result.views.push(own ScrollViewProbe(id = fields[0].to_usize(), top = fields[1].to_i64().to_i32(), point = fields[2].to_usize(),
+            rect = EditorRect(x = fields[3].to_i64().to_i32(), y = fields[4].to_i64().to_i32(), width = fields[5].to_i64().to_i32(), height = fields[6].to_i64().to_i32())))
+    }
+    return result
+}
+pixel := proc(display: Dynamic, window: UPtr, x: I32, y: I32) returns UPtr {
+    sleep_ms(100); ref image: Dynamic = XGetImage(display, window, x, y, 1, 1, 0xFFFFFF, 2); assert(!is_null(image))
+    color := XGetPixel(image, 0, 0).band(0xFFFFFF); XDestroyImage(image); return color
+}
+click := proc(display: Dynamic, x: I32, y: I32) {
+    XTestFakeMotionEvent(display, 0, x, y, 0); XTestFakeButtonEvent(display, 1, 1, 0); XFlush(display); sleep_ms(100)
+    XTestFakeButtonEvent(display, 1, 0, 0); XFlush(display); sleep_ms(120)
+}
+drag := proc(display: Dynamic, x: I32, y: I32, target_y: I32) {
+    XTestFakeMotionEvent(display, 0, x, y, 0); XTestFakeButtonEvent(display, 1, 1, 0); XFlush(display); sleep_ms(120)
+    XTestFakeMotionEvent(display, 0, x - 30, target_y, 0); XFlush(display); sleep_ms(180)
+    XTestFakeButtonEvent(display, 1, 0, 0); XFlush(display); sleep_ms(120)
+}
+main := proc() {
+    home := format(get_cwd_str(), "/tmp/text-scroll-gui-", process_id().to_str()); assert(mkdir_p(home) == 0)
+    report := format(home, "/report"); path := format(home, "/long.txt"); short_path := format(home, "/short.txt")
+    mut text := Str.with_capacity(4096); for i in 0..100 { text.push_str(format("row ", i.to_str(), " é界\n")) }
+    File.writefile(path, text); File.writefile(short_path, "short\n")
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    binary := fixture_native_editor(home, format("mode lib\n",
+        "observe := proc(mut e: EditorState) { e.edit_boundary(); ref b: EditorBuffer = e.buffers[e.nodes[e.focused].view.buffer]; mut out := format(e.focused.to_str(), \"\\n\", workspace_hash(b.text).to_str(), \"\\n\", b.undo.nodes.len().to_str(), \"\\n\", b.text_scale.pixels(20).to_str(), \"\\n\"); for id: USize in e.views() { ref n: EditorNode = e.nodes[id]; out = format(out, id.to_str(), \":\", n.view.scroll_y.to_str(), \":\", n.view.cursor.to_str(), \":\", n.rect.x.to_str(), \":\", n.rect.y.to_str(), \":\", n.rect.width.to_str(), \":\", n.rect.height.to_str(), \"\\n\") }; File.writefile(", fixture_quote(report), ", out) }\n",
+        "short_buffer := proc(mut e: EditorState) { e.show_buffer(", fixture_quote(short_path), ", File.readfile(", fixture_quote(short_path), ")) }\n",
+        "init := func(mut c: TiledConfig) { c.tile_left = false; c.width = 900; c.height = 650; c.font_size = 20; c.font_path = ", fixture_quote(query.out()), "; c.scroll_bar = true; c.mouse_wheel_lines = 3; c.commands.command(\"observe\", observe); c.commands.bind(\"global\", \"F12\", \"observe\"); c.commands.command(\"short-buffer\", short_buffer); c.commands.bind(\"text\", \"M-WheelUp\", \"ignore\") }\n"))
+    app := Cmd.new(binary, path); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "")
+    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout(); pid := app.start(); window := wait_window(app, pid, "Tiled - long.txt")
+    display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str)
+    XMoveResizeWindow(display, window, 0, 0, 900, 650); XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(150)
+    mx(display, "split-right"); mx(display, "other-view")
+    baseline := probe(app, pid, display, report); assert(baseline.views.len() == 2)
+    mut target: USize = 0; for i in 0..baseline.views.len() { if baseline.views[i].id != baseline.focused { target = i.clone() } }
+    rect := baseline.views[target].rect.clone(); x := rect.x + rect.width / 2; y := rect.y + 70
+    wheel(display, x, y, true, 3)
+    moved := probe(app, pid, display, report)
+    require(app, pid, moved.focused == baseline.focused && moved.views[target].top == 9 && moved.hash == baseline.hash && moved.undo == 0, "wheel did not scroll hovered pane without editing/focus change")
+    wheel(display, x, y, false, 1, 65513); ignored := probe(app, pid, display, report); assert(ignored.views[target].top == 9)
+    chord(display, 120); tap(display, 98); wheel(display, x, y, true); chord(display, 103)
+    blocked := probe(app, pid, display, report); assert(blocked.views[target].top == 9)
+    wheel(display, x, y, false, 1, 65507); enlarged := probe(app, pid, display, report)
+    assert(enlarged.size == 24 && enlarged.focused == baseline.focused)
+    mx(display, "zoom-reset"); reset := probe(app, pid, display, report); assert(reset.size == 20)
+    // Queue zoom then plain scrolling without a paint between them. The new
+    // pixel-size atlas must exist before scroll geometry is measured.
+    control := XKeysymToKeycode(display, 65507).cast(U32)
+    XTestFakeMotionEvent(display, 0, x, y, 0); XTestFakeKeyEvent(display, control, 1, 0)
+    XTestFakeButtonEvent(display, 4, 1, 0); XTestFakeButtonEvent(display, 4, 0, 0); XTestFakeKeyEvent(display, control, 0, 0)
+    XTestFakeButtonEvent(display, 5, 1, 0); XTestFakeButtonEvent(display, 5, 0, 0); XFlush(display); sleep_ms(180)
+    mixed := probe(app, pid, display, report); assert(mixed.size == 24 && mixed.views[target].top == 12)
+    mx(display, "zoom-reset"); normal := probe(app, pid, display, report); assert(normal.size == 20)
+    g := text_scroll_geometry(rect.x, rect.y, rect.width, rect.height, 26, 34, 101, normal.views[target].top.cast(I64), true)
+    rail_x := g.track_x + 7
+    click(display, rail_x, g.track_y + g.track_height - 3)
+    paged := probe(app, pid, display, report); assert(paged.focused == baseline.focused && paged.views[target].top.cast(I64) == normal.views[target].top.cast(I64) + g.page())
+    page_g := text_scroll_geometry(rect.x, rect.y, rect.width, rect.height, 26, 34, 101, paged.views[target].top.cast(I64), true)
+    drag(display, rail_x, page_g.thumb_y + page_g.thumb_height / 2, page_g.track_y + page_g.track_height + 150)
+    bottom := probe(app, pid, display, report); require(app, pid, bottom.views[target].top.cast(I64) == page_g.max_top && bottom.focused == baseline.focused, "thumb drag did not reach EOF or changed keyboard pane")
+    end_g := text_scroll_geometry(rect.x, rect.y, rect.width, rect.height, 26, 34, 101, bottom.views[target].top.cast(I64), true)
+    drag(display, rail_x, end_g.thumb_y + end_g.thumb_height / 2, 0)
+    top := probe(app, pid, display, report); assert(top.views[target].top == 0)
+    assert(pixel(display, window, g.track_x + 3, g.track_y + 20) == 0x969896)
+    mx(display, "scroll-bar-mode"); assert(pixel(display, window, g.track_x + 3, g.track_y + 20) == 0x1d1f21)
+    wheel(display, x, y, true); hidden := probe(app, pid, display, report); assert(hidden.views[target].top == 3)
+    mx(display, "scroll-bar-mode"); mx(display, "short-buffer")
+    small := probe(app, pid, display, report); assert(small.undo == 0)
+    for view: ScrollViewProbe in small.views {
+        if view.id == small.focused { assert(pixel(display, window, view.rect.x + view.rect.width - 11, view.rect.y + 28) == 0x1d1f21) }
+    }
+    close_app(app, pid, display, window); XCloseDisplay(display)
+    assert(File.readfile(path) == text && File.readfile(short_path) == "short\n")
+    println("PASS: text wheel direction/bursts, hovered split/focus, zoom/override/prompt routing, page clicks, outside-thumb dragging to both ends, optional/fit hiding and unchanged text/undo")
+}

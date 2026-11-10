@@ -1,0 +1,113 @@
+* Text wheel scrolling and vertical scroll bars
+
+[[file:configuration.org][Configuration]] | [[file:keybindings.org][Keymaps]] | [[file:zoom.org][Zoom]] | [[file:frames.org][Frames]]
+
+** Mouse wheel and point
+
+Plain WheelUp shows earlier lines and WheelDown shows later lines in the text
+pane under the pointer, including editable image-source views. Keyboard pane
+focus stays where it was. Splits, tabs and frames retain independent viewport
+positions even when they share one buffer.
+
+The default is one logical line per wheel unit, matching this reference Emacs
+checkout's =mouse-wheel-scroll-amount=. Set =config.mouse_wheel_lines= to 1..100
+in init (for example 3 for larger steps). Fractional input accumulates by pane,
+buffer, direction, modifier and command; bursts are applied as an aggregate.
+Direction/target changes, other input and reload reset the relevant accumulation.
+This slice uses delivered wheel amounts rather than adding progressive-speed
+acceleration or vertical movement from pure horizontal tilt input.
+
+Point remains unchanged while visible. If scrolling would hide it, it moves to
+the nearest visible boundary row's beginning, always a grapheme boundary. A
+transient selection deactivates if point moves; an explicit mark keeps its
+anchor. Scrolling ends the previous edit/kill/yank grouping but changes no text,
+dirty state or undo history. Normal cursor movement/editing continues to reveal
+point, so the renderer does not snap a scrolled view back to an old offscreen
+cursor or allow hidden edits.
+
+Ctrl-wheel retains text/image zoom. User wheel bindings win through the same
+keymap/command dispatcher, and describe-key inspects them without executing.
+Prompts and pending prefixes do not leak wheel input to buffers. Image display
+keeps its pan/zoom policy; terminal panes keep scrollback/application handling.
+
+** Optional vertical bar
+
+=config.scroll_bar= defaults to true. =M-x scroll-bar-mode= toggles it for all
+current/new Tiled frames until a configuration reload reapplies init settings.
+The bar appears on the right of each overflowing text pane and disappears when
+all logical rows fit. There is no reserved rail width for fitting/disabled bars.
+A single very wide line does not need a vertical bar; horizontal scrolling
+continues using the existing cursor-reveal policy.
+
+The thumb's length represents visible rows / total rows, with a minimum usable
+pixel size. Its position represents the current top row; top and bottom map to
+the exact first/last full viewport. As Tiled does not wrap text, this logical-row
+ratio describes the visible part without conflating long UTF-8 lines with height.
+
+- Left-click above/below the thumb pages with two rows of context.
+- Drag the thumb with the left button; its initial grab offset is retained.
+- Pointer movement outside the rail continues a drag and clamps to file ends.
+- Release, focus loss, conflicting keyboard/prompt/prefix input, hidden bars,
+  changed buffer/text or invalidated geometry cancels dragging.
+
+Bar interaction preserves keyboard pane focus and consumes the pointer gesture
+instead of selecting text. Drawing, selection, caret reveal and text hit testing
+use the same body/rail geometry, including per-buffer zoom and small views.
+The rail/thumb use the active theme's highlight/comment colors.
+
+** Named commands and configuration
+
+Emacs's naming refers to moving the displayed text, so =scroll-up= advances to
+later buffer text and =scroll-down= shows earlier text. From M-x/key invocation
+they page by a viewport minus two context rows. Wheel invocation uses the
+configured logical-line amount instead.
+
+#+begin_src til
+// Inside init(), with the existing options/configure pattern:
+mut config := tiled_options()
+config.scroll_bar = true
+config.mouse_wheel_lines = 3
+tiled_configure(config)
+
+// Existing defaults, freely rebindable:
+tiled_bind("text", "WheelUp", "scroll-down", true)
+tiled_bind("text", "WheelDown", "scroll-up", true)
+#+end_src
+
+Both settings validate with the candidate and apply live through
+=M-x reload-config=. Invalid step values preserve the previous working palette,
+commands and scrolling settings. Existing init files acquire defaults without
+rewriting their contents. View scroll offsets keep the current checkpoint format.
+
+** Implementation and references
+
+=src/text_scroll.til= provides pure geometry, drag mapping and a revision-keyed
+line index; =src/editor_scroll.til= owns point/viewport rules. The shared buffer
+indexes line starts once per text revision, so redisplay and deep scrolling do
+not scan from buffer start for every visible row. =src/editor_scroll_view.til=
+handles themed painting and per-frame pointer capture. There are no new native
+toolkit resources or GPU owners.
+
+Behavior was researched read-only in =.inspirations/emacs/lisp/mwheel.el=,
+=lisp/scroll-bar.el= and =src/window.c=. The wheel follows Emacs's pointer-pane,
+focus restoration and point-at-visible-boundary behavior. Tiled's explicit
+auto-hide-when-fitting rule is the requested policy: Emacs/toolkits can also
+display a full thumb when all content fits. No Emacs implementation was copied.
+
+#+begin_src sh
+./make.til
+til run --asan -o tmp/text_scroll -c tmp/text_scroll.c test/text_scroll.til
+til interpret test/text_scroll.til
+til run --asan -o tmp/scroll_keymap -c tmp/scroll_keymap.c test/scroll_keymap.til
+til run --asan -o tmp/scroll_config -c tmp/scroll_config.c test/scroll_config.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/text_scroll_gui -c tmp/text_scroll_gui.c test/text_scroll_gui.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/scroll_reload_gui -c tmp/scroll_reload_gui.c test/scroll_reload_gui.til
+#+end_src
+
+Model checks cover empty/fit/overflow files, UTF-8 indices, exact thumb ends,
+page math, marks, view/focus isolation, zoom/resize and shortening the buffer.
+GUI checks exercise real wheel events, mixed modifier bursts, rail pixels,
+page clicks, outside dragging, toggling/auto-hiding, reload rollback and an
+empty application compiler PATH. The relocated-install driver repeats live
+scroll-setting checks after private compiler/SDK/build inputs are removed.
+See [[file:../issues/fixed/67.org][#67]] for the verification record.

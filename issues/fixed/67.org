@@ -1,0 +1,94 @@
+# priority: medium
+# category: features
+** FIXED #67 Add Emacs-style text wheel scrolling and optional proportional scroll bars
+
+Resolution:
+- Inspected the requested Emacs inspiration read-only (mwheel.el, scroll-bar.el,
+  window.c). Implemented Tiled behavior independently: pointer-pane wheel
+  scrolling without keyboard pane-focus changes; point stays unless it leaves
+  visible rows, then moves to the nearest boundary row start. Transient marks
+  clear on point movement; explicit anchors survive. No text/dirty/undo changes.
+- Added ordinary text/image-source WheelUp/Down bindings, near-page named
+  scroll-up/down commands, configurable one-line default wheel amount and
+  fractional/burst aggregation keyed by the existing identity/direction state.
+  User bindings and Ctrl-wheel zoom keep their dispatcher priority. Scroll
+  geometry ensures a newly zoomed font size exists even within one input burst.
+- Added optional right bars with proportional visible/total-row thumbs,
+  minimum usable pixel size, exact end mapping, two-row-context track page
+  clicks and grab-offset thumb dragging beyond the rail. Per-frame drag state
+  consumes pointer input without selecting text or changing pane focus; it
+  cancels on release/focus loss/prompt/prefix/key input, hidden/changed geometry,
+  text changes and invalid view/buffer identities.
+- Added scroll_bar (true) and mouse_wheel_lines (1, range 1..100) snapshots,
+  native validation, reload adoption and scroll-bar-mode. Bar width is reserved
+  only for overflowing enabled text panes and shared by drawing/hit testing.
+  Images/terminals retain their own content routing; prompts/prefixes block it.
+- Added buffer-shared revision-keyed line indices for indexed row lookup and
+  deep text painting. Cache/drag state is runtime-only; existing per-view scroll
+  offsets keep their current session encoding. Model resize/edit/zoom clamping
+  does not depend on machine-specific monitor or pixel placement policy.
+- Added the live scroll-setting GUI driver to relocated-install verification.
+  Public configuration/keymap/scrolling documentation describes the requested
+  auto-hide policy and the difference from Emacs/toolkit full-thumb behavior.
+
+Verification (installed Til 0.0.1-0fafe1c4e, matching SDK, default compact C):
+- ./make.til built both hosts and matching libraries/bindings.
+- text_scroll passed ASAN and interpreted checks: UTF-8/CRLF/trailing-newline
+  indices, empty/fit/overflow/tiny geometry, exact thumb/drag ends and paging,
+  point/mark clamping, no edits/undo, split/focus isolation, zoom/resize, text
+  shortening and fractional/direction/zoom wheel accumulation.
+- scroll_keymap passed ASAN and interpreted checks for text/source defaults,
+  modifiers/zoom, user overrides and contextual named-command discovery.
+  scroll_config passed ASAN candidate validation/adoption and invalid-step rollback.
+- Real text_scroll_gui passed wheel directions/bursts over an unfocused split,
+  unchanged keyboard focus/text hash/undo, Alt override, prompt blocking,
+  Ctrl-wheel zoom, same-burst zoom/plain-scroll font geometry, page clicks,
+  outside dragging to exact EOF/BOF, mode toggling and auto-hide on a short file.
+- Real scroll_reload_gui passed configured steps, live hide/show, invalid-init
+  rollback of callbacks/settings, named page scrolling and point visibility
+  with empty application compiler PATH. Reload synchronization waits for the
+  fresh callback generation rather than assuming fixed VM evaluation latency.
+- Existing session_model, config_reload_model and live_buffers_model passed
+  ASAN. Existing zoom (including image/source/input remapping), shared frames
+  and Unicode GUI checks passed with the indexed renderer and rail clipping.
+- install_gui passed both relocated applications after deleting private compiler/
+  SDK/build inputs, including the new scrolling/reload driver, line editing,
+  theme reload, runtime registration, Unicode/undo/SVG and shell preservation.
+- No personal config/checkpoints or reference/compiler sources were changed.
+  Logs/artifacts are under tmp/text_scroll*, tmp/scroll_* and tmp/scroll_install_gui*.
+- ./make.til summary and git diff --check passed.
+
+Original implementation contract:
+
+Reference analysis (read-only .inspirations/emacs): lisp/mwheel.el uses the pane
+under the pointer and restores selection/focus; this checkout's default is one
+line per wheel unit. src/window.c keeps point unless it leaves the window, then
+moves it to a visible boundary. lisp/scroll-bar.el provides proportional thumbs,
+dragging and toolkit page clicks. Emacs permits bars even for fitting buffers;
+Tiled's requested policy explicitly auto-hides when the whole buffer fits.
+No Emacs implementation code is copied or generated for that repository.
+
+Implement plain vertical wheel bindings for text/image-source views, with
+mouse_wheel_lines (default 1, 1..100) and existing user overrides/Ctrl-wheel zoom.
+Fractional/burst input accumulates per view/buffer/direction/command, preserving
+keyboard pane focus. Scroll clamping moves point only if it would leave the
+visible rows, to the nearest visible row start. Transient selections deactivate
+when point moves; explicit marks retain their anchor. Scrolling has no text,
+dirty-state or undo effect and remains per-view across splits/tabs/frames.
+
+Add scroll_bar (default true) and scroll-bar-mode. The right bar appears only
+for overflowing text, with a thumb proportional to visible/total logical rows.
+Left track clicks page with two rows of context; left thumb dragging uses its
+grab offset and clamps to exact ends. It consumes mouse input without selecting
+text or switching pane focus. Disable/hide, changed buffer/text or invalidated
+drag targets cancel dragging. Reserve rail width consistently in draw/hit test.
+
+Use shared line-index/revision caching and pure viewport geometry. Honor text
+zoom, clipping, small views, file ends and resize. Prompt/prefix/read-key input,
+images and terminal input retain their existing routing. Startup/reload validate
+settings and apply them live, with no checkpoint-format change.
+
+- [X] Inspect Emacs sources and document the behavioral contract.
+- [X] Implement model, wheel routing, bar input/drawing and settings.
+- [X] Verify model, GUI, focus/selection, zoom/override/prompt and relocation.
+- [X] Update public documentation, close issue and commit tested changes.

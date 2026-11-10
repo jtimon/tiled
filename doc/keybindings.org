@@ -247,6 +247,13 @@ whole lines, keep the region for repetition and form one undo step each.
 Terminal Tab forwarding, prompt completion and Ctrl+Tab layout switching retain
 their contextual bindings.
 
+[[file:scrolling.org][Text scrolling]] adds =scroll-up= (later text), =scroll-down= (earlier text)
+and =scroll-bar-mode=. Plain WheelDown/WheelUp bind to the first two in text
+panes without changing keyboard pane focus. Named invocation pages with two
+context rows; the wheel uses =mouse_wheel_lines=. Ctrl-wheel retains zoom, and
+user bindings override the defaults. =scroll-bar-mode= toggles the optional bars
+from Tiled text/image/terminal contexts; bars themselves only appear on long text.
+
 - Both hosts: =execute-command=, =describe-key=, =session-save=, =copy=, =paste=, =cancel-selection=, =scroll-page-up=,
   =scroll-page-down=, =forward-key=, =ignore=, =cancel= and =quit=.
 - Tab commands in both hosts: =new-tab=, =close-tab=, =next-tab=, =previous-tab=,

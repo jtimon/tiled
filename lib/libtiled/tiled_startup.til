@@ -24,6 +24,8 @@ TiledSettings := struct {
     tab_bar_show : I64 = -1
     auto_revert := false
     auto_revert_interval_ms : I64 = 5000
+    scroll_bar := true
+    mouse_wheel_lines: I64 = 1
     session : TiledSessionSettings
 }
 TiledBinding := struct { map := ""; keys := ""; command := ""; repeat := false; remove := false }

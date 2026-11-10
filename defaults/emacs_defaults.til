@@ -45,6 +45,9 @@ apply_editor_defaults := proc() {
     tiled_bind("text", "Tab", "indent", true)
     tiled_bind("text", "S-Tab", "dedent", true)
     tiled_bind("text", "M-;", "comment-toggle", true)
+    // Emacs scroll-up moves the viewport toward later buffer text.
+    tiled_bind("text", "WheelUp", "scroll-down", true)
+    tiled_bind("text", "WheelDown", "scroll-up", true)
     tiled_bind("text", "M-d", "kill-word", true)
     tiled_bind("text", "M-Backspace", "backward-kill-word", true)
     tiled_bind("text", "C-Delete", "kill-word", true)

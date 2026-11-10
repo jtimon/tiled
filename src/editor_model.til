@@ -9,6 +9,7 @@ import("text_motion")
 import("kill_ring")
 import("file_modes")
 import("editing_policy")
+import("text_scroll")
 
 // Buffers own text or reference host-owned terminals. Leaves own views;
 // branches own layout decisions, never native terminal resources.
@@ -20,6 +21,7 @@ EditorBuffer := struct {
     text_revision: I64 = 0
     syntax := BufferSyntax()
     editing := BufferEditing()
+    lines := TextLineIndex()
     dirty := false
     disk_text := ""
     label := ""

@@ -16,6 +16,13 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- [[file:../issues/fixed/67.org][#67]] adds Emacs-referenced wheel scrolling in the hovered text pane and
+  optional proportional right scroll bars that hide for fitting buffers. Page
+  clicks/dragging preserve keyboard pane focus; point moves only at viewport
+  boundaries. Shared revision-keyed line indices avoid repeated buffer-start
+  scans for visible rows. Native/VM settings reload, keymaps, fractional/burst input,
+  zoom/prompt isolation, pure/ASAN models and real/relocated GUI checks pass.
+
 - Tiled defaults to til-dark, supplies til-light and reloads valid theme data
   transactionally across every frame. One SDK-derived schema serves native and
   VM data, without a runtime compiler. Shared buffers cache byte spans by text

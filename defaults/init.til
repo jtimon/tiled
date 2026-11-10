@@ -35,6 +35,10 @@ init := proc() {
     // Relative to this init file. Change to themes/til-light.til and reload-config.
     // Empty selects the bundled dark source instead of the editable user copy.
     config.theme_path = "themes/til-dark.til"
+    // Vertical bars auto-hide when the buffer fits; M-x scroll-bar-mode toggles.
+    config.scroll_bar = true
+    // Logical lines per wheel unit; Ctrl-wheel still changes text/image scale.
+    config.mouse_wheel_lines = 1
     // One frame-wide bar of window layouts, like Emacs tab-bar-mode.
     config.tabs_visible = false
     // -1: auto-enable on tab creation; -2: never show; 0: always; 1: only multiple tabs.

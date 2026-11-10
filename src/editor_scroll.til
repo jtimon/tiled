@@ -1,0 +1,35 @@
+mode lib
+import("editor_model")
+
+editor_scroll_geometry := func(mut editor: EditorState, index: USize, line_h: I32, ui_line_h: I32, enabled: Bool) returns TextScrollGeometry {
+    ref node: EditorNode = editor.nodes[index]; ref mut buffer: EditorBuffer = editor.buffers[node.view.buffer]
+    buffer.lines.update(buffer.text, buffer.text_revision)
+    ref rect: EditorRect = node.rect
+    return text_scroll_geometry(rect.x, rect.y, rect.width, rect.height, line_h, ui_line_h + 8,
+        buffer.lines.starts.len().to_i64(), node.view.scroll_y.cast(I64), enabled)
+}
+editor_scroll_to := func(mut editor: EditorState, index: USize, top: I64, line_h: I32, ui_line_h: I32, enabled: Bool) returns Bool {
+    geometry := editor_scroll_geometry(editor, index, line_h, ui_line_h, enabled)
+    ref mut view: EditorView = editor.nodes[index].view; ref buffer: EditorBuffer = editor.buffers[view.buffer]
+    editor.edit_boundary()
+    previous := view.scroll_y; before := view.cursor
+    view.scroll_y = text_scroll_bound(top, 0, geometry.max_top).to_i32()
+    row := buffer.lines.row(view.cursor); first := view.scroll_y.cast(I64); last := first + geometry.visible_rows.cast(I64) - 1
+    if row < first { view.cursor = buffer.lines.starts[first.to_usize()] }
+    else if row > last { view.cursor = buffer.lines.starts[last.to_usize()] }
+    if view.cursor != before && !view.mark_explicit { view.clear_mark() }
+    view.dragging = false
+    return previous != view.scroll_y || before != view.cursor
+}
+editor_scroll_rows := func(mut editor: EditorState, index: USize, rows: I64, line_h: I32, ui_line_h: I32, enabled: Bool) returns Bool {
+    return editor_scroll_to(editor, index, editor.nodes[index].view.scroll_y.cast(I64) + rows, line_h, ui_line_h, enabled)
+}
+editor_scroll_prepare := func(mut editor: EditorState, index: USize, line_h: I32, ui_line_h: I32, enabled: Bool) returns TextScrollGeometry {
+    g := editor_scroll_geometry(editor, index, line_h, ui_line_h, enabled)
+    ref mut view: EditorView = editor.nodes[index].view; ref buffer: EditorBuffer = editor.buffers[view.buffer]
+    row := buffer.lines.row(view.cursor); mut top := g.top
+    if row < top { top = row.clone() }
+    if row >= top + g.visible_rows.cast(I64) { top = row - g.visible_rows.cast(I64) + 1 }
+    view.scroll_y = text_scroll_bound(top, 0, g.max_top).to_i32()
+    return editor_scroll_geometry(editor, index, line_h, ui_line_h, enabled)
+}

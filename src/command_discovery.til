@@ -40,7 +40,7 @@ namespace:
             for frame : Str in array(Str, "switch-to-buffer-other-frame", "make-frame-command", "delete-frame", "other-frame") { if frame == name { return true } }
             for tab : Str in array(Str, "tab-bar-mode", "tab-new", "tab-close", "tab-next", "tab-previous", "tab-duplicate", "tab-close-other", "tab-recent", "tab-last", "tab-rename", "tab-switch", "new-draft") { if tab == name { return true } }
             for common : Str in array(Str, "find-file", "switch-buffer", "list-buffers", "kill-buffer", "new-terminal", "hide-tab",
-                "global-auto-revert-mode",
+                "global-auto-revert-mode", "scroll-bar-mode",
                 "list-sessions", "reload-config",
                 "split-below", "split-right", "other-view", "close-view", "only-view") { if common == name { return true } }
         }
@@ -54,7 +54,7 @@ namespace:
         }
         if d.editor_host && (name == "image-mode" || name == "image-toggle-display") { return true }
         for text : Str in array(Str, "save-buffer", "set-mark", "cut", "left", "right", "up", "down", "home", "end", "newline", "backspace", "delete",
-            "beginning-of-buffer", "end-of-buffer", "select-all", "goto-line", "indent", "dedent", "comment-toggle",
+            "beginning-of-buffer", "end-of-buffer", "select-all", "goto-line", "indent", "dedent", "comment-toggle", "scroll-up", "scroll-down",
             "forward-word", "backward-word", "forward-paragraph", "backward-paragraph",
             "kill-line", "kill-word", "backward-kill-word", "kill-region", "yank", "yank-pop",
             "isearch-forward", "isearch-backward",

@@ -23,6 +23,7 @@ import("editor_config")
 import("editor_reload_fonts")
 import("editor_frame_host")
 import("editor_line_editing")
+import("editor_scroll_view")
 
 link_c("editor_save.c")
 editor_write_file := ext_proc(path: I8, text: I8, shallow length: UPtr) returns shallow I32 {}
@@ -139,7 +140,7 @@ editor_clipboard := proc(mut editor: EditorState, command: Str, mut message: Str
     return false
 }
 
-editor_mouse_text := proc(mut editor: EditorState, fonts: EditorTextFonts, base: I32, ui_line_h: I32) {
+editor_mouse_text := proc(mut editor: EditorState, fonts: EditorTextFonts, base: I32, ui_line_h: I32, scroll_bar: Bool = true) {
     mouse := frame_mouse_position()
     for index : USize in editor.views() {
         ref mut node : EditorNode = editor.nodes[index]
@@ -151,16 +152,16 @@ editor_mouse_text := proc(mut editor: EditorState, fonts: EditorTextFonts, base:
         ref font : Font = fonts.slots[slot_index.to_usize()].text.font
         line_h := text_line_height(font, size)
         tab_width := buffer.editing.indent_width.to_i32()
+        geometry := editor_scroll_geometry(editor, index, line_h, ui_line_h, scroll_bar)
         rect := node.rect.clone()
-        inside := mouse.x >= rect.x.to_f32() && mouse.x < (rect.x + rect.width).to_f32() &&
-            mouse.y >= rect.y.to_f32() && mouse.y < (rect.y + rect.height - ui_line_h - 8).to_f32()
+        inside := mouse.x >= rect.x.to_f32() && mouse.x < (rect.x + rect.width - geometry.bar_width).to_f32() &&
+            mouse.y >= rect.y.to_f32() && mouse.y < (rect.y + geometry.body_height).to_f32()
         if !view.dragging && !(inside && frame_mouse_pressed(0)) { continue }
         editor.edit_boundary()
-        lines := buffer.text.split("\n")
-        gutter := editor_text_width(font, lines.len().to_str(), size) + 20
-        row := terminal_bound(((mouse.y.to_i64() - rect.y.cast(I64) - 8) / line_h.cast(I64)) + view.scroll_y.cast(I64), 0, lines.len().to_i64() - 1)
-        start := text_row_start(buffer.text, row.to_i32())
-        end := text_line_end(buffer.text, start)
+        gutter := editor_text_width(font, buffer.lines.starts.len().to_str(), size) + 20
+        row := terminal_bound(((mouse.y.to_i64() - rect.y.cast(I64) - 8) / line_h.cast(I64)) + view.scroll_y.cast(I64), 0, buffer.lines.starts.len().to_i64() - 1)
+        start := buffer.lines.starts[row.to_usize()].clone()
+        end := buffer.lines.end(buffer.text, row.to_usize())
         px := mouse.x.to_i64().to_i32() - rect.x - gutter + view.scroll_x
         mut pos := start
         while pos < end {
@@ -179,7 +180,7 @@ editor_mouse_text := proc(mut editor: EditorState, fonts: EditorTextFonts, base:
 }
 
 editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size: I32, line_h: I32,
-                        ui_font: Font, ui_size: I32, ui_line_h: I32, palette: ResolvedTheme, input_active: Bool = true) {
+                        ui_font: Font, ui_size: I32, ui_line_h: I32, palette: ResolvedTheme, input_active: Bool = true, scroll_bar: Bool = true) {
     ref mut node : EditorNode = editor.nodes[index]
     ref mut view : EditorView = node.view
     ref mut buffer : EditorBuffer = editor.buffers[view.buffer]
@@ -191,22 +192,17 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     DrawRectangle(rect.x, rect.y, rect.width, rect.height, theme_ink(palette, "background"))
     active := index == editor.focused && input_active
     mode_h := ui_line_h + 8
-    mut text_h := rect.height - mode_h
-    if text_h < 0 { text_h = 0 }
-    mut visible := (text_h - 8) / line_h
-    if visible < 1 { visible = 1 }
-    lines := buffer.text.split("\n")
-    cursor_row := text_row(buffer.text, view.cursor)
+    geometry := editor_scroll_prepare(editor, index, line_h, ui_line_h, scroll_bar)
+    text_h := geometry.body_height; visible := geometry.visible_rows
+    cursor_row := buffer.lines.row(view.cursor)
     start := text_line_start(buffer.text, view.cursor)
     column := view.cursor - start
     before_cursor := buffer.text.substr(start, column).clone()
     cursor_px := editor_text_width(font, before_cursor, size, tab_width)
-    gutter := editor_text_width(font, lines.len().to_str(), size) + 20
-    mut text_w := rect.width - gutter - 8
+    gutter := editor_text_width(font, buffer.lines.starts.len().to_str(), size) + 20
+    mut text_w := rect.width - gutter - geometry.bar_width - 8
     if text_w < 1 { text_w = 1 }
 
-    if cursor_row < view.scroll_y { view.scroll_y = cursor_row }
-    if cursor_row >= view.scroll_y + visible { view.scroll_y = cursor_row - visible + 1 }
     if cursor_px < view.scroll_x { view.scroll_x = cursor_px }
     if cursor_px >= view.scroll_x + text_w - 2 { view.scroll_x = cursor_px - text_w + 2 }
     if view.scroll_x < 0 { view.scroll_x = 0 }
@@ -216,8 +212,8 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     BeginScissorMode(rect.x, rect.y, rect.width, text_h)
     mut row : I32 = 0
     while row < visible {
-        line_index := view.scroll_y + row
-        if line_index < lines.len().to_i32() {
+        line_index := view.scroll_y.cast(I64) + row.cast(I64)
+        if line_index < buffer.lines.starts.len().to_i64() {
             number := (line_index + 1).to_str()
             editor_draw_text(font, number, rect.x + gutter - editor_text_width(font, number, size) - 10,
                 rect.y + 8 + row * line_h, size, theme_ink(palette, "comment"))
@@ -226,14 +222,15 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     }
     EndScissorMode()
 
-    if rect.width > gutter {
-        BeginScissorMode(rect.x + gutter, rect.y, rect.width - gutter, text_h)
+    if rect.width > gutter + geometry.bar_width {
+        BeginScissorMode(rect.x + gutter, rect.y, rect.width - gutter - geometry.bar_width, text_h)
         row = 0
         while row < visible {
-            line_index := view.scroll_y + row
-            if line_index < lines.len().to_i32() {
-                ref line : Str = lines[line_index.to_usize()]
-                line_start := text_row_start(buffer.text, line_index)
+            line_index := view.scroll_y.cast(I64) + row.cast(I64)
+            if line_index < buffer.lines.starts.len().to_i64() {
+                line_start := buffer.lines.starts[line_index.to_usize()].clone()
+                line_end := buffer.lines.end(buffer.text, line_index.to_usize())
+                line := buffer.text.substr(line_start, line_end - line_start)
                 y := rect.y + 8 + row * line_h
                 if view.selected() {
                     lo := view.selection_start(); hi := view.selection_end()
@@ -258,6 +255,8 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
         }
         EndScissorMode()
     }
+
+    editor_draw_scroll_bar(geometry, palette)
 
     sy := rect.y + text_h
     BeginScissorMode(rect.x, rect.y, rect.width, rect.height)
@@ -331,6 +330,7 @@ start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCom
 }
 
 start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuestCommands, mut loader: TiledConfiguration, args: ..Str) {
+    if config.mouse_wheel_lines < 1 || config.mouse_wheel_lines > 100 { panic("mouse_wheel_lines must be from 1 to 100") }
     if config.theme.colors.len() == 0 {
         mut error := ""; config.theme = configured_theme(tiled_sdk_path(), config.theme_path, loader.path, error)
         if error.len() > 0 { panic(error) }
@@ -473,8 +473,15 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
         mut top : I32 = 0; if editor.tab_bar_visible() { top = line_h + 8 }
         mut area := EditorRect(y = top, width = width, height = height - footer_h - top)
         editor.arrange(editor.root(), area)
+        text_fonts.sync(editor, font_path, font_size)
+        mut scroll_mouse := false
+        if mouse_input {
+            if input_allowed && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && key_state.pending.len() == 0 {
+                scroll_mouse = editor_scroll_mouse(editor, text_fonts, font_size, line_h, config.scroll_bar, ui.scroll_drag)
+            } else { ui.scroll_drag.active = false }
+        }
         mut mouse_command := ""
-        if mouse_input && input_allowed && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active {
+        if mouse_input && input_allowed && !scroll_mouse && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active {
             mouse := frame_mouse_position()
             if editor.tab_bar_visible() {
                 hit := tab_bar_event(editor.tab_order, editor.current_tab, 0, 0, width, line_h + 8,
@@ -511,13 +518,12 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
         if discovery.active() { key_owner = format(key_owner, ":discovery") }
         key_state.context(key_owner)
         if had_prefix && key_state.pending.len() == 0 { status_msg = ""; status_timer = 0 }
-        text_fonts.sync(editor, font_path, font_size)
-        if mouse_input && input_allowed && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && key_state.pending.len() == 0 {
+        if mouse_input && input_allowed && !scroll_mouse && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && key_state.pending.len() == 0 {
             terminals.mouse(editor, line_h + 8)
-            editor_mouse_text(editor, text_fonts, font_size, line_h)
+            editor_mouse_text(editor, text_fonts, font_size, line_h, config.scroll_bar)
         }
         if mouse_input && frame_mouse_pressed(0) { session.activity(); key_state.adjusting = false }
-        if mouse_input && input_allowed && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && key_state.pending.len() == 0 {
+        if mouse_input && input_allowed && !scroll_mouse && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && key_state.pending.len() == 0 {
             images.mouse(editor, line_h, 0)
         }
         mut wheel_left : I64 = 0
@@ -525,6 +531,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
         mut wheel_node : I64 = 0
         mut wheel_buffer : I64 = 0
         mut wheel_command := ""
+        mut wheel_scroll_rows: I64 = 0
         mut quit := false
         mut mods : I32 = 0
         mut action : I32 = 0
@@ -532,12 +539,12 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
         if mouse_command.len() > 0 { action = 5 } else { key = window_next_event(mods, action) }
         while key > 0 {
             if action == 8 {
-                if mods == 0 { key_state.cancel(); wheel_steps.owner = "" }
+                if mods == 0 { key_state.cancel(); wheel_steps.owner = ""; ui.scroll_drag.active = false }
                 else { editor.select_frame(frame_id) }
                 key = window_next_event(mods, action); continue
             }
             session.activity()
-            if action != 6 && action != 7 && (key < 340 || key > 347) { wheel_steps.owner = "" }
+            if action != 6 && action != 7 && (key < 340 || key > 347) { wheel_steps.owner = ""; ui.scroll_drag.active = false }
             pointer := action == 6 || action == 7
             original_focus := editor.focused
             original_frame := editor.current_frame
@@ -550,7 +557,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 if amount == 0 { amount = dx }
                 key = 1000; if amount < 0 { key = 1001 }
                 if !discovery.reading {
-                    if amount == 0 || prompt.mini.active || exit_prompt.mini.active || discovery.active() || undo_prompt.mini.active || key_state.pending.len() > 0 {
+                    if amount == 0 || ui.scroll_drag.active || prompt.mini.active || exit_prompt.mini.active || discovery.active() || undo_prompt.mini.active || key_state.pending.len() > 0 {
                         wheel_steps.owner = ""; key = window_next_event(mods, action); continue
                     }
                     target := editor_pointer_view(editor, x, y, line_h)
@@ -572,11 +579,20 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                         if context == "image" {
                             ref mut image_view : EditorView = editor.nodes[wheel_target].view
                             image_view.image.y = image_view.image.y - amount * 40.0
-                        } else { terminals.wheel(editor, (amount * 3).to_i64(), x, y, line_h + 8) }
+                        } else if buffer.terminal >= 0 { terminals.wheel(editor, (amount * 3).to_i64(), x, y, line_h + 8) }
                         key = window_next_event(mods, action); continue
                     }
                     wheel_command = config.commands.keys.bindings[found.to_usize()].command.clone()
-                    count := wheel_steps.take(format(node.session_id.to_str(), ":", buffer.session_id.to_str(), ":", key.to_str(), ":", mods.to_str(), ":", wheel_command), amount)
+                    owner := format(node.session_id.to_str(), ":", buffer.session_id.to_str(), ":", key.to_str(), ":", mods.to_str(), ":", wheel_command)
+                    mut count: I64 = 0; wheel_scroll_rows = 0
+                    if (context == "text" || context == "image-source") && (wheel_command == "scroll-up" || wheel_command == "scroll-down") {
+                        if dy == 0 { wheel_steps.owner = ""; key = window_next_event(mods, action); continue }
+                        size := buffer.text_scale.pixels(font_size.cast(I64)); slot := text_fonts.ensure(font_path, size)
+                        content_h := text_line_height(text_fonts.slots[slot].text.font, size)
+                        g := editor_scroll_geometry(editor, wheel_target, content_h, line_h, config.scroll_bar)
+                        wheel_scroll_rows = wheel_steps.take(owner, amount * config.mouse_wheel_lines.to_f32(), g.total_rows.to_f32())
+                        if wheel_scroll_rows > 0 { count = 1 }
+                    } else { count = wheel_steps.take(owner, amount) }
                     if count == 0 { key = window_next_event(mods, action); continue }
                     wheel_left = count - 1; wheel_node = node.session_id; wheel_buffer = buffer.session_id
                     editor.focused = wheel_target
@@ -738,6 +754,11 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     status_timer = 10000
                 } else if command == "save-buffer" { save = true }
                 else if command == "global-auto-revert-mode" { status_msg = auto_revert.toggle_global() }
+                else if command == "scroll-bar-mode" {
+                    config.scroll_bar = !config.scroll_bar
+                    status_msg = "Scroll bars disabled"; if config.scroll_bar { status_msg = "Scroll bars enabled when needed" }
+                    for i in 0..frame_ui.len() { ref mut other_ui: EditorFrameUI = frame_ui[i]; other_ui.scroll_drag.active = false }
+                }
                 else if command == "toggle-tabs" || command == "tab-bar-mode" {
                     editor.tabs_visible = !editor.tabs_visible
                     status_msg = "Tab bar mode disabled"; if editor.tabs_visible { status_msg = "Tab bar mode enabled" }
@@ -802,6 +823,14 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 } else if images.command(editor, command, status_msg) {
                 } else if command == "auto-revert-mode" { status_msg = auto_revert.toggle_buffer(editor) }
                 else if image_view { status_msg = format("Unavailable in image view: ", command, "; F7 shows source") }
+                else if command == "scroll-up" || command == "scroll-down" {
+                    size := editor.buffers[current].text_scale.pixels(font_size.cast(I64)); slot := text_fonts.ensure(font_path, size)
+                    content_h := text_line_height(text_fonts.slots[slot].text.font, size)
+                    g := editor_scroll_geometry(editor, editor.focused, content_h, line_h, config.scroll_bar)
+                    mut rows := g.page(); if pointer { rows = wheel_scroll_rows.clone() }
+                    if command == "scroll-down" { rows = 0 - rows }
+                    editor_scroll_rows(editor, editor.focused, rows, content_h, line_h, config.scroll_bar)
+                }
                 else if editor_clipboard(editor, command, status_msg) {
                 } else if command == "undo" {
                     if !editor.undo_edit() { status_msg = "No earlier undo history" }
@@ -899,7 +928,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     size := editor.buffers[id].text_scale.pixels(font_size.cast(I64))
                     slot_index := text_fonts.index(size); assert(slot_index >= 0)
                     ref content_font : Font = text_fonts.slots[slot_index.to_usize()].text.font
-                    editor_draw_view(editor, index, content_font, size, text_line_height(content_font, size), font, font_size, line_h, config.theme, frame_id == editor.selected_frame)
+                    editor_draw_view(editor, index, content_font, size, text_line_height(content_font, size), font, font_size, line_h, config.theme, frame_id == editor.selected_frame, config.scroll_bar)
                 }
             }
             if editor.tab_bar_visible() {

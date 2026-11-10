@@ -1,0 +1,48 @@
+mode lib
+import("editor_scroll")
+import("editor_text_fonts")
+import("window_input")
+
+editor_scroll_mouse := proc(mut editor: EditorState, fonts: EditorTextFonts, base: I32, ui_line_h: I32, enabled: Bool, mut drag: ScrollDrag) returns Bool {
+    mouse := frame_mouse_position()
+    if drag.active {
+        if !enabled || drag.node >= editor.nodes.len() { drag.active = false; return true }
+        ref node: EditorNode = editor.nodes[drag.node]
+        if !node.alive || node.first >= 0 || node.session_id != drag.node_id || editor.buffers[node.view.buffer].session_id != drag.buffer_id { drag.active = false; return true }
+        ref buffer: EditorBuffer = editor.buffers[node.view.buffer]
+        size := buffer.text_scale.pixels(base.cast(I64)); slot := fonts.index(size); assert(slot >= 0)
+        line_h := text_line_height(fonts.slots[slot.to_usize()].text.font, size)
+        g := editor_scroll_geometry(editor, drag.node, line_h, ui_line_h, enabled)
+        if g.bar_width == 0 || g.track_height != drag.track_height || g.visible_rows != drag.visible_rows || buffer.text_revision != drag.revision { drag.active = false; return true }
+        if frame_mouse_down(0) { editor_scroll_to(editor, drag.node, g.dragged_top(mouse.y, drag.grab), line_h, ui_line_h, enabled) }
+        else { drag.active = false }
+        return true
+    }
+    if !enabled || !frame_mouse_pressed(0) { return false }
+    for index: USize in editor.views() {
+        ref node: EditorNode = editor.nodes[index]; ref buffer: EditorBuffer = editor.buffers[node.view.buffer]
+        if buffer.terminal >= 0 || node.view.image.showing(buffer.filename) { continue }
+        size := buffer.text_scale.pixels(base.cast(I64)); slot := fonts.index(size); assert(slot >= 0)
+        line_h := text_line_height(fonts.slots[slot.to_usize()].text.font, size)
+        g := editor_scroll_geometry(editor, index, line_h, ui_line_h, enabled)
+        if !g.rail(mouse.x, mouse.y) { continue }
+        if mouse.y >= g.thumb_y.to_f32() && mouse.y < (g.thumb_y + g.thumb_height).to_f32() {
+            drag.active = true; drag.node = index.clone(); drag.node_id = node.session_id; drag.buffer_id = buffer.session_id
+            drag.revision = buffer.text_revision; drag.track_height = g.track_height; drag.grab = mouse.y - g.thumb_y.to_f32()
+            drag.visible_rows = g.visible_rows
+            editor.edit_boundary()
+        } else {
+            mut rows := g.page(); if mouse.y < g.thumb_y.to_f32() { rows = 0 - rows }
+            editor_scroll_rows(editor, index, rows, line_h, ui_line_h, enabled)
+        }
+        return true
+    }
+    return false
+}
+editor_draw_scroll_bar := proc(g: TextScrollGeometry, palette: ResolvedTheme) {
+    if g.bar_width == 0 { return }
+    BeginScissorMode(g.track_x, g.track_y, g.bar_width, g.track_height)
+    DrawRectangle(g.track_x, g.track_y, g.bar_width, g.track_height, theme_ink(palette, "highlight"))
+    DrawRectangle(g.track_x + 2, g.thumb_y, g.bar_width - 4, g.thumb_height, theme_ink(palette, "comment"))
+    EndScissorMode()
+}

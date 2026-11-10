@@ -45,10 +45,11 @@ WheelSteps := struct {
     owner := ""
     remainder : F32 = 0.0
 namespace:
-    take := func(mut steps: WheelSteps, owner: Str, amount: F32) returns I64 {
+    take := func(mut steps: WheelSteps, owner: Str, amount: F32, limit: F32 = 32.0) returns I64 {
         if steps.owner != owner { steps.owner = owner.clone(); steps.remainder = 0.0 }
         steps.remainder = steps.remainder + amount
-        if steps.remainder > 32.0 { steps.remainder = 32.0 }; if steps.remainder < -32.0 { steps.remainder = -32.0 }
+        mut negative: F32 = 0.0; negative = negative - limit
+        if steps.remainder > limit { steps.remainder = limit }; if steps.remainder < negative { steps.remainder = negative }
         result := steps.remainder.to_i64()
         steps.remainder = steps.remainder - result.to_f32()
         if result < 0 { return 0 - result }

@@ -1,0 +1,63 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+
+XMoveResizeWindow := ext_proc(display: Dynamic, shallow window: UPtr, shallow x: I32, shallow y: I32, shallow width: U32, shallow height: U32) returns shallow I32 {}
+XTestFakeMotionEvent := ext_proc(display: Dynamic, shallow screen: I32, shallow x: I32, shallow y: I32, shallow delay: UPtr) returns shallow I32 {}
+XTestFakeButtonEvent := ext_proc(display: Dynamic, shallow button: U32, shallow pressed: I32, shallow delay: UPtr) returns shallow I32 {}
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(85) }
+chord := proc(display: Dynamic, key: UPtr) { send(display, 65507, 1); tap(display, key); send(display, 65507, 0); sleep_ms(85) }
+mx := proc(display: Dynamic, text: Str) { send(display, 65513, 1); tap(display, 120); send(display, 65513, 0); type_text(display, text); sleep_ms(180) }
+configure := proc(home: Str, report: Str, font: Str, version: Str, enabled: Bool, lines: I64) {
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\nimport(\"std/file\")\n",
+        "probe := proc() throws TiledBufferError { h := tiled_current_buffer()?; s := tiled_buffer_selection(h)?; File.writefile(", fixture_quote(report), ", format(", fixture_quote(version), ", \"|\", s.start.to_str(), \"|\", tiled_buffer_text(h)?)) }\n",
+        "init := proc() { mut c := tiled_options(); c.tile_left = false; c.width = 600; c.height = 420; c.font_size = 20; c.font_path = ", fixture_quote(font), "; c.session.enabled = false; c.scroll_bar = ", enabled.to_str(), "; c.mouse_wheel_lines = ", lines.to_str(), "; tiled_configure(c); tiled_command(\"probe\", \"probe\"); tiled_bind(\"global\", \"F12\", \"probe\") }\n"))
+}
+wheel := proc(display: Dynamic) {
+    XTestFakeMotionEvent(display, 0, 250, 80, 0); XTestFakeButtonEvent(display, 5, 1, 0); XTestFakeButtonEvent(display, 5, 0, 0); XFlush(display); sleep_ms(140)
+}
+probe := proc(app: Cmd, pid: I64, display: Dynamic, report: Str, version: Str, row: I64, text: Str) {
+    File.remove(report); tap(display, 65481)
+    expected := format(version, "|", (row * 8).to_str(), "|", text) // row NNN\n has eight bytes.
+    for _ in 0..150 { if File.exists(report) { if File.readfile(report) == expected { return } }; if app.poll() { break }; sleep_ms(50) }
+    require(app, pid, false, format("scroll config probe mismatch: ", version, " row ", row.to_str()))
+}
+rail_pixel := proc(display: Dynamic, window: UPtr, y: I32) returns UPtr {
+    sleep_ms(120); ref image: Dynamic = XGetImage(display, window, 589, y, 1, 1, 0xFFFFFF, 2); assert(!is_null(image))
+    value := XGetPixel(image, 0, 0).band(0xFFFFFF); XDestroyImage(image); return value
+}
+main := proc(args: ..Str) {
+    mut binary := "./bin/tiled"; if args.len() > 0 { binary = args[0].clone() }
+    home := format(get_cwd_str(), "/tmp/scroll-reload-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+    report := format(home, "/report"); path := format(home, "/scroll.txt")
+    mut text := Str.with_capacity(1024)
+    for i in 0..100 {
+        mut n := i.to_str(); while n.len() < 3 { n = format("0", n) }; text.push_str(format("row ", n, "\n"))
+    }
+    File.writefile(path, text)
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked(); font := query.out()
+    configure(home, report, font, "A", true, 1)
+    app := Cmd.new(binary, path); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "")
+    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout(); pid := app.start(); window := wait_window(app, pid, "Tiled - scroll.txt")
+    display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str)
+    XMoveResizeWindow(display, window, 0, 0, 600, 420); XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(150)
+    assert(rail_pixel(display, window, 20) == 0x969896)
+    wheel(display); wheel(display); probe(app, pid, display, report, "A", 2, text)
+    configure(home, report, font, "B", false, 3); mx(display, "reload-config")
+    assert(rail_pixel(display, window, 170) == 0x1d1f21)
+    wheel(display); probe(app, pid, display, report, "B", 5, text)
+    configure(home, report, font, "BAD", true, 0); mx(display, "reload-config"); sleep_ms(250)
+    assert(rail_pixel(display, window, 170) == 0x1d1f21)
+    wheel(display); probe(app, pid, display, report, "B", 8, text)
+    configure(home, report, font, "C", true, 2); mx(display, "reload-config")
+    probe(app, pid, display, report, "C", 8, text)
+    assert(rail_pixel(display, window, 170) != 0x1d1f21)
+    wheel(display); probe(app, pid, display, report, "C", 10, text)
+    chord(display, 65360); probe(app, pid, display, report, "C", 0, text)
+    assert(rail_pixel(display, window, 20) == 0x969896)
+    mx(display, "scroll-up"); probe(app, pid, display, report, "C", 11, text)
+    mx(display, "scroll-down"); probe(app, pid, display, report, "C", 11, text)
+    assert(rail_pixel(display, window, 20) == 0x969896)
+    close_app(app, pid, display, window); XCloseDisplay(display); assert(File.readfile(path) == text)
+    println("PASS: configured wheel steps, named page scrolling, optional bar reload, invalid-setting rollback and cursor visibility with empty compiler PATH")
+}

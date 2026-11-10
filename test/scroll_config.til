@@ -1,0 +1,21 @@
+mode gui
+import("../src/tiled_init")
+
+main := proc() {
+    root := format(get_cwd_str(), "/tmp/scroll-config-", process_id().to_str()); assert(mkdir_p(root) == 0)
+    path := format(root, "/init.til")
+    File.writefile(path, "mode lib\ninit := proc() { mut c := tiled_options(); c.scroll_bar = false; c.mouse_wheel_lines = 3; tiled_configure(c) }\n")
+    mut loader := TiledConfiguration(path = path.clone(), sdk = TILED_SDK); mut config := TiledConfig(); mut guests := EditorGuestCommands()
+    mut candidate := loader.prepare(); if candidate.error.is_some() { panic(candidate.error.unwrap().to_str()) }
+    loader.adopt(config, guests, own candidate); assert(!config.scroll_bar && config.mouse_wheel_lines == 3)
+    for width: I64 in array(I64, 0, 101) {
+        File.writefile(path, format("mode lib\ninit := proc() { mut c := tiled_options(); c.mouse_wheel_lines = ", width.to_str(), "; tiled_configure(c) }\n"))
+        rejected := loader.prepare(); assert(rejected.error.is_some() && rejected.error.unwrap().to_str().contains("mouse_wheel_lines"))
+        assert(!config.scroll_bar && config.mouse_wheel_lines == 3)
+    }
+    File.writefile(path, "mode lib\ninit := proc() { mut c := tiled_options(); c.scroll_bar = true; c.mouse_wheel_lines = 1; tiled_configure(c) }\n")
+    mut enabled := loader.prepare(); assert(enabled.error.is_none()); loader.adopt(config, guests, own enabled)
+    assert(config.scroll_bar && config.mouse_wheel_lines == 1)
+    own guests.delete(); own loader.delete()
+    println("PASS: scroll settings snapshots, valid live candidates and invalid wheel-step rollback")
+}

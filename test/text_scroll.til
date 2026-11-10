@@ -1,0 +1,61 @@
+mode cli
+import("../src/editor_scroll")
+
+main := proc() {
+    mut index := TextLineIndex(); index.update("a\r\n界\n", 0)
+    assert(index.starts.len() == 3 && index.starts[1] == 3 && index.starts[2] == 7)
+    assert(index.row(0) == 0 && index.row(5) == 1 && index.row(7) == 2)
+    assert(index.end("a\r\n界\n", 0) == 2)
+    index.update("a\r\n界\n", 0); assert(index.starts.len() == 3)
+    index.update("", 1); assert(index.starts.len() == 1 && index.starts[0] == 0)
+    for rows in 1..11 {
+        g := text_scroll_geometry(10, 20, 300, 236, 20, 28, rows, 999, true)
+        assert(g.visible_rows == 10 && g.bar_width == 0 && g.top == 0)
+    }
+    g := text_scroll_geometry(10, 20, 300, 236, 20, 28, 100, 0, true)
+    assert(g.visible_rows == 10 && g.max_top == 90 && g.bar_width == 14 && g.track_height == 200 && g.thumb_height == 20 && g.thumb_y == 28)
+    assert(g.page() == 8 && g.rail(300.0, 100.0) && !g.rail(280.0, 100.0))
+    assert(g.dragged_top(28.0, 0.0) == 0 && g.dragged_top(208.0, 0.0) == 90 && g.dragged_top(999.0, 0.0) == 90)
+    middle := text_scroll_geometry(10, 20, 300, 236, 20, 28, 100, 45, true)
+    assert(middle.thumb_y == 118 && middle.dragged_top(123.0, 5.0) == 45)
+    whole := text_scroll_geometry(0, 0, 300, 236, 20, 28, 20, 999, true)
+    assert(whole.thumb_height == 100 && whole.top == 10 && whole.thumb_y + whole.thumb_height == whole.track_y + whole.track_height)
+    assert(text_scroll_geometry(0, 0, 300, 236, 20, 28, 100, 0, false).bar_width == 0)
+    assert(text_scroll_geometry(0, 0, 5, 20, 20, 28, 100, 0, true).bar_width == 0)
+    mut text := Str.with_capacity(2048)
+    for i in 0..100 { text.push_str(format("é界é row ", i.to_str(), "\n")) }
+    mut editor := EditorState.new("a.til", text); editor.arrange(0, EditorRect(width = 600, height = 236))
+    assert(editor_scroll_rows(editor, 0, 3, 20, 20, true))
+    assert(editor.nodes[0].view.scroll_y == 3 && editor.buffers[0].lines.row(editor.nodes[0].view.cursor) == 3)
+    { ref mut view: EditorView = editor.nodes[0].view; view.cursor = editor.buffers[0].lines.starts[6] + 5; view.mark = 0; view.mark_active = true }
+    before := editor.nodes[0].view.cursor
+    editor_scroll_rows(editor, 0, 1, 20, 20, true)
+    assert(editor.nodes[0].view.cursor == before && editor.nodes[0].view.selected())
+    editor_scroll_to(editor, 0, 30, 20, 20, true)
+    assert(editor.buffers[0].lines.row(editor.nodes[0].view.cursor) == 30 && !editor.nodes[0].view.mark_active)
+    { ref mut view: EditorView = editor.nodes[0].view; view.mark_active = true; view.mark_explicit = true; view.mark = 0 }
+    editor_scroll_rows(editor, 0, 10, 20, 20, true)
+    assert(editor.nodes[0].view.mark == 0 && editor.nodes[0].view.mark_explicit && editor.nodes[0].view.selected())
+    editor_scroll_to(editor, 0, 9999, 20, 20, true)
+    max_top := editor.nodes[0].view.scroll_y
+    assert(max_top == 91 && !editor_scroll_rows(editor, 0, 100, 20, 20, true))
+    assert(!editor.buffers[0].dirty && editor.buffers[0].undo.nodes.len() == 0)
+    assert(editor.split(true, 100, 100)); editor.arrange(0, EditorRect(width = 600, height = 236))
+    focused := editor.focused; mut other: USize = 0
+    for id: USize in editor.views() { if id != focused { other = id.clone() } }
+    original := editor.nodes[focused].view.scroll_y
+    editor_scroll_to(editor, other, 0, 20, 20, true)
+    assert(editor.focused == focused && editor.nodes[focused].view.scroll_y == original && editor.nodes[other].view.scroll_y == 0)
+    { ref mut view: EditorView = editor.nodes[other].view; view.cursor = editor.buffers[0].lines.starts[50].clone() }
+    synced := editor_scroll_prepare(editor, other, 20, 20, true); assert(synced.top == 41)
+    editor_scroll_prepare(editor, other, 40, 20, true); assert(editor.nodes[other].view.scroll_y == 46)
+    editor.select_all(); editor.insert("short")
+    resized := editor_scroll_prepare(editor, other, 20, 20, true)
+    assert(resized.bar_width == 0 && resized.top == 0 && editor.buffers[0].lines.starts.len() == 1)
+    mut steps := WheelSteps()
+    for _ in 0..3 { assert(steps.take("scroll-down", 0.25, 1000.0) == 0) }
+    assert(steps.take("scroll-down", 0.25, 1000.0) == 1)
+    assert(steps.take("scroll-up", -1.5, 1000.0) == 1 && steps.take("scroll-up", -1.5, 1000.0) == 2)
+    assert(steps.take("zoom", 99.0) == 32)
+    println("PASS: cached UTF-8 line index, proportional/hidden geometry, exact drag ends, point/mark clamping, focus/view isolation, resize/zoom and fractional wheel state")
+}

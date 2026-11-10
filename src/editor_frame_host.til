@@ -114,6 +114,7 @@ EditorFrameUI := struct {
     exit_prompt := EditorExitPrompt()
     undo_prompt := UndoPrompt()
     wheel := WheelSteps()
+    scroll_drag := ScrollDrag()
 }
 
 editor_command_maps_changed := func(mut frames: Vec(EditorFrameUI), active: USize, mut keys: KeyState,

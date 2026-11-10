@@ -1,0 +1,84 @@
+mode lib
+
+TextLineIndex := struct {
+    revision: I64 = -1
+    starts := Vec(USize).new()
+namespace:
+    update := func(mut index: TextLineIndex, text: Str, revision: I64) {
+        if index.revision == revision { return }
+        index.starts.clear(); index.starts.push(own 0)
+        for i in 0..text.len() { if text.get(i) == '\n' { index.starts.push(own (i + 1)) } }
+        index.revision = revision.clone()
+    }
+    row := func(index: TextLineIndex, point: USize) returns I64 {
+        assert(index.starts.len() > 0)
+        mut lo: USize = 0; mut hi := index.starts.len()
+        while lo < hi {
+            middle := lo + (hi - lo) / 2
+            if index.starts[middle] <= point { lo = middle + 1 } else { hi = middle }
+        }
+        if lo == 0 { return 0 }; return (lo - 1).to_i64()
+    }
+    end := func(index: TextLineIndex, text: Str, row: USize) returns USize {
+        assert(row < index.starts.len())
+        if row + 1 < index.starts.len() { return index.starts[row + 1] - 1 }
+        return text.len()
+    }
+}
+text_scroll_bound := func(value: I64, lo: I64, hi: I64) returns I64 {
+    if value < lo { return lo.clone() }; if value > hi { return hi.clone() }; return value.clone()
+}
+TextScrollGeometry := struct {
+    body_height: I32 = 0
+    visible_rows: I32 = 1
+    total_rows: I64 = 1
+    max_top: I64 = 0
+    top: I64 = 0
+    bar_width: I32 = 0
+    track_x: I32 = 0
+    track_y: I32 = 0
+    track_height: I32 = 0
+    thumb_y: I32 = 0
+    thumb_height: I32 = 0
+    travel: I32 = 0
+namespace:
+    rail := func(g: TextScrollGeometry, x: F32, y: F32) returns Bool {
+        return g.bar_width > 0 && x >= g.track_x.to_f32() && x < (g.track_x + g.bar_width).to_f32() && y >= g.track_y.to_f32() && y < (g.track_y + g.track_height).to_f32()
+    }
+    dragged_top := func(g: TextScrollGeometry, pointer: F32, grab: F32) returns I64 {
+        if g.travel <= 0 { return 0 }
+        position := text_scroll_bound((pointer - grab - g.track_y.to_f32()).to_i64(), 0, g.travel.cast(I64))
+        return (position * g.max_top + g.travel.cast(I64) / 2) / g.travel.cast(I64)
+    }
+    page := func(g: TextScrollGeometry) returns I64 {
+        if g.visible_rows <= 2 { return 1 }; return g.visible_rows.cast(I64) - 2
+    }
+}
+text_scroll_geometry := func(x: I32, y: I32, width: I32, height: I32, line_h: I32, mode_h: I32,
+    total_rows: I64, top: I64, enabled: Bool) returns TextScrollGeometry {
+    assert(line_h > 0 && total_rows > 0)
+    mut g := TextScrollGeometry(total_rows = total_rows.clone())
+    g.body_height = height - mode_h; if g.body_height < 0 { g.body_height = 0 }
+    available := g.body_height - 8
+    if available > 0 { g.visible_rows = available / line_h; if g.visible_rows < 1 { g.visible_rows = 1 } }
+    g.max_top = total_rows - g.visible_rows.cast(I64); if g.max_top < 0 { g.max_top = 0 }
+    if g.max_top > 2147483647 { g.max_top = 2147483647 }
+    g.top = text_scroll_bound(top, 0, g.max_top)
+    if !enabled || g.max_top == 0 || available <= 0 || width <= 14 { return g }
+    g.bar_width = 14; g.track_x = x + width - g.bar_width; g.track_y = y + 8; g.track_height = available
+    g.thumb_height = (available.cast(I64) * g.visible_rows.cast(I64) / total_rows).to_i32()
+    if g.thumb_height < 14 { g.thumb_height = 14 }; if g.thumb_height > available { g.thumb_height = available }
+    g.travel = available - g.thumb_height
+    g.thumb_y = g.track_y + (g.top * g.travel.cast(I64) / g.max_top).to_i32()
+    return g
+}
+ScrollDrag := struct {
+    active := false
+    node: USize = 0
+    node_id: I64 = 0
+    buffer_id: I64 = 0
+    revision: I64 = 0
+    track_height: I32 = 0
+    grab: F32 = 0
+    visible_rows: I32 = 0
+}

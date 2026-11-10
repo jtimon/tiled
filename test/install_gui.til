@@ -36,6 +36,8 @@ main := proc(support_root: Str) {
     Cmd.new("til", "build", "-o", theme_driver, "-c", format(base, "/themes-driver.c"), "test/themes_gui.til").run_checked()
     editing_driver := format(base, "/line-editing-driver")
     Cmd.new("til", "build", "-o", editing_driver, "-c", format(base, "/line-editing-driver.c"), "test/line_editing_gui.til").run_checked()
+    scroll_driver := format(base, "/scroll-driver")
+    Cmd.new("til", "build", "-o", scroll_driver, "-c", format(base, "/scroll-driver.c"), "test/scroll_reload_gui.til").run_checked()
     // Compile with a private installed SDK so removing it proves that runtime
     // lookup cannot fall back to the SDK used to build the executable.
     query := Cmd.new("sh", "-c", "command -v til"); query.capture_out(); query.run_checked()
@@ -216,6 +218,11 @@ main := proc(support_root: Str) {
     File.writefile(format(base, "/line-editing-driver.log"), format(editing_check.out(), editing_check.err()))
     if editing_status != 0 { panic("relocated line editing verification failed:\n", editing_check.out(), editing_check.err()) }
     assert(editing_check.out().contains("PASS: real Tab/Shift-Tab"))
+    scroll_check := Cmd.new(scroll_driver, binary); scroll_check.cwd(root).env("LD_LIBRARY_PATH", "").capture()
+    scroll_status := scroll_check.run()
+    File.writefile(format(base, "/scroll-driver.log"), format(scroll_check.out(), scroll_check.err()))
+    if scroll_status != 0 { panic("relocated scrolling verification failed:\n", scroll_check.out(), scroll_check.err()) }
+    assert(scroll_check.out().contains("PASS: configured wheel steps"))
     XCloseDisplay(display)
-    println("PASS: both relocated applications share one SDK/terminfo/library closure; first-run configuration/themes, compiler-free init/runtime registration/commands/reload, dark/light highlighting and rollback, native terminal state/profile/geometry, removed build inputs, Tiled Unicode/undo/SVG and tilminal shell preservation")
+    println("PASS: both relocated applications share one SDK/terminfo/library closure; first-run configuration/themes, compiler-free init/runtime registration/commands/reload, dark/light highlighting, line editing and scrolling/reload rollback, native terminal state/profile/geometry, removed build inputs, Tiled Unicode/undo/SVG and tilminal shell preservation")
 }

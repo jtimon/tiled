@@ -1,0 +1,24 @@
+mode cli
+import("../src/editor_commands")
+import("../src/command_discovery")
+
+main := proc() {
+    mut commands := EditorCommands.new()
+    for context: Str in array(Str, "text", "image-source") {
+        up := commands.keys.sequence_binding(context, false, true, "WheelUp")
+        down := commands.keys.sequence_binding(context, true, true, "WheelDown")
+        zoom := commands.keys.sequence_binding(context, false, true, "C-WheelUp")
+        assert(up >= 0 && commands.keys.bindings[up.to_usize()].command == "scroll-down")
+        assert(down >= 0 && commands.keys.bindings[down.to_usize()].command == "scroll-up")
+        assert(zoom >= 0 && commands.keys.bindings[zoom.to_usize()].command == "zoom-in")
+    }
+    commands.bind("text", "WheelDown", "ignore")
+    changed := commands.keys.sequence_binding("text", false, true, "WheelDown"); assert(commands.keys.bindings[changed.to_usize()].command == "ignore")
+    for context: Str in array(Str, "text", "image-source", "terminal", "image") {
+        mut discovery := CommandDiscovery(); discovery.begin(commands.keys, "view", context, false, true, true, Vec(Str).new(), false)
+        assert(discovery.available("scroll-bar-mode"))
+        assert(discovery.available("scroll-up") == (context == "text" || context == "image-source"))
+    }
+    assert(commands.keys.sequence_binding("minibuffer", false, true, "WheelDown") < 0)
+    println("PASS: text/source wheel defaults, Ctrl-wheel zoom, custom override and contextual page/bar discovery")
+}
