@@ -35,6 +35,13 @@ pixel := proc(display: Dynamic, window: UPtr, x: I32, y: I32) returns UPtr {
     sleep_ms(100); ref image: Dynamic = XGetImage(display, window, x, y, 1, 1, 0xFFFFFF, 2); assert(!is_null(image))
     color := XGetPixel(image, 0, 0).band(0xFFFFFF); XDestroyImage(image); return color
 }
+thumb_pixels := proc(display: Dynamic, window: UPtr, g: TextScrollGeometry) returns I32 {
+    sleep_ms(100)
+    ref image: Dynamic = XGetImage(display, window, g.track_x + 3, g.track_y, 1, g.track_height.cast(U32), 0xFFFFFF, 2); assert(!is_null(image))
+    mut height: I32 = 0
+    for y: I32 in 0..g.track_height { if XGetPixel(image, 0, y).band(0xFFFFFF) == 0x969896 { height = height + 1 } }
+    XDestroyImage(image); return height
+}
 click := proc(display: Dynamic, x: I32, y: I32) {
     XTestFakeMotionEvent(display, 0, x, y, 0); XTestFakeButtonEvent(display, 1, 1, 0); XFlush(display); sleep_ms(100)
     XTestFakeButtonEvent(display, 1, 0, 0); XFlush(display); sleep_ms(120)
@@ -47,13 +54,18 @@ drag := proc(display: Dynamic, x: I32, y: I32, target_y: I32) {
 main := proc() {
     home := format(get_cwd_str(), "/tmp/text-scroll-gui-", process_id().to_str()); assert(mkdir_p(home) == 0)
     report := format(home, "/report"); path := format(home, "/long.txt"); short_path := format(home, "/short.txt")
+    thousand_path := format(home, "/thousand.txt"); two_thousand_path := format(home, "/two-thousand.txt")
     mut text := Str.with_capacity(4096); for i in 0..100 { text.push_str(format("row ", i.to_str(), " é界\n")) }
     File.writefile(path, text); File.writefile(short_path, "short\n")
+    mut larger_text := Str.with_capacity(16384); for i in 0..1000 { larger_text.push_str(format("row ", i.to_str(), " é界\n")) }
+    File.writefile(thousand_path, larger_text); File.writefile(two_thousand_path, format(larger_text, larger_text))
     query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
     binary := fixture_native_editor(home, format("mode lib\n",
         "observe := proc(mut e: EditorState) { e.edit_boundary(); ref b: EditorBuffer = e.buffers[e.nodes[e.focused].view.buffer]; mut out := format(e.focused.to_str(), \"\\n\", workspace_hash(b.text).to_str(), \"\\n\", b.undo.nodes.len().to_str(), \"\\n\", b.text_scale.pixels(20).to_str(), \"\\n\"); for id: USize in e.views() { ref n: EditorNode = e.nodes[id]; out = format(out, id.to_str(), \":\", n.view.scroll_y.to_str(), \":\", n.view.cursor.to_str(), \":\", n.rect.x.to_str(), \":\", n.rect.y.to_str(), \":\", n.rect.width.to_str(), \":\", n.rect.height.to_str(), \"\\n\") }; File.writefile(", fixture_quote(report), ", out) }\n",
         "short_buffer := proc(mut e: EditorState) { e.show_buffer(", fixture_quote(short_path), ", File.readfile(", fixture_quote(short_path), ")) }\n",
-        "init := func(mut c: TiledConfig) { c.tile_left = false; c.width = 900; c.height = 650; c.font_size = 20; c.font_path = ", fixture_quote(query.out()), "; c.scroll_bar = true; c.mouse_wheel_lines = 3; c.commands.command(\"observe\", observe); c.commands.bind(\"global\", \"F12\", \"observe\"); c.commands.command(\"short-buffer\", short_buffer); c.commands.bind(\"text\", \"M-WheelUp\", \"ignore\") }\n"))
+        "thousand_buffer := proc(mut e: EditorState) { e.show_buffer(", fixture_quote(thousand_path), ", File.readfile(", fixture_quote(thousand_path), ")) }\n",
+        "two_thousand_buffer := proc(mut e: EditorState) { e.show_buffer(", fixture_quote(two_thousand_path), ", File.readfile(", fixture_quote(two_thousand_path), ")) }\n",
+        "init := func(mut c: TiledConfig) { c.tile_left = false; c.width = 900; c.height = 650; c.font_size = 20; c.font_path = ", fixture_quote(query.out()), "; c.scroll_bar = true; c.mouse_wheel_lines = 3; c.commands.command(\"observe\", observe); c.commands.bind(\"global\", \"F12\", \"observe\"); c.commands.command(\"short-buffer\", short_buffer); c.commands.command(\"thousand-buffer\", thousand_buffer); c.commands.command(\"two-thousand-buffer\", two_thousand_buffer); c.commands.bind(\"text\", \"M-WheelUp\", \"ignore\") }\n"))
     app := Cmd.new(binary, path); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "")
     app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout(); pid := app.start(); window := wait_window(app, pid, "Tiled - long.txt")
     display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str)
@@ -92,12 +104,33 @@ main := proc() {
     assert(pixel(display, window, g.track_x + 3, g.track_y + 20) == 0x969896)
     mx(display, "scroll-bar-mode"); assert(pixel(display, window, g.track_x + 3, g.track_y + 20) == 0x1d1f21)
     wheel(display, x, y, true); hidden := probe(app, pid, display, report); assert(hidden.views[target].top == 3)
-    mx(display, "scroll-bar-mode"); mx(display, "short-buffer")
+    mx(display, "scroll-bar-mode")
+    mx(display, "thousand-buffer"); thousand := probe(app, pid, display, report)
+    mut sizing_rect := EditorRect()
+    for view: ScrollViewProbe in thousand.views { if view.id == thousand.focused { sizing_rect = view.rect.clone() } }
+    thousand_g := text_scroll_geometry(sizing_rect.x, sizing_rect.y, sizing_rect.width, sizing_rect.height, 26, 34, 1001, 0, true)
+    thousand_height := thumb_pixels(display, window, thousand_g)
+    assert(thousand_height == thousand_g.thumb_height && thousand_height < 14)
+    mx(display, "two-thousand-buffer"); two_thousand := probe(app, pid, display, report)
+    two_thousand_g := text_scroll_geometry(sizing_rect.x, sizing_rect.y, sizing_rect.width, sizing_rect.height, 26, 34, 2001, 0, true)
+    two_thousand_height := thumb_pixels(display, window, two_thousand_g)
+    assert(two_thousand_height == two_thousand_g.thumb_height && two_thousand_height < thousand_height && two_thousand_height >= 5)
+    assert(two_thousand.focused == thousand.focused && two_thousand.undo == 0)
+    // The small proportional handle remains draggable to the exact file ends.
+    sizing_x := two_thousand_g.track_x + 7
+    drag(display, sizing_x, two_thousand_g.thumb_y + two_thousand_height / 2, two_thousand_g.track_y + two_thousand_g.track_height + 150)
+    large_bottom := probe(app, pid, display, report)
+    for view: ScrollViewProbe in large_bottom.views { if view.id == large_bottom.focused { assert(view.top.cast(I64) == two_thousand_g.max_top) } }
+    bottom_g := text_scroll_geometry(sizing_rect.x, sizing_rect.y, sizing_rect.width, sizing_rect.height, 26, 34, 2001, 2001, true)
+    drag(display, sizing_x, bottom_g.thumb_y + two_thousand_height / 2, 0)
+    large_top := probe(app, pid, display, report)
+    for view: ScrollViewProbe in large_top.views { if view.id == large_top.focused { assert(view.top == 0) } }
+    mx(display, "short-buffer")
     small := probe(app, pid, display, report); assert(small.undo == 0)
     for view: ScrollViewProbe in small.views {
         if view.id == small.focused { assert(pixel(display, window, view.rect.x + view.rect.width - 11, view.rect.y + 28) == 0x1d1f21) }
     }
     close_app(app, pid, display, window); XCloseDisplay(display)
     assert(File.readfile(path) == text && File.readfile(short_path) == "short\n")
-    println("PASS: text wheel direction/bursts, hovered split/focus, zoom/override/prompt routing, page clicks, outside-thumb dragging to both ends, optional/fit hiding and unchanged text/undo")
+    println("PASS: text wheel direction/bursts, hovered split/focus, zoom/override/prompt routing, page clicks, rendered proportional thumb lengths for larger files, small-thumb dragging to both ends, optional/fit hiding and unchanged text/undo")
 }

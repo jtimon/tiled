@@ -20,6 +20,23 @@ main := proc() {
     assert(middle.thumb_y == 118 && middle.dragged_top(123.0, 5.0) == 45)
     whole := text_scroll_geometry(0, 0, 300, 236, 20, 28, 20, 999, true)
     assert(whole.thumb_height == 100 && whole.top == 10 && whole.thumb_y + whole.thumb_height == whole.track_y + whole.track_height)
+    // A half/quarter/tenth of the file visible occupies that fraction of the
+    // track. Larger files must remain distinguishable below the old 14px floor.
+    for rows: I64 in array(I64, 20, 40, 100, 200, 400) {
+        proportional := text_scroll_geometry(0, 0, 300, 236, 20, 28, rows, 0, true)
+        assert(proportional.thumb_height.cast(I64) == 2000 / rows)
+        bottom := text_scroll_geometry(0, 0, 300, 236, 20, 28, rows, rows, true)
+        assert(bottom.thumb_y + bottom.thumb_height == bottom.track_y + bottom.track_height)
+        assert(bottom.dragged_top(999.0, 0.0) == bottom.max_top && bottom.dragged_top(-100.0, 0.0) == 0)
+    }
+    minimum := text_scroll_geometry(0, 0, 300, 236, 20, 28, 10000, 0, true)
+    assert(minimum.thumb_height == 5)
+    zoomed := text_scroll_geometry(0, 0, 300, 236, 40, 28, 100, 0, true)
+    assert(zoomed.thumb_height == 10)
+    taller := text_scroll_geometry(0, 0, 300, 436, 20, 28, 100, 0, true)
+    assert(taller.thumb_height == 80)
+    tiny := text_scroll_geometry(0, 0, 300, 39, 20, 28, 100, 0, true)
+    assert(tiny.track_height == 3 && tiny.thumb_height == 3 && tiny.travel == 0)
     assert(text_scroll_geometry(0, 0, 300, 236, 20, 28, 100, 0, false).bar_width == 0)
     assert(text_scroll_geometry(0, 0, 5, 20, 20, 28, 100, 0, true).bar_width == 0)
     mut text := Str.with_capacity(2048)
@@ -57,5 +74,5 @@ main := proc() {
     assert(steps.take("scroll-down", 0.25, 1000.0) == 1)
     assert(steps.take("scroll-up", -1.5, 1000.0) == 1 && steps.take("scroll-up", -1.5, 1000.0) == 2)
     assert(steps.take("zoom", 99.0) == 32)
-    println("PASS: cached UTF-8 line index, proportional/hidden geometry, exact drag ends, point/mark clamping, focus/view isolation, resize/zoom and fractional wheel state")
+    println("PASS: cached UTF-8 line index, visible/file thumb ratios and minimum, proportional/hidden geometry, exact drag ends, point/mark clamping, focus/view isolation, resize/zoom and fractional wheel state")
 }

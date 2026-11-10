@@ -16,6 +16,11 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- [[file:../issues/fixed/68.org][#68]] lowers the scroll-thumb minimum from 14px to 5px, retaining the
+  visible/file fraction as a size cue for larger buffers. Model ratios and real
+  pixel lengths across different file sizes, including small-thumb dragging to
+  both ends, are checked.
+
 - [[file:../issues/fixed/67.org][#67]] adds Emacs-referenced wheel scrolling in the hovered text pane and
   optional proportional right scroll bars that hide for fitting buffers. Page
   clicks/dragging preserve keyboard pane focus; point moves only at viewport

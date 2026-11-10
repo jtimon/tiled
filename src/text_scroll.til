@@ -67,7 +67,8 @@ text_scroll_geometry := func(x: I32, y: I32, width: I32, height: I32, line_h: I3
     if !enabled || g.max_top == 0 || available <= 0 || width <= 14 { return g }
     g.bar_width = 14; g.track_x = x + width - g.bar_width; g.track_y = y + 8; g.track_height = available
     g.thumb_height = (available.cast(I64) * g.visible_rows.cast(I64) / total_rows).to_i32()
-    if g.thumb_height < 14 { g.thumb_height = 14 }; if g.thumb_height > available { g.thumb_height = available }
+    // Keep the size cue for large files: the minimum must not be the rail width.
+    if g.thumb_height < 5 { g.thumb_height = 5 }; if g.thumb_height > available { g.thumb_height = available }
     g.travel = available - g.thumb_height
     g.thumb_y = g.track_y + (g.top * g.travel.cast(I64) / g.max_top).to_i32()
     return g

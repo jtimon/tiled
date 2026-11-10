@@ -1,0 +1,43 @@
+# priority: medium
+# category: features
+** FIXED #68 Preserve proportional scroll-thumb size cues for larger files
+
+Resolution:
+- Rechecked Emacs's portion/whole sizing read-only, including the GTK estimated
+  character portion. Kept Tiled's exact visible/total unwrapped-row fraction;
+  reduced its thumb floor from 14px to 5px so larger files no longer flatten to
+  the same rail-width square as early. Drawing and pointer handling share this
+  size, preserving grab offsets and exact drag endpoints.
+- Documented half/tenth examples, the five-pixel minimum and the reference
+  distinction. Default-on/configurable bar behavior is preserved.
+
+Verification (installed Til 0.0.1-0fafe1c4e, matching SDK/default compact C):
+- ./make.til built both Tiled and tilminal and their matching libraries.
+- ASAN and interpreted test/text_scroll.til passed ratios for half, quarter,
+  tenth and smaller visible fractions, the 5px/tiny-track floors, zoom/resize,
+  exact ends and existing index/point/mark/focus/undo/fractional wheel checks.
+- Real Xvfb test/text_scroll_gui.til measured actual painted thumb lengths for
+  1,000-line and 2,000-line files, both below the former 14px minimum; doubling
+  file size reduced the handle. The smaller handle dragged to exact EOF/BOF.
+  Existing wheel/pane focus/zoom/prompt/page/hide/text/undo checks also passed.
+- Logs: tmp/scroll_thumb_gui.log and tmp/scroll_thumb_build.log.
+- ./make.til summary and git diff --check passed.
+
+Original request and analysis:
+
+The user reports a square-looking scroll indicator and requests the Emacs-style
+visible/file fraction as a useful file-size cue, retaining default-on optional
+bars and the configuration switch.
+
+Reference analysis (read-only Emacs xdisp.c, gtkutil.c, xterm.c): redisplay passes
+a visible character portion and total accessible buffer size; backends scale the
+thumb by portion/whole with minimum sizes. GTK's default adjusted portion uses
+an estimated 30 characters per window line to stabilize the thumb. Tiled's
+unwrapped fixed-height rows already provide an exact vertical visible/total
+fraction, but its 14px minimum flattens size differences for larger files.
+
+- Lower the painted and interactive thumb minimum to 5px, preserving exact
+  proportional sizing above that floor and exact drag endpoints.
+- Verify model ratios at several file sizes, zoom/resize and the minimum;
+  exercise actual rendered lengths and dragging with different-sized buffers.
+- Document the sizing/floor and record both-host build and focused checks.

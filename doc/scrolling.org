@@ -39,10 +39,13 @@ all logical rows fit. There is no reserved rail width for fitting/disabled bars.
 A single very wide line does not need a vertical bar; horizontal scrolling
 continues using the existing cursor-reveal policy.
 
-The thumb's length represents visible rows / total rows, with a minimum usable
-pixel size. Its position represents the current top row; top and bottom map to
-the exact first/last full viewport. As Tiled does not wrap text, this logical-row
-ratio describes the visible part without conflating long UTF-8 lines with height.
+The thumb's length represents visible rows / total rows: when half the file is
+visible, it fills half the track; when a tenth is visible, it fills a tenth.
+A five-pixel minimum keeps very large files draggable without flattening as
+many file sizes to a rail-width square. Its position represents the current top
+row; top and bottom map to the exact first/last full viewport. As Tiled does not
+wrap text, this logical-row ratio describes the visible part without conflating
+long UTF-8 lines with height.
 
 - Left-click above/below the thumb pages with two rows of context.
 - Drag the thumb with the left button; its initial grab offset is retained.
@@ -94,6 +97,14 @@ focus restoration and point-at-visible-boundary behavior. Tiled's explicit
 auto-hide-when-fitting rule is the requested policy: Emacs/toolkits can also
 display a full thumb when all content fits. No Emacs implementation was copied.
 
+Emacs's =src/xdisp.c= supplies a visible character portion and accessible buffer
+size to the scrollbar backend. =src/gtkutil.c= scales the thumb by portion/whole;
+its default adjusted portion estimates 30 characters per window line for a
+steadier thumb. Tiled's unwrapped equal-height lines instead give a direct
+vertical visible/total-row fraction. The minimum is independent of rail width,
+so larger files retain a size cue below the former 14-pixel floor. See
+[[file:../issues/fixed/68.org][#68]] for the sizing follow-up.
+
 #+begin_src sh
 ./make.til
 til run --asan -o tmp/text_scroll -c tmp/text_scroll.c test/text_scroll.til
@@ -107,7 +118,8 @@ xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/scroll_reload_gui -c tmp/
 Model checks cover empty/fit/overflow files, UTF-8 indices, exact thumb ends,
 page math, marks, view/focus isolation, zoom/resize and shortening the buffer.
 GUI checks exercise real wheel events, mixed modifier bursts, rail pixels,
-page clicks, outside dragging, toggling/auto-hiding, reload rollback and an
+proportional thumb pixel lengths for different file sizes, small-thumb dragging
+to both ends, page clicks, toggling/auto-hiding, reload rollback and an
 empty application compiler PATH. The relocated-install driver repeats live
 scroll-setting checks after private compiler/SDK/build inputs are removed.
 See [[file:../issues/fixed/67.org][#67]] for the verification record.
