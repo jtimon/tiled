@@ -16,6 +16,13 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- Installed Til =a06e63e54= passes both compact hosts, new target-layout checks,
+  ASAN VM ownership/reload and current theme/editing/scrolling models, real GUI
+  checks, build-cache checks, external library consumers and both relocated apps.
+  Standalone U32/U64 layout/callable-container checks pass. The alias-only factory
+  reproducer now passes; nested VM construction still uses the shared factory.
+  See [[file:../issues/fixed/69.org][#69]] for the reassessment and remaining interpreter limitation.
+
 - [[file:../issues/fixed/68.org][#68]] lowers the scroll-thumb minimum from 14px to 5px, retaining the
   visible/file fraction as a size cue for larger buffers. Model ratios and real
   pixel lengths across different file sizes, including small-thumb dragging to

@@ -147,6 +147,17 @@ cache now also bypasses reuse for every nonempty =TIL_GC_AUDIT= invocation, so
 compiler ownership diagnostics remain visible on repeated builds. See
 [[file:../issues/fixed/65.org][the adaptation and verification record]].
 
+Installed =a06e63e54= also builds both compact C hosts without source compatibility
+changes. Generated size queries now use Til's target-layout numbers, checked by
+emitted C static assertions; standalone layout/callable-container checks passed
+at U32 and U64. Canonical nested-container names, callable replacement/cleanup,
+hashing, VM borrowing/reload, build-cache invalidation, external library consumers
+and current theme/editing/scrolling GUIs passed, including both relocated hosts.
+The old alias-only factory reproducer now passes; the nested VM-owner temporary
+diagnostic still requires the existing unique-owner factory. An optional outer
+interpreter running the VM theme host still has the previously recorded null
+raw-storage panic. See [[file:../issues/fixed/69.org][the reassessment and exact verification scope]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

@@ -1,0 +1,75 @@
+# priority: medium
+# category: backends
+** FIXED #69 Reassess target layouts and callable collections with installed Til
+
+Resolution:
+- Reviewed 0fafe1c4e..a06e63e54 against the installed compiler and matching SDK.
+  Relevant C/VM changes include generated target-size literals plus C layout
+  assertions (#472), canonical nested instance names (#485), callable local/
+  collection clone/replacement/drop ownership (#480/#151), state-writing fold
+  rejection, scalar div/mod/shift rules, stable FNV-1a block processing and
+  native-library failure diagnostics. Installation now replaces files atomically
+  and rejects symlink trees; packaging/consumer tests passed with the new SDK.
+- No Tiled source compatibility change was required. Regenerated compiler
+  provenance with ./make.til and updated current build/VM/progress documentation.
+  Both hosts/libraries/bindings retain the matching default compact C layout.
+  JNI jar, FASM and MLIR additions do not extend Tiled's current C/VM APIs.
+- Rechecked #59: the alias-only factory sample now compiles and runs under ASAN;
+  removed the stale current restriction from doc/tilvm.org. Nested VM ownership
+  still reports use of hoisted__TilVm_1 after transfer, so GuestVmOwner.new stays.
+  No VM cloning, loaded-VM move, callback-lifetime shortcut or compiler edit.
+- The optional outer-interpreted test/themes.til still fails inside the SDK
+  interpreter with "binding with null raw storage: nul" (interpreter.til:5563).
+  This was already recorded in #60; it is not a compiled-host failure or fixed
+  by #485's container naming change. Compiled VM theme loading and separately
+  interpreted static theme parsing pass. Existing theme-generator #61 remains
+  dependent on user-defined codegen, not merely source-defined per-file modes.
+
+Verification (installed 0.0.1-a06e63e54, /usr/local/lib/til, Linux x64):
+- ./make.til built both hosts and all matching startup/terminal libraries with
+  emitted target-layout assertions. No generated files were edited by hand.
+- ASAN guest_nested_callbacks and guest_reference_callbacks passed shared owned/
+  ref/recursive/variadic/keyword schemas, direct aliasing, errors/panic/exit,
+  post-VM lifetimes and schema rejection. guest_transform passed its ASAN child
+  and native command-table capture/clone/adapter lifetime checks with empty PATH.
+- ASAN runtime_commands_model, config_reload_model and tilminal_init_model passed
+  registration/replacement/removal, rollback, captures, real PTY sends, recovery,
+  stable unique VM ownership and teardown.
+- ASAN text_scroll, line_editing, editing_api, theme_source, file_mode_save,
+  session_model and themes passed. text_scroll, line_editing and theme_source
+  also passed interpreted checks. themes uses the SDK argument /usr/local/lib/til.
+- Read-only upstream regression sources: layout_corpus and holyc_hashmap_owned
+  passed compiled ASAN at --usize=32 and --usize=64; the latter checks callable
+  slots, owned enum callback payloads, clone/replacement/removal and destruction
+  counts. Interpreted holyc_hashmap_owned and bug485 passed. These are standalone
+  width checks, not a claim that Tiled's U32 libraries can mix with U64 hosts.
+- Upstream closures_compile_escape passed all 6 tests interpreted and compiled
+  with --asan. Hashes passed all 15 tests both ways; HashSet passed compiled ASAN
+  and interpreted collision/clone/capture/cleanup checks. For hashes/HashSet,
+  scratch copies redirect checkout-relative imports to installed std/ and omit
+  the duplicate explicit checkout core import; originals were untouched.
+- library_install passed external optimized native and interpreted terminal
+  model/input/alternate/history/selection/session/directory consumers, including
+  embedded runpath operation without build environment lookup.
+- build_cache passed normal reuse, source/SDK invalidation, failure recovery,
+  missing-output regeneration and repeated real TIL_GC_AUDIT diagnostics.
+- Xvfb text_scroll_gui passed real wheel/pane/zoom/prompt handling, proportional
+  thumb pixels at multiple file sizes and small-thumb drag endpoints. install_gui
+  passed both relocated applications after removal of private compiler/SDK/build
+  inputs: default assets/config preservation, retained commands, native settings,
+  theme/frame reload, editing/undo, scroll config rollback, Unicode/SVG and shells.
+- Logs/artifacts: tmp/sdk69_*. Personal configuration/session files and compiler
+  checkout sources were untouched. ./make.til summary and git diff --check passed.
+
+Original scope:
+
+Installed til is 0.0.1-a06e63e54, replacing 0fafe1c4e. Review the intervening
+target-layout/static-assert and generated size changes, canonical nested type
+names, callable collection ownership/replacement, constant-fold state writes,
+integer arithmetic and install/runtime loading changes.
+
+Build both hosts with the installed compiler and matching SDK. Adapt actual
+integration failures, verify borrowed VM callbacks/config reload and shared
+library boundaries, and exercise current editing/theme/scrolling and relocated
+runtime behavior. Keep the compiler checkout and personal config/session data
+untouched. Record remaining upstream constraints separately from verified APIs.

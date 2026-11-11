@@ -429,9 +429,12 @@ refreshing existing callbacks. Old/rejected handles are destroyed before their
 VM owner. Declaration changes do not reapply settings or require another compiler.
 Both hosts create that unique heap owner through =GuestVmOwner.new(sdk)= before
 loading callbacks. Only the owner wrapper moves between candidates/generations;
-the loaded TilVm does not move or clone. The concrete factory namespace is used
-because this installed compiler can omit a factory reached through a type alias.
-Reduced constructor/alias diagnostics are recorded in [[file:../issues/fixed/59.org][the SDK reassessment]].
+the loaded TilVm does not move or clone. The factory avoids the nested-constructor
+temporary ownership diagnostic recorded in [[file:../issues/fixed/59.org][the original SDK reassessment]], which
+still reproduces with installed =a06e63e54=. That version now passes the separate
+alias-only factory reproducer; the missing-definition issue is no longer a
+current restriction. The shared concrete factory remains the construction path.
+See [[file:../issues/fixed/69.org][the current verification]].
 Removal markers retain the final declaration state. Explicit unbind cleanup
 is inserted before new bindings that reuse a removed command's keys/prefixes,
 and after bindings still targeting a finally removed name. Startup loading and
