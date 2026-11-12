@@ -14,6 +14,8 @@
 ** Low
 *** [[./open/11.org][#11]] Provide Vim-style editing through a configurable preset
 * Backends
+** High
+*** [[./open/70.org][#70]] Validate #370 callable bridges and retire configurations before their VM
 ** Medium
 *** [[./open/61.org][#61]] Extract mode theme into Tiled after upstream user-defined codegen support
 * Examples

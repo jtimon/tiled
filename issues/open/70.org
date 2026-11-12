@@ -1,0 +1,34 @@
+# priority: high
+# category: backends
+** WIP #70 Validate #370 callable bridges and retire configurations before their VM
+
+User requests downstream validation of installed Til 0.0.1-88dee06ef and matching
+SDK, including the bf9806d9b callable-enum bridge, owned callback record fields,
+primitive application errors and recoverable TilVmError propagation.
+
+Review callback-bearing configuration teardown in both Tiled and tilminal:
+candidate rejection/retirement must destroy explicit guest handles and native
+configuration command tables before the candidate VM; normal shutdown must
+release the active configuration before the loader's VM. Preserve existing
+explicit handles where they remain the simpler application interface.
+
+Verify cloned owned/borrowed captures, active self-removal/replacement, failed and
+successful reload, and error/panic/exit channels with meaningful ASAN tests.
+Audit hooks/queued work/active calls rather than claiming environment deferral
+also retains the VM. Report real upstream blockers with practical reproducers.
+Keep personal configurations/checkpoints and the compiler checkout untouched;
+GUI checks use private HOME/Xvfb, with advance notice for any desktop launch.
+
+Steering update: the user asked to file the destruction-order design question
+instead of proceeding with teardown edits. Filed Til issues/open/487.org:
+custom aggregate delete methods and automatic cleanup first; ownership grouping
+and possible field annotations as alternatives, without presuming a garbager
+bug. Application teardown edits are set aside. A draft lifetime test is kept
+only in ignored tmp/sdk70_configuration_lifetimes.til; it is not a passing test.
+
+Initial build with the installed SDK fails before Tiled emission at
+src/image_ffi.til:29:1: missing arguments for parameters 'a' and 'value'. The
+new generated size_for_target forwards to ImageForeignArgs.size(), an existing
+argument-appending method taking a receiver and value. This separate #472
+integration failure needs a reduced reproducer and resolution; no renaming or
+other workaround has been applied. Log: tmp/sdk70_build.log.
