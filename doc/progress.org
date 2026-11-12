@@ -16,19 +16,27 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- Installed Til =e2c6b3f8c= includes the Nostril-session callable replacement and
+  embedding-codegen fixes. The permanent VM-backed capture lifetime regression
+  now passes under ASAN; [[file:../issues/fixed/71.org][#71]] releases config/command tables before the VM in
+  candidates and shutdown. Both hosts, U32/U64 replacement/empty-VM/embedding
+  checks, borrowed scalar-width forwarding and relocated applications pass.
+  [[file:../issues/fixed/70.org][#70]] closes the downstream validation while retaining the separate unresolved
+  scalar-reference mutation/folding reproducer for upstream feedback.
+
 - Installed Til =552c9f2ea= fixes the =size_for_target= naming collision and passes
   both host builds, custom captured-record clone tests, U32/U64 #370 adapters,
   prebuilt native retention/reload, mixed-layout rejection, application callbacks,
   relocated GUI checks and build-cache invalidation. Reduced reference-field
   mutation and unused callback parameter failures are new feedback for the
-  embedding session; the dedicated teardown fixture remains pending in [[file:../issues/open/70.org][#70]].
+  embedding session; that revision's pending teardown fixture is recorded in [[file:../issues/fixed/70.org][#70]].
 
 - Installed Til =5de47305e= passes owned/ref callbacks, primitive errors and callable
   enum adapters under ASAN, including standalone U32/U64 hosts and a prebuilt
   native retention/self-removal/reload fixture. Compact application reload,
   shared-library consumers, build cache, scrolling and both relocated hosts pass.
   Owned niche slots are now compressed; borrowed refs stay native. The in-flight
-  teardown regression is not yet passing; see [[file:../issues/open/70.org][#70]] and [[file:../issues/open/71.org][#71]].
+  teardown regression was not yet passing at that revision; see [[file:../issues/fixed/70.org][#70]] and [[file:../issues/fixed/71.org][#71]].
 
 - Installed Til =a06e63e54= passes both compact hosts, new target-layout checks,
   ASAN VM ownership/reload and current theme/editing/scrolling models, real GUI

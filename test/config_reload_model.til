@@ -67,6 +67,6 @@ main := proc() {
     }
     File.remove(path); missing := loader.prepare(); assert(missing.error.is_some())
     assert(guests.invoke("new-command", editor, false, message)); assert(editor.buffers[0].text.contains("new2") && editor.undo_edit())
-    own guests.delete(); own loader.delete(); live_editor_close()
+    own config.delete(); own guests.delete(); own loader.delete(); live_editor_close()
     println("PASS: candidate config adoption, removed commands, fresh captures, failed-load/settings/keymap rollback, blocked init edits, preserved workspace and repeated VM teardown")
 }

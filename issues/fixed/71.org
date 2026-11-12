@@ -1,0 +1,32 @@
+# priority: medium
+# category: bugs
+** FIXED #71 Release callback-bearing configurations before their VM
+
+Release config before guest handles and VM in candidate destructors, both host
+shutdown paths, and editor/terminal wrappers. Explicit callback handles remain
+the registration API; no callable-enum migration is needed.
+
+Current verification: installed e2c6b3f8c and its matching SDK build both hosts.
+ASAN config_vm_lifetime now passes directly with that installed compiler,
+including VM-owned cell reads from capture destructors during rejection,
+adoption retirement and shutdown. ASAN config_reload_model, tilminal_init_model
+and the full relocated-install GUI check also pass. Logs: tmp/sdk70_e2_*. The
+changes originated in the Nostril session and were validated here after merge
+of its compiler fixes; the explicit guest-handle registration API is retained.
+
+Earlier verification: installed 552c9f2ea builds both hosts. ASan config_reload_model
+and tilminal_init_model pass with leak detection, covering rejected candidates,
+adoption, retained callbacks and normal teardown. config_vm_lifetime passes
+under ASan with the corrected compiler in the nostril-embedding-fixes Til
+worktree (base 552c9f2ea); its owned capture destructor reads a VM-owned cell
+during rejection, old-generation retirement and shutdown. This test exposed
+the compiler's unused capturing-closure parameter emission defect, fixed in
+that worktree rather than suppressed in application code.
+
+Original problem:
+
+Candidate rejection/adoption cleanup currently destroys the VM before the old
+configuration. Normal host shutdown likewise leaves config destruction until
+after explicit loader destruction. Release config command tables and retained
+guest handles before the VM in Tiled and Tilminal, including wrapper entrypoints.
+Verify with VM-backed capture destructors, reload models and real host shutdown.

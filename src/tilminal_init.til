@@ -95,8 +95,8 @@ namespace:
         candidate.error = Option(TilVmError).Some(error)
     }
     delete := func(own candidate: TilminalConfigCandidate, call_free: Bool = true) {
-        own candidate.guests.delete(false); own candidate.vm.delete(false); own candidate.config.delete(false)
-        own candidate.snapshot.delete(false); own candidate.error.delete(false)
+        own candidate.config.delete(false); own candidate.guests.delete(false)
+        own candidate.snapshot.delete(false); own candidate.error.delete(false); own candidate.vm.delete(false)
         if call_free { free(own candidate) }
     }
 }

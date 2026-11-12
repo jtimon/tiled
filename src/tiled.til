@@ -42,5 +42,5 @@ main := proc(args: ..Str) {
         }
     } else { println("No user config directory available; using defaults.") }
     start_editor_configured(config, guests, loader, ..args)
-    own guests.delete(); own loader.delete()
+    own config.delete(); own guests.delete(); own loader.delete()
 }

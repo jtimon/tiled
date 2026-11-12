@@ -1,0 +1,77 @@
+mode gui
+import("../src/tiled_init")
+import("../src/tilminal_init")
+import("../gen/tiled_runtime")
+
+// An owned callback capture whose destructor reads a VM-owned cell. Releasing
+// the VM first makes this read a real use-after-free under ASan, not just an
+// assertion about the order in which application methods were called.
+VmDropCounts := struct { drops: I64 = 0 }
+VmCapture := struct {
+    ref cell: I64
+    ref counts: VmDropCounts
+namespace:
+    delete := func(own self: VmCapture, call_free: Bool = true) {
+        ref cell: I64 = self.cell
+        assert(cell == 123)
+        self.counts.drops++
+        if call_free { free(own self) }
+    }
+}
+attach_editor_capture := func(mut config: TiledConfig, cell: I64, counts: VmDropCounts) {
+    capture := VmCapture(cell = cell, counts = counts)
+    action: EditorAction = proc(mut _editor: EditorState) [own capture] { noop_proc(); ref cell: I64 = capture.cell; assert(cell == 123) }
+    config.commands.command("lifetime-probe", action)
+}
+attach_terminal_capture := func(mut config: TilminalConfig, cell: I64, counts: VmDropCounts) {
+    capture := VmCapture(cell = cell, counts = counts)
+    action: TilminalAction = proc(mut _terminal: Terminal, mut _viewport: TerminalViewport) [own capture] { noop_proc(); ref cell: I64 = capture.cell; assert(cell == 123) }
+    config.commands.command("lifetime-probe", action)
+}
+main := proc() {
+    drops := VmDropCounts()
+    {
+        mut candidate := TiledConfigCandidate(vm = GuestVmOwner.new(TILED_SDK))
+        ref mut cell: I64 = candidate.vm.vm.shared_i64(); cell = 123
+        attach_editor_capture(candidate.config, cell, drops)
+        before := drops.drops
+        candidate.reject("lifetime-probe", "reject candidate")
+        own candidate.delete()
+        assert(drops.drops > before)
+    }
+    {
+        mut candidate := TilminalConfigCandidate(vm = GuestVmOwner.new(TILED_SDK))
+        ref mut cell: I64 = candidate.vm.vm.shared_i64(); cell = 123
+        attach_terminal_capture(candidate.config, cell, drops)
+        before := drops.drops
+        candidate.reject("lifetime-probe", "reject candidate")
+        own candidate.delete()
+        assert(drops.drops > before)
+    }
+    // Adoption retires the old config through the same candidate destructor.
+    {
+        mut loader := TiledConfiguration(); mut config := TiledConfig(); mut guests := EditorGuestCommands()
+        ref mut cell: I64 = loader.vm.vm.shared_i64(); cell = 123
+        attach_editor_capture(config, cell, drops)
+        before := drops.drops
+        mut candidate := TiledConfigCandidate(vm = GuestVmOwner.new(TILED_SDK))
+        loader.adopt(config, guests, own candidate)
+        assert(drops.drops > before)
+        ref mut current: I64 = loader.vm.vm.shared_i64(); current = 123
+        attach_editor_capture(config, current, drops)
+        own config.delete(); own guests.delete(); own loader.delete()
+    }
+    {
+        mut loader := TilminalConfiguration(); mut config := TilminalConfig(); mut guests := TilminalGuestCommands()
+        ref mut cell: I64 = loader.vm.vm.shared_i64(); cell = 123
+        attach_terminal_capture(config, cell, drops)
+        before := drops.drops
+        mut candidate := TilminalConfigCandidate(vm = GuestVmOwner.new(TILED_SDK))
+        loader.adopt(config, guests, own candidate)
+        assert(drops.drops > before)
+        ref mut current: I64 = loader.vm.vm.shared_i64(); current = 123
+        attach_terminal_capture(config, current, drops)
+        own config.delete(); own guests.delete(); own loader.delete()
+    }
+    println("PASS: callback-bearing configs release VM-backed captures before candidate rejection, generation retirement and host shutdown")
+}

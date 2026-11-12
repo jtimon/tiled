@@ -47,7 +47,7 @@ tilminal_font_path := proc(config: TilminalConfig) returns Str {
 start_tilminal := proc(config: TilminalConfig, args: ..Str) {
     mut active := config.clone(); mut guests := TilminalGuestCommands(); mut loader := TilminalConfiguration()
     start_tilminal_configured(active, guests, loader, ..args)
-    own guests.delete(); own loader.delete()
+    own active.delete(); own guests.delete(); own loader.delete()
 }
 start_tilminal_configured := proc(mut config: TilminalConfig, mut guests: TilminalGuestCommands, mut loader: TilminalConfiguration, args: ..Str) {
     if config.font_size <= 0 { panic("config.font_size must be positive") }

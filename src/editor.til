@@ -327,6 +327,7 @@ start_editor := proc(config: TiledConfig, args: ..Str) {
 start_editor_with_guests := proc(config: TiledConfig, mut guests: EditorGuestCommands, args: ..Str) {
     mut active := config.clone(); mut loader := TiledConfiguration()
     start_editor_configured(active, guests, loader, ..args)
+    own active.delete(); guests.clear(); own loader.delete()
 }
 
 start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuestCommands, mut loader: TiledConfiguration, args: ..Str) {

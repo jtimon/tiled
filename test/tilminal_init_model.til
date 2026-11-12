@@ -68,6 +68,6 @@ main := proc() {
     assert(guests.invoke("remember", false, message)); live_tilminal_close()
     mut next := TilminalTabs(); assert(next.open("/bin/sh", TerminalTabRecord(id = 1), false, 80, 24, true, "read value")); live_tilminal_adopt(own next)
     assert(guests.invoke("stale", false, message) && message.contains("Stale"))
-    own guests.delete(); own loader.delete(); live_tilminal_close()
+    own config.delete(); own guests.delete(); own loader.delete(); live_tilminal_close()
     println("PASS: in-process terminal settings/commands, real PTY sends, stable callback owners, failed candidate rollback, blocked init actions, preserved selection/screen/session, fresh captures and stale handles")
 }

@@ -166,7 +166,7 @@ prebuilt native retention/re-entry, external consumers and both relocated hosts.
 The working-tree SVG helper uses =size_arg= to avoid the still-reproducible
 =size_for_target()= generator collision with an argument-taking =size= method.
 The separate in-flight teardown regression has type errors, so it is not counted
-as passing. See [[file:../issues/open/70.org][#70]] and [[file:../issues/open/71.org][#71]] for the exact integration state.
+as passing at that revision. See [[file:../issues/fixed/70.org][#70]] and [[file:../issues/fixed/71.org][#71]] for the verification history.
 
 Installed =552c9f2ea= fixes the unrelated =size= method / =size_for_target()=
 collision; the original reduced program now compiles and runs under ASAN.
@@ -177,7 +177,16 @@ Mixed-layout native Til libraries are now rejected at link time as well as VM
 load time; matching consumers and relocated applications pass. A corrected
 scratch lifetime probe also passes ASAN with VM-backed capture destructors;
 the permanent fixture still needs integration. Reduced reference-field mutation
-and unused captured callback parameter failures are recorded in [[file:../issues/open/70.org][#70]].
+and unused captured callback parameter failures are recorded in [[file:../issues/fixed/70.org][#70]].
+
+Installed =e2c6b3f8c= includes the Nostril-session callable replacement and
+embedding-codegen fixes. Both hosts build and the permanent VM-backed capture
+lifetime regression passes under ASAN. Callback replacement and empty-VM tests
+pass at U32/U64, borrowed scalar-width forwarding passes interpreted at U64,
+and owned-field/primitive-error/callable-enum embedding and relocated runtime
+checks pass. Deliberately unused captured callback arguments now compile.
+The separate scalar-reference mutation/folding reproducer remains upstream
+feedback; it does not block the verified command/teardown paths. See [[file:../issues/fixed/70.org][#70]].
 
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual

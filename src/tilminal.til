@@ -18,5 +18,5 @@ main := proc(args: ..Str) {
         }
     }
     start_tilminal_configured(config, guests, loader, ..args)
-    own guests.delete(); own loader.delete()
+    own config.delete(); own guests.delete(); own loader.delete()
 }

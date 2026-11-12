@@ -1,6 +1,56 @@
 # priority: high
 # category: backends
-** WIP #70 Validate #370 callable bridges and retire configurations before their VM
+** FIXED #70 Validate #370 callable bridges and retire configurations before their VM
+
+Resolution with installed 0.0.1-e2c6b3f8c and matching /usr/local/lib/til SDK:
+- Validated the Nostril-session fixes merged as e2c6b3f8c: borrowed callable
+  field copies survive old-environment deletion, replacement releases owned
+  payloads through container/ref slots, raw closure cleanup emits its runtime
+  types, and deliberately unused captured-callback arguments compile correctly.
+  This is downstream acceptance of the current bridge, not a claim that all
+  upstream #370 work is complete.
+- Integrated and verified the existing #71 application changes: both candidate
+  destructors release config command tables and explicit handles before their
+  VM; normal host and wrapper exits use that same dependency order. The permanent
+  config_vm_lifetime test now passes with the installed compiler, not only a
+  scratch copy or worktree compiler. Its destructor reads VM-owned storage.
+- Kept explicit TilVmCallback registration. No new callback API, VM retention,
+  deletion-order annotation or hook/queued-callable subsystem was introduced.
+  Registration replacement/removal publishes only after invocation returns;
+  future retained owners must also participate in generation retirement.
+- The previously reported size-method and unused callback parameter reproducers
+  are resolved. The separate CounterRef scalar-mutability/folding reproducer
+  still rejects mut count as redundant and, without mut, fails its assertion.
+  It remains upstream feedback outside the working application/bridge paths;
+  the lifetime regression uses a normal record-backed drop counter.
+
+Verification (Linux x64, matching default compact host/library builds):
+- ./make.til built both hosts and matching libraries; a repeat reused the cache.
+- ASAN test/config_vm_lifetime.til passed both candidate rejection, adoption
+  retirement and host shutdown checks with VM-backed owned capture destructors.
+- ASAN guest_nested_callbacks, guest_reference_callbacks, runtime_commands_model,
+  config_reload_model and tilminal_init_model passed. guest_transform's ASAN child
+  passed retained native command-table owned clones, shared borrows and teardown.
+- Read-only upstream callable_replacement tests passed 6/6 interpreted and 6/6
+  compiled with --asan at each of --usize=32 and --usize=64: element/ref/field
+  replacement, self-assignment, nested replacement and owned return transfer.
+  Empty TilVm creation/deletion passed ASAN at both widths with no user callable.
+  bug487 passed interpreted with --usize=64, checking borrowed scalar source
+  widths through fields, getters, aliases, parameters and callable returns.
+- Installed-SDK embedding hosts passed ASAN at U32/U64: owned record fields,
+  primitive I64/Bool errors, callable enum clone/borrow/own/re-entry and recoverable
+  application error/panic/exit channels. Private native-library fixture passed
+  clang ASAN retained enum callbacks, active self-removal/replacement, shared
+  native state/config/preludes and rejected/successful VM replacement.
+- Xvfb install_gui passed both relocated applications after private compiler/SDK/
+  build inputs were removed, including configuration preservation, registration/
+  removal/reload, themes/shared frames, line editing, scroll reload rollback,
+  Unicode/undo/SVG and live shells. No desktop application was launched.
+- Logs: tmp/sdk70_e2_*. Compiler checkout source and personal configuration/
+  checkpoint data were untouched. ./make.til summary and git diff --check passed.
+
+The following sections preserve the earlier assessments and reduced failures;
+their WIP/pending statements describe those earlier installed revisions.
 
 *** Update: installed 552c9f2ea and feedback for #370
 

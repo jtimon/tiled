@@ -102,7 +102,7 @@ namespace:
 }
 // Callbacks borrow the VM's session address. Move this owning pointer, never
 // the loaded TilVm value itself, when returning/adopting a candidate.
-// Construct through GuestVmOwner.new; this SDK can omit alias-reached factories.
+// Construct through GuestVmOwner.new before any callback borrows the session.
 TiledVmOwner := GuestVmOwner
 TiledConfigCandidate := struct {
     vm : TiledVmOwner
@@ -118,8 +118,10 @@ namespace:
         candidate.error = Option(TilVmError).Some(error)
     }
     delete := func(own candidate: TiledConfigCandidate, call_free: Bool = true) {
-        own candidate.guests.delete(false); own candidate.vm.delete(false)
-        own candidate.config.delete(false); own candidate.snapshot.delete(false); own candidate.error.delete(false)
+        // Config command tables may also own guest-backed environments.
+        // Release every callback-bearing owner before its borrowed VM.
+        own candidate.config.delete(false); own candidate.guests.delete(false)
+        own candidate.snapshot.delete(false); own candidate.error.delete(false); own candidate.vm.delete(false)
         if call_free { free(own candidate) }
     }
 }
