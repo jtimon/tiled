@@ -168,6 +168,17 @@ The working-tree SVG helper uses =size_arg= to avoid the still-reproducible
 The separate in-flight teardown regression has type errors, so it is not counted
 as passing. See [[file:../issues/open/70.org][#70]] and [[file:../issues/open/71.org][#71]] for the exact integration state.
 
+Installed =552c9f2ea= fixes the unrelated =size= method / =size_for_target()=
+collision; the original reduced program now compiles and runs under ASAN.
+Both hosts build with the original SVG helper name. Captured-record clone hooks,
+owned/ref callback fields, primitive errors and callable enums pass interpreted/
+compiled or ASAN checks as appropriate, including U32/U64 embedding hosts.
+Mixed-layout native Til libraries are now rejected at link time as well as VM
+load time; matching consumers and relocated applications pass. A corrected
+scratch lifetime probe also passes ASAN with VM-backed capture destructors;
+the permanent fixture still needs integration. Reduced reference-field mutation
+and unused captured callback parameter failures are recorded in [[file:../issues/open/70.org][#70]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

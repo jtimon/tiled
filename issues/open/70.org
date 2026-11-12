@@ -2,6 +2,117 @@
 # category: backends
 ** WIP #70 Validate #370 callable bridges and retire configurations before their VM
 
+*** Update: installed 552c9f2ea and feedback for #370
+
+Installed /usr/local/bin/til is 0.0.1-552c9f2ea with matching /usr/local/lib/til.
+Reviewed 5de47305e..552c9f2ea: 701be4ab9 distinguishes ordinary size methods
+from layout queries, b7fb798e1 honors interpreted custom captured-record clone/
+delete hooks, 511bcde02 rejects mixed-layout compiled Til libraries, and
+552c9f2ea shares archive twins between interpreted bridge/direct FFI calls.
+Stamp/baked-path/float formatting changes and backend work were also reviewed.
+Embedded TilVm still requires prebuilt libraries rather than compiling link_c.
+
+The original tmp/sdk70_size_name_repro.til now compiles and runs under ASAN.
+The parallel session restored the original SVG helper spelling during this
+assessment. ./make.til built both hosts and matching libraries with that source;
+no additional production compatibility adaptation was necessary here. Existing
+#71 source/test work was preserved; it was actively changing during the checks.
+
+Verification:
+- ASAN embedding host at U32 and U64: primitive I64/Bool errors, both scalar-error
+  adapters, owned record/string/scalar/enum fields, callable-enum factories and
+  cloned tables, owned/borrowed invocation, re-entry and recoverable application/
+  panic/exit channels all passed. Runtime PATH/HOME/cwd are private/isolated.
+- Upstream closures.til passed all 28 interpreted tests and all 28 compiled
+  tests with --asan, including custom resource clone return values, capture
+  declaration order, borrowed captures and nested record/enum/callable copies.
+- The private installed-native fixture passed clang ASAN against a copy of the
+  installed compiler/SDK: retained native callable enums, self-removal/replacement,
+  native shared state/config/prelude and rejected/successful VM publication.
+- The private ffi_lib_layout fixture passed compiled and interpreted mixed-layout
+  rejection, C-header rejection, matching consumers, refusal of old Til libraries
+  without layout records and acceptance of ordinary C libraries.
+- ASAN guest_nested_callbacks, guest_reference_callbacks, runtime_commands_model,
+  config_reload_model and tilminal_init_model passed. guest_transform's ASAN child
+  passed native command-table owned-capture independence and borrowed retention;
+  guest_shared passed one prebuilt library shared by the host and two VMs.
+- Xvfb install_gui passed both relocated applications after private compiler/SDK/
+  build inputs were removed, including native settings, registration/removal,
+  theme/frame reload, line editing, scroll config rollback, Unicode/undo/SVG and
+  shell preservation. No desktop GUI was launched.
+- The initial combined GUI/cache command exhausted its 15-minute foreground
+  budget after the GUI had passed; no test process remained. Running build_cache
+  alone with a 30-minute foreground budget passed source/SDK invalidation,
+  recovery, missing outputs, normal reuse and repeated ownership-audit diagnostics.
+  Logs: tmp/sdk70_552_install_gui.log and tmp/sdk70_552_build_cache_retry.log.
+
+New practical feedback, separate from the working #370 bridge:
+
+1. Reference-field mutation is not reflected in primitive mutability/folding.
+   A correct mutable local is rejected as never written through; dropping mut
+   accepts the carrier mutation but folds the later assertion to false. Expected:
+   recognize the indirect write for the mutable declaration. If the immutable
+   variant is invalid, reject the writable borrow rather than silently folding
+   a stale value. This reproduces without TilVm or native libraries:
+
+#+begin_src til
+mode cli
+CounterRef := struct { ref value: I64 }
+increment := func(counter: CounterRef) {
+    ref mut value: I64 = counter.value
+    value++
+}
+main := proc() {
+    mut count: I64 = 0
+    counter := CounterRef(value = count)
+    increment(counter)
+    assert(count == 1)
+}
+#+end_src
+
+   Actual: "redundant 'mut' on local 'count': never written through; drop the
+   'mut'". Without mut, compiled --asan execution panics at the assertion;
+   generated C calls increment but asserts a literal false. Files and logs:
+   tmp/sdk70_552_ref_counter.* and tmp/sdk70_552_immutable_counter.*.
+   This explains a false-negative drop-count assertion in an isolated copy of
+   the in-flight lifetime fixture; it is not proof of premature VM destruction.
+
+2. A captured proc with an intentionally unused underscore-named argument is
+   accepted by typing but emitted C fails -Werror=unused-parameter:
+
+#+begin_src til
+mode cli
+Action := proc(I64)
+make := func() returns Action {
+    saved := format("a", "b")
+    return proc(_argument: I64) [own saved] { noop_proc(); assert(saved == "ab") }
+}
+main := proc() { action := make(); action(0) }
+#+end_src
+
+   Actual: "closure_make_0 ... unused parameter '_argument'
+   [-Werror=unused-parameter]". Expected: an unused underscore parameter should
+   compile, as it is needed to implement an existing callback signature.
+   Reproducer/log: tmp/sdk70_552_unused_callback.til and .log.
+
+The dedicated #71 regression is not claimed to pass. Correcting basic typing
+in an isolated copy exposed the counter issue above; the source fixture is
+still owned by the parallel session. No new deletion-order language feature,
+new callback registration contract or replacement of explicit handles was added.
+This issue remains WIP for that final application lifetime regression.
+
+A second isolated copy uses a record-backed drop counter (the conventional
+resource-probe pattern) and callback bodies that use their required parameters.
+That copy passes ASAN: candidate rejection, old-generation retirement and both
+hosts' explicit shutdown sequences release VM-backed configuration captures
+before their VM. The capture destructor actually reads VM-owned storage.
+Files: tmp/sdk70_552_record_lifetime.til and .log; staging helper:
+tmp/sdk70_552_stage_lifetime.til. This validates the proposed runtime order,
+while leaving the permanent source fixture for its owning session to finish.
+
+All artifacts/logs are under tmp/sdk70_552_*. No compiler checkout source or
+personal configuration/checkpoint data was changed by this assessment.
+
 *** Update: installed 5de47305e downstream validation
 
 The user installed 0.0.1-5de47305e (/usr/local/bin/til) with its matching

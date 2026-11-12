@@ -16,6 +16,13 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- Installed Til =552c9f2ea= fixes the =size_for_target= naming collision and passes
+  both host builds, custom captured-record clone tests, U32/U64 #370 adapters,
+  prebuilt native retention/reload, mixed-layout rejection, application callbacks,
+  relocated GUI checks and build-cache invalidation. Reduced reference-field
+  mutation and unused callback parameter failures are new feedback for the
+  embedding session; the dedicated teardown fixture remains pending in [[file:../issues/open/70.org][#70]].
+
 - Installed Til =5de47305e= passes owned/ref callbacks, primitive errors and callable
   enum adapters under ASAN, including standalone U32/U64 hosts and a prebuilt
   native retention/self-removal/reload fixture. Compact application reload,
