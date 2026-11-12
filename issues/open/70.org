@@ -2,6 +2,84 @@
 # category: backends
 ** WIP #70 Validate #370 callable bridges and retire configurations before their VM
 
+*** Update: installed 5de47305e downstream validation
+
+The user installed 0.0.1-5de47305e (/usr/local/bin/til) with its matching
+/usr/local/lib/til SDK. Reviewed 88dee06ef..5de47305e: owned niche payloads
+are now compressed at U32, generator-condition allocations are cleaned up,
+interpreter Map iteration changed and version prefixes have fixed length.
+FASM/MLIR/HolyC additions do not extend the application's native C-host API.
+
+Pre-existing work from the parallel session was present on entry: #71's
+candidate/shutdown ordering changes, two reload-model cleanup updates and the
+new config_vm_lifetime test. During this assessment that work also renamed the
+SVG argument appender from size to size_arg and rebuilt both hosts/libraries.
+These application edits were preserved and tested as working-tree integration,
+not authored or committed as part of this verification record. The new compiler
+did not require further application ABI edits in the tested paths.
+
+The small size-method reproducer still fails with missing arguments 'a'/'value'
+at the struct declaration under 5de47305e. The size_arg application adaptation
+allows the real hosts to build; it is not a claim that the #472 generator issue
+was fixed upstream. Reproducer: tmp/sdk70_size_name_repro.til; current output:
+tmp/sdk72_size_name_repro.log.
+
+Verification completed on Linux x64:
+- ./make.til confirms the current outputs; doc/til-dependency.org and ldd verify
+  both hosts use the matching 5de47305e runtime/core libraries. The parallel
+  session's source adaptation was already incorporated in those outputs.
+- ASAN guest_nested_callbacks, guest_reference_callbacks, runtime_commands_model,
+  config_reload_model and tilminal_init_model passed: owned fields/recursive boxes,
+  borrowing/aliasing, partial errors/undo, registration/removal, rollback, real
+  PTYs and explicit-handle teardown.
+- A scratch CLI host imports the read-only upstream tilvm_cases tests, compiled
+  with the installed compiler/SDK. At both --usize=32 and --usize=64 under ASAN,
+  primitive_throwing_callback_tests, owned_field_callback_tests and
+  callable_enum_callback_tests passed. Coverage includes I64/Bool errors and
+  both call_throwing(ErrorType)/call_throwing(Signature), owned record/scalar/enum
+  fields, cloned command tables, owned and borrowed invocation, shared globals,
+  re-entry, application errors and recoverable panic/exit TilVmError channels.
+  Runtime PATH is empty and HOME/cwd are private tmp directories.
+- The upstream installed-native fixture passed under clang ASAN with a private
+  copy of the installed compiler/SDK, prebuilt native library/plugin and host.
+  This exercises native retained callable enums, self-removal/replacement during
+  invocation, rejected/successful VM replacement, shared state, mutable native
+  config and host preludes with an empty runtime PATH. Only scratch copies of
+  the harness imports/install source roots were adapted; upstream files remain
+  untouched. Log: tmp/sdk70_5de_native.log.
+- usize32_sizes and usize64_sizes passed compiled ASAN: owned niche slots 4/8,
+  holder padding/stride, native-width ref fields and target-size macros.
+- ASAN themes passed owned post-VM palette data. guest_shared passed its ASAN
+  host/library test with two VMs. library_install passed optimized external
+  native and interpreted model/input/alternate/history/selection/session/cwd
+  consumers. build_cache passed source/SDK invalidation, recovery, missing
+  outputs, normal reuse and repeated ownership-audit diagnostics.
+- Xvfb text_scroll_gui passed wheel/pane/zoom/prompt routing, proportional thumb
+  pixels and dragging. install_gui passed both relocated applications after
+  removal of private compiler/SDK/build inputs, including native settings,
+  registration/removal, theme/frame reload, line editing, scroll reload rollback,
+  Unicode/undo/SVG and tilminal shell preservation. No desktop GUI was launched.
+
+Remaining application follow-up:
+- The parallel session's test/config_vm_lifetime.til does not currently typecheck:
+  ref scalar fields need appropriate dereferencing before by-value comparison;
+  there are redundant mut diagnostics, immutable candidate arguments passed to
+  mut parameters, and an action reported used after ownership transfer. Actual
+  diagnostics are in tmp/sdk70_5de_config_vm_lifetime.log. This is not a passing
+  lifetime regression and is not evidence that the #370 bridge failed.
+- Finish and verify #71's teardown change in its owning session. The general
+  automatic destruction/custom aggregate/field-annotation design stays separate.
+- Keep existing explicit handles: production signatures remain TiledBufferError
+  or TilminalError contracts, not arbitrary errors or callable-enum registration.
+  Runtime mutations publish after invocation; no retained guest hooks/queued
+  callable work are implemented today. Future owners must retire before the VM.
+- This issue remains WIP for the dedicated application lifetime regression.
+
+Artifacts/logs: tmp/sdk70_5de_*. No compiler checkout source or personal
+configuration/session data was changed by this assessment.
+
+*** Original scope and first assessment
+
 User requests downstream validation of installed Til 0.0.1-88dee06ef and matching
 SDK, including the bf9806d9b callable-enum bridge, owned callback record fields,
 primitive application errors and recoverable TilVmError propagation.

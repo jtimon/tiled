@@ -158,6 +158,16 @@ diagnostic still requires the existing unique-owner factory. An optional outer
 interpreter running the VM theme host still has the previously recorded null
 raw-storage panic. See [[file:../issues/fixed/69.org][the reassessment and exact verification scope]].
 
+Installed =5de47305e= includes #370 callable-enum adapters and #313's compressed
+owned niche payloads. Owned =Option(Record)= values occupy 4 bytes under U32;
+borrowed references retain native width. Matching rebuilt application libraries
+pass ASAN owned/ref callback checks, primitive errors, U32/U64 callable adapters,
+prebuilt native retention/re-entry, external consumers and both relocated hosts.
+The working-tree SVG helper uses =size_arg= to avoid the still-reproducible
+=size_for_target()= generator collision with an argument-taking =size= method.
+The separate in-flight teardown regression has type errors, so it is not counted
+as passing. See [[file:../issues/open/70.org][#70]] and [[file:../issues/open/71.org][#71]] for the exact integration state.
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

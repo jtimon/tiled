@@ -198,8 +198,34 @@ elements while guest/returned references to those elements remain live. A host
 reference can outlive the VM if its host owner survives; a reference to guest
 storage requires that guest owner/VM to survive. Schema validation does not
 prove address lifetimes. Raw owned U8/I8/Dynamic buffers have no field-level
-length contract; those buffers, raw Dynamic fields and callable payloads remain
-outside this marshaller.
+length contract; those buffers and raw Dynamic fields remain outside this
+marshaller. Callable enum values use the adapter contract below.
+
+Installed =5de47305e= includes the =bf9806d9b= callable-enum bridge. A host-facing
+adapted signature declares =TilVmError= alongside its ordered application errors;
+the corresponding guest payload may omit that additional host failure channel.
+Application errors propagate normally. Guest panic, exit and invocation failures
+use =TilVmError=, retaining diagnostics and exit status. A nonthrowing native
+signature needs an explicit application wrapper to handle those failures.
+
+An adapted callable owns its environment according to ordinary own/ref capture
+semantics and borrows its VM. Cloning a callable/enum/command table copies owned
+captures and preserves borrowed references; guest globals remain VM-owned.
+Destroy every retained guest-backed callable before the VM. Self-removal or
+replacement during invocation defers environment destruction until return, but
+does not retain the VM. Generation retirement must also cover any retained
+table copies, hooks, queued callbacks and active invocations. A ref payload
+pointing to a callable slot remains unsupported; a borrowed enum containing a
+callable value is supported.
+
+Tiled/tilminal retain the existing explicit guest-handle registries. Dispatch and
+reload publication are synchronous, and runtime registration batches publish
+after the current callback returns. Native input queues retain events/identities,
+not guest callable environments; no guest hook/queued-callable registry is
+currently implemented. Any future such registry must join generation retirement.
+The configuration teardown follow-up is tracked in [[file:../issues/open/71.org][#71]]; general ownership/order
+design was raised as Til #487. These are separate from the verified bridge's
+ordinary capture semantics. See [[file:../issues/open/70.org][#70]] for current downstream validation.
 
 The SDK cleanup fix in =58e92b3cc= (originally =e273d64c2=) allocates a result
 destination only for value returns. A reference return lends existing guest
@@ -228,6 +254,14 @@ not a stored-reference representation change: references are still native-width
 in the compact layout. The existing reference-bearing callback integration
 checks cover record fields, nested payloads, variadic/keyword borrows and live
 host owners across VM teardown.
+
+With installed =5de47305e=, an owned niche such as =Option(Record)= now uses a
+4-byte cage offset in the compact layout, including in local values and callback
+carriers. =Option(ref T)= and ref fields remain native pointers. Rebuild all
+matching native libraries/bindings/runtime assets after this representation
+change; a U32 host and U64 library are not interchangeable. Standalone U32/U64
+layout and callback checks, plus compact shared-library/relocation checks, cover
+the owned-versus-borrowed distinction.
 
 Tiled's command registry checks its specific shared =TiledBufferError=
 contract; arbitrary additional error types are not part of =tiled_command=

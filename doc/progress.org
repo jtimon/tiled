@@ -16,6 +16,13 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- Installed Til =5de47305e= passes owned/ref callbacks, primitive errors and callable
+  enum adapters under ASAN, including standalone U32/U64 hosts and a prebuilt
+  native retention/self-removal/reload fixture. Compact application reload,
+  shared-library consumers, build cache, scrolling and both relocated hosts pass.
+  Owned niche slots are now compressed; borrowed refs stay native. The in-flight
+  teardown regression is not yet passing; see [[file:../issues/open/70.org][#70]] and [[file:../issues/open/71.org][#71]].
+
 - Installed Til =a06e63e54= passes both compact hosts, new target-layout checks,
   ASAN VM ownership/reload and current theme/editing/scrolling models, real GUI
   checks, build-cache checks, external library consumers and both relocated apps.
