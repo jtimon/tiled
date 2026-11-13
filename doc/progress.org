@@ -16,6 +16,15 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- Installed Til =bee4625e6= passes both hosts, U32/U64 callable/embedding checks,
+  ASAN lifecycle/reload/Git models, native retention/replacement and both relocated
+  applications. The stored-callable reference-return fix has a permanent guest
+  regression covering shared capture state and teardown. #490 currently prepares
+  grammar/AST metadata only: enforcement, new plain-ref defaults and declaration
+  migration remain pending. No production source adaptation is needed. The
+  optional interpreted-native-host attachment still crashes; see
+  [[file:tilvm.org][current validation and the reduced trace]].
+
 - Installed Til =22169738f= includes #370's =6499f67c2= scalar-reference effect
   fix. The mutable CounterRef reproducer passes; the immutable variant now fails
   typing correctly. Both hosts build without source adaptations. U32/U64

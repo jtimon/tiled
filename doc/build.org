@@ -198,6 +198,18 @@ applications. Normal build-cache reuse also passes. Fully interpreting the
 native host's bare dispatch-callback attachment still segfaults; this is separate
 from the compiled application and its guest VM. See [[file:tilvm.org][current embedding validation]].
 
+Installed =bee4625e6= adds #490's grammar/AST preparation and fixes interpreted
+reference returns of stored callables. The preparation preserves existing
+reference behavior; independent slot/referent permission enforcement and source
+migration are still pending upstream. Both hosts build without production source
+adaptations. A permanent guest callback regression repeatedly borrows one stored
+callable through a reference-returning getter, verifies shared capture state and
+passes ASAN teardown. U32/U64 callable/embedding checks, parser metadata checks,
+ASAN lifecycle/reload/Git models, native retention/replacement and both relocated
+applications pass; normal build-cache reuse also passes. The optional fully
+interpreted native-host attachment still segfaults at this revision. See
+[[file:tilvm.org][the revision-specific validation and remaining boundary]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

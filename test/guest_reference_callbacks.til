@@ -13,6 +13,7 @@ ObserveCounter := proc(mut I64, BufferCounterView) returns I64
 ViewBuffer := func(BufferBorrowValue) returns BufferBorrowView
 InspectBorrowed := proc(values: ..BufferBorrowPacket, options: ...) returns Str
 OwnedBufferChoice := enum { None, Some: BufferBorrowValue }
+BorrowedCallableRun := proc() returns I64
 
 main := proc() {
     root := format(get_cwd_str(), "/tmp/guest-references-", process_id().to_str()); assert(mkdir_p(root) == 0)
@@ -31,9 +32,18 @@ main := proc() {
         "view_buffer := func(value: BufferBorrowValue) returns BufferBorrowView { return BufferBorrowView.Some(value) }\n",
         "inspect := proc(values: ..BufferBorrowPacket, options: ...) returns Str { noop_proc(); ref packet: BufferBorrowPacket = values[0]; ref text: Str = packet.text; ref value: BufferBorrowValue = packet.value; ref view: BufferBorrowView = options.get(\"view\");\n",
         "switch view { case .Some(other): assert(ptr_eq(other, value)); case: panic(\"missing borrowed keyword\") }; return format(packet.label, \":\", text, \":\", value.text) }\n",
+        "SlotAction := proc() returns I64\nSlotHolder := struct { action: SlotAction }\n",
+        "make_slot_action := func() returns SlotAction { calls := 0; return proc() returns I64 [own mut calls] { noop_proc(); calls++; return calls } }\n",
+        "slot_holder := SlotHolder(action = make_slot_action())\nborrow_slot := func() returns ref SlotAction { return slot_holder.action }\n",
+        "exercise_slots := proc() returns I64 { noop_proc(); for i in 0..100 { ref action: SlotAction = borrow_slot(); assert(action() == i + 1) }; return slot_holder.action() }\n",
         "init := proc() { noop_proc() }\n"))
     mut vm := TilVm.new(TILED_SDK); mut guests := EditorGuestCommands()
     failure := tiled_load_init(vm, guests, path); if failure.is_some() { panic(failure.unwrap().to_str()) }
+    // A guest ref-returning field getter must lend the stored callable, not
+    // leak a fresh owned slot/capture on every return. ASAN covers VM teardown.
+    mut exercise := vm.lookup("exercise_slots", BorrowedCallableRun)!
+    borrowed_slots := exercise.call()!; ref calls: I64 = borrowed_slots.get(0)
+    assert(calls == 101)
     live_editor_begin("", "base")
     mut observe := vm.lookup("observe", ObserveCounter)!
     mut aliases := Tuple.new(); aliases.push(I64, own 8); aliases.push(BufferCounterView, own BufferCounterView.None)
@@ -75,7 +85,7 @@ main := proc() {
     mut keywords := KwargsMap.new(); keywords.set("view", "BufferBorrowView", BufferBorrowView.size(), own BufferBorrowView.Some(value))
     summary := inspect.call(tail, keywords = keywords)!; ref summary_text: Str = summary.get(0)
     assert(summary_text == "host label:host text!!:host value++")
-    own inspect.delete(); own read.delete(); own edit.delete(); own view_buffer.delete(); own observe.delete()
+    own inspect.delete(); own read.delete(); own edit.delete(); own view_buffer.delete(); own observe.delete(); own exercise.delete()
     own guests.delete(); own vm.delete(); live_editor_close()
 
     // Only the carriers belong to results/errors. All borrowed owners stay live
@@ -108,5 +118,5 @@ main := proc() {
     slots[0] = OwnedBufferChoice.Some(BufferBorrowValue(text = format("owned", " payload")))
     ref mut slot: OwnedBufferChoice = slots[0]; slot = OwnedBufferChoice.None
     assert(slots[0].is(OwnedBufferChoice.None))
-    println("PASS: ordinary callback aliasing, owned-carrier isolation, nested/variadic/keyword borrows, live edits/undo, borrowed results/errors after VM teardown with live owners, and enum slot replacement")
+    println("PASS: ordinary callback aliasing, owned-carrier isolation, nested/variadic/keyword borrows, live edits/undo, borrowed results/errors after VM teardown with live owners, borrowed stored-callable return slots, and enum slot replacement")
 }

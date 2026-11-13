@@ -258,7 +258,8 @@ captures from borrowed parameters now receive private value cells, not the
 caller's storage address. The SDK parser's symbol-pool mutation is also explicit;
 Tiled uses the public VM interface and needs no private-parser adaptation.
 
-Downstream validation with =/usr/local/bin/til= and matching =/usr/local/lib/til=:
+Downstream validation at =22169738f= with =/usr/local/bin/til= and matching
+=/usr/local/lib/til=:
 
 - The original mutable CounterRef program passes compiled ASAN execution and
   normal interpreted execution. Its immutable variant fails during typing with =cannot write through
@@ -283,6 +284,52 @@ Downstream validation with =/usr/local/bin/til= and matching =/usr/local/lib/til
   removal, including Git status/session restore, themes, editing, scrolling,
   runtime registration/reload and live shells. No desktop app was launched.
 
+Installed =bee4625e6= includes #490 preparation (=ceca22348=): declaration
+metadata separates =referent_mut= from =is_mut= and records explicit slot
+qualifiers in =ref_slot_explicit=. Reference results and enum payloads also carry
+separate permission bits, preserved by parsing/cloning/observation and reflected
+in anonymous type and function-result identities. This is Stage A grammar/AST
+preparation, not Stage B enforcement. Existing accepted declarations keep their
+behavior: plain ref fields have not become read-only, and legacy local =ref mut=
+has not acquired the proposed independent permission semantics. Do not infer a
+read-only pointee merely from an immutable carrier or migrate application
+declarations ahead of the enforcement/compiler/core/std migration.
+
+When enforcement lands, review writable borrowed fields/results/payloads and
+their host/guest schemas together. Permissions must survive aliases, getters,
+captures, copies and native/TilVm adaptation without upgrading a read-only path.
+Slot/referent qualifiers do not extend borrowed lifetimes: retained guest-backed
+callables still must be released before their VM.
+
+The =bee4625e6= interpreter fix lends the existing stored callable slot when a
+function returns it by reference, instead of leaking cloned slots/environments.
+=test/guest_reference_callbacks.til= now calls such a getter 100 times, checks
+successive values from the same owned mutable capture, then checks that a direct
+call of the stored callable returns 101. The callback handle is released before
+VM teardown; the test passes under ASAN.
+
+Revalidation with installed =bee4625e6= and its matching SDK:
+
+- Both compact native hosts build without production source changes; unchanged
+  outputs reuse the build cache. The original mutable CounterRef passes compiled
+  ASAN, and its immutable variant still receives the expected typing diagnostic.
+- Upstream =fn_ptr.til= passes 45/45 interpreted and compiled at U32 and U64,
+  with ASAN on compiled runs. The installed-SDK parser regressions pass 23/23
+  interpreted and compiled ASAN, including #490 metadata and identity cases.
+  Parsing these qualifiers does not establish permission enforcement.
+- Compiled ASAN U32/U64 embedding hosts pass owned fields, primitive I64/Bool
+  errors and callable enum clone/borrow/own/re-entry/panic/exit recovery. The
+  private installed-native fixture passes clang ASAN retention, self-removal/
+  replacement during invocation and rejected/successful VM replacement.
+- ASAN configuration lifetime, nested/reference callbacks, runtime registration,
+  reload and tilminal init models pass. The native command-table capture/clone
+  child passes without compiler PATH. Git status/parser/process/snapshot models
+  pass, including real repositories and index preservation.
+- Xvfb relocation checks pass both applications after private build/compiler/SDK
+  removal, including config/runtime commands/reload, themes, editing, scrolling,
+  Git status/log/session restoration and live terminal state. Logs and scratch
+  drivers are under =tmp/sdkbee_*=.
+
 One optional path still fails: interpreting the native host itself reaches a
 bare, non-TilVmError dispatch callable argument at =tiled_host_attach=. The
 reproducer (saved as =tmp/git_log_interpreted_host_repro.til=) is:
@@ -304,9 +351,10 @@ a defined adapter/failure contract; unsupported bare callable transfers should
 be rejected with a diagnostic instead of crashing. This is upstream feedback,
 not a blocker for the compiled Tiled application or a reason to replace its
 working explicit callback handles. No compiler source was changed.
-Logs and scratch drivers are under =tmp/sdk221_*=, including
-=sdk221_interpreted_host_gdb.log=. Personal configurations/checkpoints remain
-untouched.
+The GDB reproducer still follows this path with installed =bee4625e6= and matching
+rebuilt native libraries; see =tmp/sdkbee_interpreted_host_gdb.log=. Earlier
+validation logs remain under =tmp/sdk221_*=. Personal configurations/checkpoints
+remain untouched.
 
 The SDK cleanup fix in =58e92b3cc= (originally =e273d64c2=) allocates a result
 destination only for value returns. A reference return lends existing guest
