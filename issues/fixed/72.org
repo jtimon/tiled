@@ -1,0 +1,87 @@
+# priority: medium
+# category: features
+** FIXED #72 Show a minimal Magit-style Git repository log
+
+Resolution:
+- Added M-x git-status/git-log, a shared read-only working-tree/HEAD/recent-log
+  buffer with theme-colored object IDs and metadata. One live buffer per root;
+  linked worktrees remain distinct. The initial list is bounded to 100 commits.
+- Added a local git-log map: g refresh, n/p or arrows for commits, q/Escape for
+  the previous buffer. Existing copy/search/zoom/scroll/buffer/layout controls
+  remain usable. No new global shortcut or configuration knob was required.
+- Git processes use separate argv elements, NUL fields, nonblocking polling,
+  ten-second command deadlines and explicit cancellation/reaping of owned
+  children. Frame-owned request state is unique; buffer identities and request
+  generations reject dead/superseded targets. Refresh preserves each view's
+  commit identity, without changing keyboard pane focus.
+- Read-only policy covers ordinary model edits, kills/yanks/undo, line editing,
+  native save and checked guest writes/transforms. Git refresh bypasses document
+  editing, changes no document baseline/dirty/undo and preserves prior entries
+  on failure. Log caches contain no native process or VM owners.
+- Added checkpoint resource kind git-log in v6, using existing resource fields
+  for the root/snapshot. Only workspaces with Git resources write v6; ordinary
+  workspaces still write v5 and versions 1-5 remain readable. Restored views stay
+  read-only, refresh when displayed, recover row anchors and retain snapshots on
+  failed refresh. Native process state and parsed/style caches are not serialized.
+- Added public Git/keymap/session/install documentation and a Git GUI driver to
+  relocated-install acceptance. Parent #25 remains WIP for the wider workflow.
+
+Verification (installed Til 0.0.1-e2c6b3f8c, matching SDK, Linux x64):
+- ./make.til built both hosts and matching libraries.
+- git_log_parse passed ASAN compiled and interpreted checks: UTF-8/control
+  display, SHA-1/SHA-256 fields, malformed/bounded input, style/row caches and
+  parse failure preserving working data.
+- git_log_model passed ASAN read-only model/live API, shared-view anchors,
+  navigation bounds, contextual keymap/discovery and v6/v5 checkpoint checks.
+- Real git_log passed ASAN private repositories with spaced/Unicode/leading-dash
+  roots, detached/unborn HEAD, linked worktrees, root reuse, hover-independent
+  pane focus, stable refresh selection, superseded/closed targets, failed-refresh
+  retention (including restored snapshots), missing Git, timeout and cancellation.
+  The fixture isolates HOME/Git config and discovery ceilings under tmp/.
+- Xvfb git_log_gui passed the actual binary's key/M-x navigation, refresh anchors,
+  read-only edits/save/guest writes, prior source edits and undo, and v6 read-only
+  session restore with no compiler on the application PATH.
+- Existing session_model, session_store, session_resume, session_browser, keymap,
+  editing_api, live_buffers_model and config_reload_model passed ASAN. Existing
+  frames_gui passed native frame creation/closure, shared buffers/undo/save,
+  independent layouts and session restoration with empty compiler PATH.
+- install_gui passed both relocated applications after removal of private
+  compiler/SDK/build inputs, including the new Git driver plus theme/editing/
+  scrolling/registration/reload/Unicode/SVG/terminal checks.
+- Logs: tmp/git_log*, tmp/git_final_*, tmp/git_reg_* and tmp/git_install_gui.log.
+  No personal configuration/checkpoints or reference/compiler sources changed.
+- ./make.til summary and git diff --check passed.
+
+Optional interpreter finding, separate from this compiled application feature:
+interpreting the complete native-host model test segfaults at tiled_host_attach
+while the library clones a bare interpreted TiledHostDispatch callable. Reduced
+without a Git query to tmp/git_log_interpreted_host_repro.til: import live_editor,
+then call live_editor_begin/live_editor_close. The same program passes compiled
+ASAN; interpreted gdb backtrace is til_closure_slot_clone ->
+Option__TiledHostDispatch_Some -> tiled_host_attach -> libffi. This native host
+attachment path is not a supported substitute for compiling Tiled and does not
+affect its interpreted guest init/commands. The pure Git parser is independently
+verified under the interpreter. Logs: tmp/git_log_interpreted_host_repro_gdb.log
+and tmp/git_log_model_interpreted_gdb.log. No compiler workaround or suppression
+was added.
+
+Original scope:
+
+First #25 milestone requested by the maintainer: show the log in a small
+Magit-status-like view before adding the wider feature/keybinding set.
+
+- M-x git-status / git-log opens one read-only buffer per working-tree root,
+  discovered from the current file, terminal cwd or launch cwd for a draft.
+- Show repository, branch/detached HEAD and up to 100 recent commits, with
+  abbreviated object ID, date, subject, author and decorations.
+- Minimal local keys: g refresh, n/p or arrows select commits, q/Escape returns
+  to the previous buffer. Ordinary copy/search/zoom/scroll and buffer/layout
+  commands continue to work; normal text editing and saving are rejected.
+- Use argv-based, asynchronous bounded Git requests and NUL-framed log fields.
+  Retain selection by commit identity across refresh, preserve pane/frame focus,
+  handle unborn/detached/outside-repository/missing-Git/error cases, and retire
+  owned subprocesses on cancellation, timeout and shutdown.
+- Persist the Git buffer's identity as an explicit checkpoint resource kind;
+  restore it read-only and refresh when displayed. Preserve older checkpoints.
+- Verify pure parsing/model/read-only/history behavior, real temporary Git
+  repositories/worktrees and isolated GUI interaction with private HOME/Xvfb.

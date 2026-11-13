@@ -38,6 +38,8 @@ main := proc(support_root: Str) {
     Cmd.new("til", "build", "-o", editing_driver, "-c", format(base, "/line-editing-driver.c"), "test/line_editing_gui.til").run_checked()
     scroll_driver := format(base, "/scroll-driver")
     Cmd.new("til", "build", "-o", scroll_driver, "-c", format(base, "/scroll-driver.c"), "test/scroll_reload_gui.til").run_checked()
+    git_driver := format(base, "/git-log-driver")
+    Cmd.new("til", "build", "-o", git_driver, "-c", format(base, "/git-log-driver.c"), "test/git_log_gui.til").run_checked()
     // Compile with a private installed SDK so removing it proves that runtime
     // lookup cannot fall back to the SDK used to build the executable.
     query := Cmd.new("sh", "-c", "command -v til"); query.capture_out(); query.run_checked()
@@ -223,6 +225,11 @@ main := proc(support_root: Str) {
     File.writefile(format(base, "/scroll-driver.log"), format(scroll_check.out(), scroll_check.err()))
     if scroll_status != 0 { panic("relocated scrolling verification failed:\n", scroll_check.out(), scroll_check.err()) }
     assert(scroll_check.out().contains("PASS: configured wheel steps"))
+    git_check := Cmd.new(git_driver, binary); git_check.cwd(root).env("LD_LIBRARY_PATH", "").capture()
+    git_status := git_check.run()
+    File.writefile(format(base, "/git-log-driver.log"), format(git_check.out(), git_check.err()))
+    if git_status != 0 { panic("relocated Git log verification failed:\n", git_check.out(), git_check.err()) }
+    assert(git_check.out().contains("PASS: real Git status/log"))
     XCloseDisplay(display)
-    println("PASS: both relocated applications share one SDK/terminfo/library closure; first-run configuration/themes, compiler-free init/runtime registration/commands/reload, dark/light highlighting, line editing and scrolling/reload rollback, native terminal state/profile/geometry, removed build inputs, Tiled Unicode/undo/SVG and tilminal shell preservation")
+    println("PASS: both relocated applications share one SDK/terminfo/library closure; first-run configuration/themes, compiler-free init/runtime registration/commands/reload, dark/light highlighting, line editing, scrolling/reload rollback and Git log/session restoration, native terminal state/profile/geometry, removed build inputs, Tiled Unicode/undo/SVG and tilminal shell preservation")
 }

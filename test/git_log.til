@@ -1,0 +1,97 @@
+mode gui
+import("../src/editor_git_log")
+setenv := ext_proc(name: I8, value: I8, shallow overwrite: I32) returns shallow I32 {}
+
+git := proc(root: Str, args: ..Str) returns Str {
+    command := Cmd.new("git", "-C", root, "-c", "user.name=Git fixture", "-c", "user.email=git-fixture@example.invalid", ..args)
+    command.capture(); status := command.run()
+    if status != 0 { panic(command.render(), "\n", command.err()) }
+    return command.out()
+}
+wait_log := proc(mut request: EditorGitLog, mut editor: EditorState, mut message: Str) {
+    for _ in 0..500 { request.tick(editor, message); if request.process.is_none() { return }; sleep_ms(10) }
+    panic("Git query did not finish")
+}
+main := proc() {
+    assert(host_os() == "linux") // POSIX fixture environment and fake executable.
+    base := format(get_cwd_str(), "/tmp/git-log-", process_id().to_str()); assert(mkdir_p(base) == 0)
+    assert(setenv("HOME".c_str, base.c_str, 1) == 0)
+    config := format(base, "/no-global-config")
+    assert(setenv("GIT_CONFIG_GLOBAL".c_str, config.c_str, 1) == 0)
+    assert(setenv("GIT_CONFIG_NOSYSTEM".c_str, "1".c_str, 1) == 0)
+    assert(setenv("GIT_CEILING_DIRECTORIES".c_str, base.c_str, 1) == 0)
+    root := format(base, "/-repo é space"); assert(mkdir_p(format(root, "/sub")) == 0)
+    git(root, "init", "-b", "main")
+    git(root, "commit", "--allow-empty", "-m", "older é commit")
+    git(root, "commit", "--allow-empty", "-m", "newer commit")
+    path := format(root, "/sub/local.til"); File.writefile(path, "source\n")
+    mut editor := EditorState.new(path, "source\n"); editor.insert("unsaved ")
+    text := editor.buffers[0].text.clone(); undo := editor.buffers[0].undo.nodes.len()
+    editor.arrange(0, EditorRect(width = 900, height = 600)); assert(editor.split(true, 100, 100))
+    origin := editor.focused; mut request := EditorGitLog(); mut message := ""
+    request.open(editor, git_source_directory(path)); editor.next_view(); keyboard := editor.focused
+    wait_log(request, editor, message)
+    id := editor.nodes[origin].view.buffer
+    assert(editor.focused == keyboard && editor.nodes[keyboard].view.buffer == 0)
+    assert(editor.buffers[id].git.root == root && editor.buffers[id].git.branch == "main" && editor.buffers[id].git.commits.len() == 2)
+    assert(editor.buffers[id].text.contains("older é commit") && editor.buffers[0].text == text && editor.buffers[0].undo.nodes.len() == undo)
+    selected_oid := editor.buffers[id].git.commits[1].oid.clone()
+    editor.focused = origin.clone(); { ref mut view: EditorView = editor.nodes[origin].view; view.cursor = editor.buffers[id].git.starts[1].clone() }
+    git(root, "commit", "--allow-empty", "-m", "newest")
+    request.refresh(editor); wait_log(request, editor, message)
+    selected := editor.buffers[id].git.selected(editor.nodes[origin].view.cursor)
+    assert(selected == 2 && editor.buffers[id].git.commits[selected.to_usize()].oid == selected_oid)
+    editor.switch_buffer(0); before := editor.live_buffers().len()
+    request.open(editor, root); wait_log(request, editor, message)
+    assert(editor.nodes[origin].view.buffer == id && editor.live_buffers().len() == before)
+    {
+        mut earlier := EditorGitLog(); earlier.refresh(editor)
+        request.refresh(editor); earlier.tick(editor, message)
+        assert(earlier.process.is_none()); wait_log(request, editor, message)
+    }
+    git(root, "checkout", "--detach", "HEAD")
+    request.refresh(editor); wait_log(request, editor, message)
+    assert(editor.buffers[id].git.branch.len() == 0 && editor.buffers[id].text.contains("detached HEAD"))
+    // A linked worktree has its own root/HEAD even when it shares objects.
+    worktree := format(base, "/linked worktree"); git(root, "worktree", "add", "--detach", worktree, "HEAD")
+    editor.switch_buffer(0); request.open(editor, worktree); wait_log(request, editor, message)
+    linked := editor.nodes[origin].view.buffer
+    assert(linked != id && editor.buffers[linked].git.root == worktree)
+    empty := format(base, "/empty"); assert(mkdir_p(empty) == 0); git(empty, "init", "-b", "unborn")
+    editor.switch_buffer(0); request.open(editor, empty); wait_log(request, editor, message)
+    empty_id := editor.nodes[origin].view.buffer
+    assert(editor.buffers[empty_id].git.branch == "unborn" && editor.buffers[empty_id].git.commits.len() == 0)
+    outside := format(base, "/outside"); assert(mkdir_p(outside) == 0)
+    editor.switch_buffer(0); before_error := editor.live_buffers().len()
+    request.open(editor, outside); wait_log(request, editor, message)
+    assert(editor.nodes[origin].view.buffer == 0 && editor.live_buffers().len() == before_error && message.contains("cannot find"))
+    // Completion cannot switch a view that changed targets while discovering.
+    request.open(editor, root); editor.switch_buffer(id); wait_log(request, editor, message)
+    assert(editor.nodes[origin].view.buffer == id)
+    request.refresh(editor); assert(editor.kill_buffer(id)); request.tick(editor, message); assert(request.process.is_none())
+    // Missing Git and hung queries are recoverable, and cancellation reaps the
+    // child. exec keeps the fake query to one owned process, not a shell tree.
+    path_env := get_env("PATH"); fake := format(base, "/fake"); assert(mkdir_p(fake) == 0)
+    assert(setenv("PATH".c_str, fake.c_str, 1) == 0)
+    editor.switch_buffer(linked)
+    retained_oid := editor.buffers[linked].git.commits[0].oid.clone()
+    request.refresh(editor); wait_log(request, editor, message)
+    assert(editor.buffers[linked].git.commits[0].oid == retained_oid && !editor.buffers[linked].dirty)
+    snapshot := editor.buffers[linked].text.clone()
+    { ref mut saved: EditorBuffer = editor.buffers[linked]; saved.git = GitLogData(root = worktree.clone(), snapshot = true, refresh_needed = true) }
+    request.refresh(editor); wait_log(request, editor, message)
+    assert(editor.buffers[linked].text == snapshot && editor.buffers[linked].git.snapshot && !editor.buffers[linked].git.refresh_needed)
+    request.open(editor, root); wait_log(request, editor, message); assert(message.contains("127"))
+    fake_git := format(fake, "/git"); File.writefile(fake_git, "#!/bin/sh\nexec /bin/sleep 30\n")
+    Cmd.new("/bin/chmod", "700", fake_git).run_checked()
+    request.open(editor, root); request.started = clock_ms() - 10001
+    start := clock_ms(); request.tick(editor, message)
+    assert(request.process.is_none() && message.contains("timed out") && clock_ms() - start < 2000)
+    {
+        mut cancelled := EditorGitLog(); cancelled.open(editor, root)
+        cancelled.cancel(); assert(cancelled.process.is_none())
+    }
+    assert(setenv("PATH".c_str, path_env.c_str, 1) == 0)
+    assert(editor.buffers[0].text == text && editor.buffers[0].undo.nodes.len() == undo)
+    println("PASS: asynchronous real Git logs, refresh anchors, pane focus, reuse, Unicode/spaced roots, detached/unborn HEAD, linked worktrees, stale targets, missing Git and owned-child cancellation/timeout")
+}

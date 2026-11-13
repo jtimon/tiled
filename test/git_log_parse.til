@@ -1,0 +1,24 @@
+mode cli
+import("../src/git_log")
+entry := func(oid: Str, subject: Str) returns Str {
+    z := Str.from_byte(0)
+    return format(oid, z, oid.substr(0, 12), z, "2026-11-12", z, "Author é", z, "HEAD -> main", z, subject, z)
+}
+main := proc() {
+    oid := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    wide_oid := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    mut log := GitLogData(root = "/repo with space/界", branch = "main", head = oid.clone())
+    assert(log.parse(format(entry(oid, "subject\twith\ncontrols"), entry(wide_oid, "wide hash"))).len() == 0)
+    rendered := log.render()
+    assert(rendered.contains("subject with controls") && rendered.contains("Author é") && log.starts.len() == 2)
+    assert(log.spans.len() > 0 && log.selected(log.starts[1]) == 1)
+    for bad: Str in array(Str, "not framed", entry("bad-id", "bad"), Str.from_byte(255)) {
+        assert(log.parse(bad).len() > 0 && log.commits.len() == 2)
+    }
+    mut many := Str.with_capacity(32768)
+    for _ in 0..101 { many.push_str(entry(oid, "bounded")) }
+    assert(log.parse(many).len() > 0 && log.commits.len() == 2)
+    assert(git_output_line("/space at end \n") == "/space at end ")
+    assert(log.parse("").len() == 0 && log.render().contains("No commits"))
+    println("PASS: pure Git NUL parser, UTF-8/control display, SHA-1/SHA-256 identity, bounds, styles and atomic parse failure")
+}

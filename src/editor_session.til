@@ -59,6 +59,7 @@ namespace:
         if editor.tabs_visible { w.number(1) } else { w.number(0) }
         w.number(editor.next_session_id); w.number(editor.nodes[editor.frame_focus(editor.selected_frame)].session_id)
         w.number(editor.live_buffers().len().to_i64())
+        mut version: I64 = 5
         for index : USize in editor.live_buffers() {
             ref buffer : EditorBuffer = editor.buffers[index]
             if buffer.text_scale.amount < -32 || buffer.text_scale.amount > 32 { return "" }
@@ -77,6 +78,10 @@ namespace:
                     if output.id == buffer.session_id { text = output.text.clone(); directory = output.directory.clone(); found = true; break }
                 }
                 if !found { panic("missing terminal output for checkpoint") }
+                baseline = text.clone(); dirty = false
+            }
+            if buffer.git.root.len() > 0 {
+                version = 6; kind = "git-log"; directory = buffer.git.root.clone()
                 baseline = text.clone(); dirty = false
             }
             for id : USize in discarded { if id == index { text = baseline.clone(); dirty = false } }
@@ -109,7 +114,7 @@ namespace:
             for tab : USize in tabs { w.number(editor.frame_tabs[tab].id) }
         }
         w.put("end")
-        return w.finish(5)
+        return w.finish(version)
     }
     claim := func(mut r: SessionReader, mut ids: Vec(I64), limit: I64) returns I64 {
         id := r.number()
@@ -199,12 +204,16 @@ namespace:
             if r.error.len() > 0 { break }
             kind := r.take(); filename := r.take(); text := r.take(); baseline := r.take(); dirty := r.number(1) == 1; label := r.take(); directory := r.take()
             if r.error.len() > 0 { break }
-            if kind != "text" && kind != "terminal-output" { r.error = "unknown resource kind" }
+            if kind != "text" && kind != "terminal-output" && !(r.version >= 6 && kind == "git-log") { r.error = "unknown resource kind" }
             if filename.contains(Str.from_byte(0)) || directory.contains(Str.from_byte(0)) { r.error = "invalid filename/directory" }
             mut buffer := EditorBuffer(session_id = id, filename = filename.clone(), text = text, disk_text = baseline, dirty = dirty, syntax = BufferSyntax.for_file(filename),
-                label = label, restored_terminal = kind == "terminal-output", saved_directory = directory)
+                label = label, restored_terminal = kind == "terminal-output", saved_directory = directory.clone())
             if r.version >= 3 { buffer.text_scale.amount = r.signed(32) }
             if buffer.restored_terminal { buffer.recovery_note = "not attached" }
+            if kind == "git-log" {
+                if directory.len() == 0 || filename.len() > 0 || dirty || buffer.text != buffer.disk_text || !directory.is_valid_utf8() || !buffer.text.is_valid_utf8() { r.error = "invalid Git log resource" }
+                buffer.git = GitLogData(root = directory.clone(), refresh_needed = true, snapshot = true)
+            }
             out.editor.buffers.push(own buffer)
         }
         if r.error.len() == 0 {

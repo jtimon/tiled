@@ -181,6 +181,9 @@ Pass the matching installed SDK root for a nondefault Til prefix. The test:
   frames using the relocated binary and its packaged source themes;
 - checks configured wheel scrolling, optional scroll-bar reload and invalid
   setting rollback against the relocated binary with empty application PATH;
+- exercises the read-only Git log, navigation/refresh/return and Git-session
+  restoration against the relocated binary using system Git, with no compiler
+  on the application's PATH;
 - starts a shell and verifies relocated TERMINFO and inherited cwd;
 - runs the complete tilminal init/reload GUI driver against the relocated binary,
   checking same-process init/helpers, retained commands, failed/repaired reload,

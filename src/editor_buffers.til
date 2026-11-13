@@ -27,6 +27,7 @@ editor_buffer_choices := func(editor: EditorState, preferred: USize) returns Vec
             filename = "[terminal running]"
             if !buffer.terminal_running { filename = format("[terminal exited ", buffer.terminal_status.to_str(), "]") }
         }
+        if buffer.git.root.len() > 0 { filename = format("[read-only Git log] ", session_display(buffer.git.root)) }
         choices.push(own MinibufferChoice(id = id, name = editor.buffer_name(id),
             marker = flags, detail = filename))
     }

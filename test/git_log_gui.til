@@ -1,0 +1,80 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+import("../src/editor_session")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(90) }
+chord := proc(display: Dynamic, key: UPtr, modifier: UPtr = 65507) { send(display, modifier, 1); tap(display, key); send(display, modifier, 0); sleep_ms(90) }
+mx := proc(display: Dynamic, command: Str) { chord(display, 120, 65513); type_text(display, command); sleep_ms(150) }
+GuiLogProbe := struct { point: USize = 0; text := "" }
+probe := proc(app: Cmd, pid: I64, display: Dynamic, report: Str, contains: Str = "") returns GuiLogProbe {
+    for _ in 0..100 {
+        File.remove(report); tap(display, 65481)
+        for _ in 0..40 { if File.exists(report) || app.poll() { break }; sleep_ms(25) }
+        require(app, pid, File.exists(report), "missing Git GUI report")
+        value := File.readfile(report); end := value.find("\n"); assert(end >= 0)
+        point := value.substr(0, end.to_usize()).to_usize(); text := value.substr(end.to_usize() + 1, value.len() - end.to_usize() - 1).clone()
+        if contains.len() == 0 || (text.contains(contains) && !text.contains("Refreshing...")) { return GuiLogProbe(point = point, text = text) }
+        sleep_ms(50)
+    }
+    require(app, pid, false, format("Git GUI did not show: ", contains)); return GuiLogProbe()
+}
+fixture_git := proc(root: Str, home: Str, args: ..Str) {
+    command := Cmd.new("git", "-C", root, "-c", "user.name=Git GUI fixture", "-c", "user.email=git-gui@example.invalid", ..args)
+    command.env("HOME", home).env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", format(home, "/no-config")).capture()
+    if command.run() != 0 { panic(command.render(), "\n", command.err()) }
+}
+launch := proc(binary: Str, home: Str, args: ..Str) returns Cmd {
+    app := Cmd.new(binary, ..args)
+    app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "/usr/bin:/bin").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", format(home, "/no-config"))
+    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout(); return app
+}
+main := proc(args: ..Str) {
+    mut binary := "./bin/tiled"; if args.len() > 0 { binary = args[0].clone() }
+    home := format(get_cwd_str(), "/tmp/git-log-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+    root := format(home, "/repository é space"); assert(mkdir_p(root) == 0)
+    fixture_git(root, home, "init", "-b", "main")
+    fixture_git(root, home, "commit", "--allow-empty", "-m", "older commit")
+    fixture_git(root, home, "commit", "--allow-empty", "-m", "newer commit")
+    path := format(root, "/source.txt"); File.writefile(path, "original\n")
+    report := format(home, "/report"); rejected := format(home, "/rejected")
+    font_query := Cmd.new("fc-match", "--format=%{file}", "monospace"); font_query.capture_out(); font_query.run_checked()
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\nimport(\"std/file\")\n",
+        "probe := proc() throws TiledBufferError { h := tiled_current_buffer()?; s := tiled_buffer_selection(h)?; File.writefile(", fixture_quote(report), ", format(s.start.to_str(), \"\\n\", tiled_buffer_text(h)?)) }\n",
+        "attempt := proc() throws TiledBufferError { tiled_buffer_insert(tiled_current_buffer()?, \"WRONG\")?; catch (e: TiledBufferError) { File.writefile(", fixture_quote(rejected), ", e.message) } }\n",
+        "init := proc() { mut c := tiled_options(); c.tile_left = false; c.width = 1100; c.height = 700; c.font_size = 20; c.font_path = ", fixture_quote(font_query.out()),
+        "; c.session.name = \"git-log\"; tiled_configure(c); tiled_command(\"probe\", \"probe\"); tiled_bind(\"global\", \"F12\", \"probe\"); tiled_command(\"attempt\", \"attempt\"); tiled_bind(\"global\", \"F11\", \"attempt\") }\n"))
+    app := launch(binary, home, path); pid := app.start(); window := wait_window(app, pid, "Tiled - source.txt")
+    display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str)
+    XSetInputFocus(display, window, 2, 0); XFlush(display)
+    type_keys(display, "Z"); edited := probe(app, pid, display, report, "Zoriginal")
+    mx(display, "git-status"); initial := probe(app, pid, display, report, "newer commit")
+    assert(initial.text.starts_with("Git repository\n") && initial.text.contains(root) && initial.text.contains("Head: main"))
+    tap(display, 110); next := probe(app, pid, display, report); assert(next.point > initial.point)
+    tap(display, 112); previous := probe(app, pid, display, report); assert(previous.point == initial.point)
+    type_keys(display, "x"); tap(display, 65293); tap(display, 65289); tap(display, 65288); chord(display, 120); chord(display, 115)
+    blocked := probe(app, pid, display, report); assert(blocked.text == initial.text)
+    tap(display, 65480)
+    for _ in 0..100 { if File.exists(rejected) { break }; sleep_ms(25) }
+    assert(File.exists(rejected) && File.readfile(rejected).contains("read-only"))
+    fixture_git(root, home, "commit", "--allow-empty", "-m", "newest commit")
+    tap(display, 103); refreshed := probe(app, pid, display, report, "newest commit")
+    line_start := text_line_start(refreshed.text, refreshed.point); line_end := text_line_end(refreshed.text, line_start)
+    assert(refreshed.text.substr(line_start, line_end - line_start).contains("newer commit"))
+    tap(display, 113); returned := probe(app, pid, display, report); assert(returned.text == edited.text)
+    chord(display, 122); clean := probe(app, pid, display, report); assert(clean.text == "original\n" && File.readfile(path) == "original\n")
+    mx(display, "git-log"); before_close := probe(app, pid, display, report, "newest commit")
+    mx(display, "session-save")
+    checkpoint := format(home, "/.config/tiled/sessions/git-log.session")
+    for _ in 0..100 { if File.exists(checkpoint) { break }; sleep_ms(25) }
+    assert(File.exists(checkpoint) && EditorCheckpoint.decode(File.readfile(checkpoint)).version == 6)
+    close_app(app, pid, display, window)
+    again := launch(binary, home); next_pid := again.start()
+    next_window := wait_window(again, next_pid, format("Tiled - *Git: ", root, "*"))
+    XSetInputFocus(display, next_window, 2, 0); XFlush(display)
+    restored := probe(again, next_pid, display, report, "newest commit"); assert(restored.text == before_close.text && restored.point == before_close.point)
+    type_keys(display, "x"); after_restore := probe(again, next_pid, display, report); assert(after_restore.text == restored.text)
+    close_app(again, next_pid, display, next_window); XCloseDisplay(display)
+    assert(File.readfile(path) == "original\n")
+    println("PASS: real Git status/log commands, commit navigation/refresh anchor, read-only keys and guest API, return/undo preservation, and read-only Git session restoration")
+}

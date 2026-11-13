@@ -112,6 +112,7 @@ namespace:
                 if b.dirty { flags = format(flags, "; modified") }
                 mut location := b.filename.clone()
                 if b.restored_terminal { location = b.saved_directory.clone() }
+                if b.git.root.len() > 0 { flags = "Git log; read-only snapshot"; location = b.git.root.clone() }
                 rows.push(own MinibufferChoice(name = session_display(editor_buffer_name(b)), marker = format("[", flags, "] "),
                     detail = format("id ", b.session_id.to_str(), "; ", b.text.len().to_str(), " saved bytes; text zoom ", b.text_scale.amount.to_str(), " steps; ", session_display(location))))
             }

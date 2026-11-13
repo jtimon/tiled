@@ -169,8 +169,12 @@ and an FNV-1a-derived integrity checksum. Tiled writes =tiled-session-5= with
 frame geometry/selection and per-frame tab membership/selection, plus
 ordered layout tabs, tab names/active tab/focus/recent-selection state, shared
 buffers, text-scale amounts and per-view/history image state; tilminal continues
-to write =tiled-session-2=. It stores resource data, not memory layouts or GPU
-handles. Tiled accepts versions 1–4 as one frame (versions 1–3 have one layout
+to write =tiled-session-2=. Workspaces containing [[file:git.org][Git log buffers]] use
+=tiled-session-6=, adding their explicit read-only resource kind and repository
+root through the existing resource fields. Their saved snapshots refresh when
+displayed; child processes and parsed caches are never serialized. It stores
+resource data, not memory layouts or GPU handles. Tiled accepts versions 1–6;
+versions 1–4 restore as one frame (versions 1–3 have one layout
 tab; versions 1/2 use default zoom state); unknown versions
 are preserved rather than guessed at. Zoom fields reject malformed/nonfinite
 numbers, out-of-range text steps, image scales, pan and presentation values.

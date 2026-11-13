@@ -16,6 +16,12 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- [[file:../issues/fixed/72.org][#72]] adds the first [[file:git.org][Magit-style Git view]]: working-tree/HEAD information and
+  recent commits, asynchronous refresh, local g/n/p/q controls, read-only text
+  and per-view commit anchors. Unicode/spaced roots, linked worktrees, detached/
+  unborn HEAD, cancellation/timeout, checkpoint restoration and relocated GUI
+  checks pass. The wider Git status/diff/staging workflow stays in [[file:../issues/open/25.org][#25]].
+
 - Installed Til =e2c6b3f8c= includes the Nostril-session callable replacement and
   embedding-codegen fixes. The permanent VM-backed capture lifetime regression
   now passes under ASAN; [[file:../issues/fixed/71.org][#71]] releases config/command tables before the VM in
@@ -330,7 +336,8 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 selection/creation/closing/reordering and Ctrl-Shift-B visibility. Tilminal owns
 independent sessions and pumps hidden output; Tiled's frame tabs retain independent
 layouts of shared buffers. Versioned checkpoints retain tabs and read older
-sessions; Tiled writes version 5, while tilminal continues writing version 2.
+sessions; Tiled writes version 5 (version 6 when Git log resources are present),
+while tilminal continues writing version 2.
 
 Default [[file:sessions.org][workspace persistence]] now restores files, recoverable unsaved text,
 split/focus/history state and frame geometry. Both hosts use shared versioned

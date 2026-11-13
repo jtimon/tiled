@@ -1,0 +1,72 @@
+mode gui
+import("../src/editor_git_log")
+import("../src/editor_session")
+import("../src/editor_line_editing")
+import("../src/editor_commands")
+import("../src/command_discovery")
+import("../src/live_editor")
+api := import("../gen/tiled_startup_api")
+
+record := func(oid: Str, subject: Str) returns Str {
+    z := Str.from_byte(0)
+    return format(oid, z, oid.substr(0, 12), z, "2026-11-12", z, "Author é", z, "HEAD -> main", z, subject, z)
+}
+main := proc() {
+    a := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    b := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    c := "cccccccccccccccccccccccccccccccccccccccc"
+    mut data := GitLogData(root = "/repository with space/界", branch = "main", head = a.clone())
+    assert(data.parse(format(record(a, "first\tcommit"), record(b, "second\nsubject"))).len() == 0)
+    mut editor := EditorState.new("document.til", "unsaved source")
+    editor.insert("local "); original := editor.buffers[0].text.clone(); original_undo := editor.buffers[0].undo.nodes.len()
+    id := editor.add_buffer("", ""); { ref mut buffer: EditorBuffer = editor.buffers[id]; buffer.label = "*Git*" }
+    editor_git_publish(editor, id, own data.clone()); editor.switch_buffer(id)
+    editor_git_move(editor, 1)
+    // The header starts above the commit list; the first motion selects a row.
+    assert(editor.nodes[editor.focused].view.cursor == editor.buffers[id].git.starts[0])
+    editor_git_move(editor, 1); assert(editor.buffers[id].git.selected(editor.nodes[editor.focused].view.cursor) == 1)
+    editor_git_move(editor, 100); assert(editor.buffers[id].git.selected(editor.nodes[editor.focused].view.cursor) == 1)
+    editor_git_move(editor, -100); assert(editor.buffers[id].git.selected(editor.nodes[editor.focused].view.cursor) == 0)
+    before := editor.buffers[id].text.clone()
+    editor.select_all(); editor.type_text("WRONG"); editor.insert("WRONG"); editor.backspace(); editor.delete_forward()
+    editor.replace(0, 1, "WRONG"); assert(!editor.kill_text("kill-region"))
+    editor.import_clipboard("WRONG"); assert(!editor.yank() && !editor.undo_edit() && !editor.redo_edit())
+    mut message := ""; assert(editor_line_command(editor, "newline", message) && message.contains("read-only"))
+    assert(editor.buffers[id].text == before && !editor.buffers[id].dirty && editor.buffers[id].undo.nodes.len() == 0)
+    assert(editor.buffers[0].text == original && editor.buffers[0].undo.nodes.len() == original_undo)
+    editor.nodes[editor.focused].view.clear_mark()
+    editor.arrange(editor.root(), EditorRect(width = 800, height = 600)); assert(editor.split(true, 100, 100))
+    editor.arrange(editor.root(), EditorRect(width = 800, height = 600))
+    views := editor.views(); assert(views.len() == 2)
+    { ref mut view: EditorView = editor.nodes[views[0]].view; view.cursor = editor.buffers[id].git.starts[0].clone() }
+    { ref mut view: EditorView = editor.nodes[views[1]].view; view.cursor = editor.buffers[id].git.starts[1].clone() }
+    focused := editor.focused
+    mut updated := GitLogData(root = data.root.clone(), branch = "main", head = c.clone())
+    assert(updated.parse(format(record(c, "new"), record(a, "first"), record(b, "second"))).len() == 0)
+    editor_git_publish(editor, id, own updated)
+    assert(editor.focused == focused)
+    assert(editor.nodes[views[0]].view.cursor == editor.buffers[id].git.starts[1])
+    assert(editor.nodes[views[1]].view.cursor == editor.buffers[id].git.starts[2])
+    checkpoint := EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())
+    restored := EditorCheckpoint.decode(checkpoint)
+    assert(restored.error.len() == 0 && restored.version == 6 && restored.editor.buffers[id].git.root == data.root)
+    assert(restored.editor.buffers[id].git.refresh_needed && !restored.editor.buffers[id].dirty)
+    plain := EditorState.new("", "plain")
+    assert(EditorCheckpoint.decode(EditorCheckpoint.encode(plain, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())).version == 5)
+    commands := EditorCommands.new()
+    for pair: Str in array(Str, "g:git-refresh", "n:git-next", "p:git-previous", "q:git-quit") {
+        parts := pair.split(":"); bound := commands.keys.sequence_binding("git-log", false, true, parts[0])
+        assert(bound >= 0 && commands.keys.bindings[bound.to_usize()].command == parts[1])
+    }
+    assert(commands.keys.sequence_binding("text", false, true, "g") < 0)
+    mut discovery := CommandDiscovery(); discovery.begin(commands.keys, "git", "git-log", false, true, true, Vec(Str).new(), false)
+    assert(discovery.available("git-refresh") && discovery.available("copy") && !discovery.available("save-buffer") && !discovery.available("paste"))
+    // Public VM-facing APIs read the snapshot but cannot edit generated text.
+    live_editor_adopt(own editor)
+    handle := api.tiled_current_buffer()!; assert(api.tiled_buffer_text(handle)! == live_editor_state().buffers[id].text)
+    mut rejected := false
+    api.tiled_buffer_insert(handle, "WRONG")?
+    catch (error: TiledBufferError) { rejected = error.message.contains("read-only") }
+    assert(rejected); live_editor_close()
+    println("PASS: read-only Git core/live APIs, per-view commit anchors, keymap/discovery and v6/v5 checkpoint behavior")
+}

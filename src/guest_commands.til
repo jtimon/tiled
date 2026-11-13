@@ -63,6 +63,9 @@ namespace:
             ref mut entry : EditorGuestCommand = commands.entries[i]
             if entry.name != name { continue }
             if prompting { message = format("Unavailable in minibuffer: ", name); return true }
+            if !entry.general && editor.buffers[editor.nodes[editor.focused].view.buffer].git.root.len() > 0 {
+                message = "Git log buffers are read-only"; return true
+            }
             if editor.buffers[editor.nodes[editor.focused].view.buffer].terminal >= 0 {
                 message = format("Unavailable in terminal: ", name); return true
             }

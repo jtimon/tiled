@@ -1,6 +1,6 @@
 # priority: medium
 # category: features
-** OPEN #25 Add a Magit/egg-style Git mode to Tiled
+** WIP #25 Add a Magit/egg-style Git mode to Tiled
 
 *** Goal
 
@@ -12,6 +12,13 @@ This is an editor interaction mode; it does not require a new Til language mode.
 This gives the Git-client item in [[file:1.org][#1]] a dedicated implementation tracker.
 
 *** Initial slice
+
+The maintainer chose a smaller first milestone: repository/HEAD information
+and recent log entries in a Magit-style read-only buffer, with minimal local
+navigation/refresh/return keys. Implemented and verified in [[file:../fixed/72.org][#72]]: M-x
+git-status/git-log, g refresh, n/p or arrows, q return, asynchronous queries and
+read-only session restoration. The broader status/diff/staging/commit workflow
+below remains follow-on work.
 
 - Discover the repository/worktree from the current buffer or chosen directory.
   Keep repository identity explicit so several repositories can be open at once.

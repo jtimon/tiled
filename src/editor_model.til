@@ -10,6 +10,7 @@ import("kill_ring")
 import("file_modes")
 import("editing_policy")
 import("text_scroll")
+import("git_log")
 
 // Buffers own text or reference host-owned terminals. Leaves own views;
 // branches own layout decisions, never native terminal resources.
@@ -22,6 +23,7 @@ EditorBuffer := struct {
     syntax := BufferSyntax()
     editing := BufferEditing()
     lines := TextLineIndex()
+    git := GitLogData() // A nonempty root identifies a read-only Git log buffer.
     dirty := false
     disk_text := ""
     label := ""
@@ -636,7 +638,7 @@ namespace:
     show_buffer := func(mut self: EditorState, filename: Str, text: Str) {
         mut id : USize = 0
         while id < self.buffers.len() {
-            if self.buffers[id].alive && self.buffers[id].terminal < 0 && self.buffers[id].filename == filename { break }
+            if self.buffers[id].alive && self.buffers[id].terminal < 0 && self.buffers[id].git.root.len() == 0 && self.buffers[id].filename == filename { break }
             id++
         }
         if id == self.buffers.len() {
@@ -779,6 +781,7 @@ namespace:
     }
     kill_text := func(mut self: EditorState, command: Str) returns Bool {
         ref view : EditorView = self.nodes[self.focused].view
+        if self.buffers[view.buffer].git.root.len() > 0 { return false }
         ref text : Str = self.buffers[view.buffer].text
         assert(self.buffers[view.buffer].terminal < 0)
         mut start := view.cursor; mut end := view.cursor; mut before := false
@@ -803,6 +806,7 @@ namespace:
     yank := func(mut self: EditorState, pop: Bool = false) returns Bool {
         ref view : EditorView = self.nodes[self.focused].view
         ref buffer : EditorBuffer = self.buffers[view.buffer]
+        if buffer.git.root.len() > 0 { return false }
         assert(buffer.terminal < 0)
         if self.kill_ring.items.len() == 0 { return false }
         mut start := view.selection_start(); mut end := view.selection_end()
@@ -910,6 +914,7 @@ namespace:
     replace := func(mut self: EditorState, start: USize, count: USize, inserted: Str, kind: I64 = 0) {
         id := self.nodes[self.focused].view.buffer
         ref mut buffer : EditorBuffer = self.buffers[id]
+        if buffer.git.root.len() > 0 { return }
         assert(buffer.terminal < 0 && start + count <= buffer.text.len())
         removed := buffer.text.substr(start, count).clone()
         if removed == inserted {
@@ -940,6 +945,7 @@ namespace:
     undo_edit := func(mut self: EditorState) returns Bool {
         id := self.nodes[self.focused].view.buffer
         ref mut buffer : EditorBuffer = self.buffers[id]
+        if buffer.git.root.len() > 0 { return false }
         assert(buffer.terminal < 0)
         buffer.undo.boundary()
         if buffer.undo.nodes.len() == 0 || buffer.undo.current == 0 { return false }
@@ -961,6 +967,7 @@ namespace:
     redo_edit := func(mut self: EditorState) returns Bool {
         id := self.nodes[self.focused].view.buffer
         ref mut buffer : EditorBuffer = self.buffers[id]
+        if buffer.git.root.len() > 0 { return false }
         assert(buffer.terminal < 0)
         buffer.undo.boundary()
         next := buffer.undo.redo_node()
@@ -977,6 +984,7 @@ namespace:
     }
     undo_to := func(mut self: EditorState, target: USize) {
         id := self.nodes[self.focused].view.buffer
+        if self.buffers[id].git.root.len() > 0 { return }
         ref mut tree : UndoTree = self.buffers[id].undo
         assert(target < tree.nodes.len())
         mut path := Vec(USize).new()
