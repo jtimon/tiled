@@ -1,17 +1,25 @@
-* Git repository log
+* Git status and recent log
 
 [[file:keybindings.org][Commands/keymaps]] | [[file:sessions.org][Sessions]] | [[file:../issues/open/25.org][Git-mode roadmap]]
 
-** First slice
+** Status view
 
 =M-x git-status= opens a small Magit/egg-inspired read-only Git view. =M-x git-log=
 opens the same view. It shows the working-tree root, branch or detached HEAD,
-and up to 10 recent commits reachable from HEAD. Each row contains an abbreviated
-object ID, author date, subject, author and ref decorations. The active theme
-colors the heading/object IDs and de-emphasizes metadata.
+then counted sections for untracked files, unstaged changes and staged changes,
+followed by up to 10 recent commits reachable from HEAD. An unmerged-changes
+section appears when conflicts are present. Empty file sections show =(none)=.
+Commit rows contain an abbreviated object ID, author date, subject, author and
+ref decorations. The active theme colors headings/object IDs and staged labels.
 
-This first status-like view concentrates on the log. Changed-file sections,
-diff inspection, staging and committing are later milestones in #25.
+Changes are classified independently against the index and the working tree:
+a file can appear in both staged and unstaged sections. Labels identify new,
+modified, deleted, renamed/copied and type-changed files. Renames/copies retain
+both names, and dirty submodule entries explain their content/commit changes.
+Ignored files are omitted; untracked directories are listed by individual files.
+This reports Git's index and files on disk, not unsaved editor-only changes.
+Refresh never saves those edits. Diff inspection, staging and committing remain
+later milestones in #25.
 
 The repository is discovered from the current file's directory, the live cwd
 of a terminal buffer, or the editor's launch cwd for an unnamed draft. Git
@@ -22,9 +30,9 @@ tree; linked worktrees retain distinct roots and HEADs.
 
 | Key | Named command | Action |
 |-----+---------------+--------|
-| g | git-refresh | Reread HEAD and recent commits |
-| n / Down | git-next | Next commit |
-| p / Up | git-previous | Previous commit |
+| g | git-refresh | Reread status, HEAD and recent commits |
+| n / Down | git-next | Next file/commit entry |
+| p / Up | git-previous | Previous file/commit entry |
 | q / Escape | git-quit | Return to the previous buffer |
 | C-g | cancel | Cancel an in-flight query or ordinary prompt/selection |
 
@@ -41,18 +49,27 @@ tiled_bind("git-log", "g", "git-refresh")
 Returning with q keeps the Git buffer available for reuse; =kill-buffer= removes
 it. Normal editing and saving are rejected, including checked live-buffer API
 writes and selected-text transforms. Refresh changes no document text, dirty
-state or undo history. Each view's selected commit is retained by object ID
-when new commits arrive; if it disappears from the bounded log, the nearest
-remaining row is selected. Background completion does not select a different
+state or undo history. Each view's selected file is retained by section and raw
+path, with a path-only fallback if the file moves between sections. Commit
+selection is retained by object ID. If an entry disappears, the nearest remaining
+row is selected. Background completion does not select a different
 keyboard pane. Superseded requests cannot overwrite a newer refresh.
 
 ** Queries, errors and restoration
 
 Queries use argv-based Git processes, not shell strings, and are polled by the
 GUI loop. Git's pager/signature display and interactive prompts are disabled;
-lazy object fetching is disabled for these metadata queries. Log fields are
-NUL-framed, validated as UTF-8 and bounded to 10 entries / 8 MiB. Displayed
-metadata replaces control characters and truncates very long fields.
+lazy object fetching is disabled for these metadata queries. Status and HEAD
+come from =git status --porcelain=v2 --branch -z=, with optional index writes
+disabled. Rename/copy source paths are consumed as separate NUL fields; paths
+are never split on spaces/newlines or interpreted as shell source. Status is
+bounded to 10,000 entries / 8 MiB, and the short log to 10 entries / 8 MiB.
+Log metadata is validated as UTF-8; status paths retain their raw bytes.
+Displayed paths escape tabs, newlines, backslashes, boundary spaces and invalid
+UTF-8 bytes so distinct names remain distinguishable. Other displayed metadata
+replaces control characters and truncates very long fields. Status and log are
+published together after successful queries; a failed refresh retains the prior
+combined view.
 
 A request has a ten-second per-command timeout. Cancellation, buffer/frame
 death and shutdown release/reap owned child processes. Failure to find a
@@ -63,10 +80,11 @@ shows that HEAD has no commit. There is no Git-specific persistent disk cache.
 Workspaces containing Git buffers use checkpoint version 6 to retain their
 explicit read-only resource kind and working-tree root. Ordinary workspaces
 continue to use version 5. Versions 1–5 remain readable. Restored Git views show
-their saved snapshot and refresh when displayed, recovering the selected commit
-from its abbreviated row ID. Process handles, request generations and parsed
-log/style caches are runtime-only. A failed refresh keeps the restored snapshot
-read-only. Tilminal's checkpoint format remains version 2.
+their saved snapshot and refresh when displayed. File rows are recovered by
+section/display text and commits by abbreviated object ID. Process handles,
+request generations and parsed status/log/style caches are runtime-only. The
+existing version-6 Git resource kind is unchanged. A failed refresh keeps the
+restored snapshot read-only. Tilminal's checkpoint format remains version 2.
 
 ** Verification
 
@@ -74,16 +92,27 @@ read-only. Tilminal's checkpoint format remains version 2.
 ./make.til
 til run --asan -o tmp/git_log_parse -c tmp/git_log_parse.c test/git_log_parse.til
 til interpret test/git_log_parse.til
+til run --asan -o tmp/git_status_parse -c tmp/git_status_parse.c test/git_status_parse.til
+til interpret test/git_status_parse.til
 til run --asan -o tmp/git_log_model -c tmp/git_log_model.c test/git_log_model.til
 til run --asan -o tmp/git_log -c tmp/git_log.c test/git_log.til
+til run --asan -o tmp/git_status -c tmp/git_status.c test/git_status.til
 xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/git_log_gui -c tmp/git_log_gui.c test/git_log_gui.til
 #+end_src
 
 The real-Git checks use private repositories, HOME and Git configuration,
 including spaced/Unicode paths, detached/unborn HEADs and linked worktrees.
+Status fixtures cover mixed staged/worktree states, deletions, renames,
+intent-to-add, ignored/untracked files and merge conflicts, checking that read
+queries preserve the actual index and unsaved editor state. Pure parser tests
+also cover copy records, submodule flags and non-UTF-8/control-byte filenames.
 ASAN model checks cover read-only APIs, independent views, refresh generations,
 failure retention, cancellation, timeout and checkpoint compatibility. The GUI
 driver checks key/M-x interaction, refresh anchors, unchanged source edits/undo,
 and read-only session restoration. =test/install_gui.til= repeats that driver
 against the relocated executable after its private compiler/SDK/build inputs
 are removed. See [[file:../issues/fixed/72.org][#72]] for results and the native-host interpreter limitation.
+
+The local reference checkout contains Emacs VC rather than Magit. Its
+=lisp/vc/vc-git.el= and =vc-dir.el= were inspected read-only for state distinctions,
+NUL filename handling, headers and entry navigation. No Emacs source was copied.

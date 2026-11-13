@@ -47,10 +47,23 @@ main := proc() {
     assert(editor.focused == focused)
     assert(editor.nodes[views[0]].view.cursor == editor.buffers[id].git.starts[1])
     assert(editor.nodes[views[1]].view.cursor == editor.buffers[id].git.starts[2])
+    mut status_view := editor.buffers[id].git.clone()
+    status_view.status.files.push(own GitStatusFile(xy = "MM", path = "both.txt"))
+    editor_git_publish(editor, id, own status_view.clone())
+    for i in 0..editor.buffers[id].git.rows.len() {
+        ref row: GitViewRow = editor.buffers[id].git.rows[i]
+        if row.section == GIT_STAGED { ref mut view: EditorView = editor.nodes[views[0]].view; view.cursor = row.start }
+        if row.section == GIT_UNSTAGED { ref mut view: EditorView = editor.nodes[views[1]].view; view.cursor = row.start }
+    }
     checkpoint := EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())
-    restored := EditorCheckpoint.decode(checkpoint)
+    mut restored := EditorCheckpoint.decode(checkpoint)
     assert(restored.error.len() == 0 && restored.version == 6 && restored.editor.buffers[id].git.root == data.root)
     assert(restored.editor.buffers[id].git.refresh_needed && !restored.editor.buffers[id].dirty)
+    editor_git_publish(restored.editor, id, own status_view.clone())
+    first_row := restored.editor.buffers[id].git.row_selected(restored.editor.nodes[views[0]].view.cursor)
+    second_row := restored.editor.buffers[id].git.row_selected(restored.editor.nodes[views[1]].view.cursor)
+    assert(restored.editor.buffers[id].git.rows[first_row.to_usize()].section == GIT_STAGED)
+    assert(restored.editor.buffers[id].git.rows[second_row.to_usize()].section == GIT_UNSTAGED)
     plain := EditorState.new("", "plain")
     assert(EditorCheckpoint.decode(EditorCheckpoint.encode(plain, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())).version == 5)
     commands := EditorCommands.new()

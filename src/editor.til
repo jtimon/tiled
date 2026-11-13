@@ -60,7 +60,7 @@ editor_file_path := proc(path: Str) returns Str {
 editor_save_buffer := proc(mut editor: EditorState, id: USize, mut message: Str) returns Bool {
     ref mut buffer : EditorBuffer = editor.buffers[id]
     if buffer.terminal >= 0 { message = "Terminal buffers cannot be saved as text"; return false }
-    if buffer.git.root.len() > 0 { message = "Git log buffers are read-only"; return false }
+    if buffer.git.root.len() > 0 { message = "Git status buffers are read-only"; return false }
     mut path := buffer.filename.clone()
     if path.len() == 0 {
         path = editor_save_dialog("Save draft as", "draft.txt")
@@ -280,7 +280,7 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     if buffer.dirty { name = format(name, " *") }
     if buffer.syntax.mode == FileMode.Til { name = format(name, " [Til]") }
     if buffer.git.root.len() > 0 {
-        name = format("Git log [read-only] ", buffer.git.branch)
+        name = format("Git status [read-only] ", buffer.git.branch)
         if buffer.git.snapshot { name = format(name, " [saved snapshot] ", git_display(buffer.git.notice)) }
     }
     position := format("Ln ", (cursor_row + 1).to_str(), " Col ", (grapheme_count(buffer.text, start, view.cursor) + 1).to_str())
@@ -686,7 +686,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     else if exit_prompt.mini.active { exit_prompt.mini.insert(typed) }
                     else if prompt.mini.active { prompt.mini.insert(typed); prompt.search_changed(editor) }
                     else if !image_view {
-                        if editor.buffers[current].git.root.len() > 0 { status_msg = "Git log buffers are read-only"; status_timer = 2000 }
+                        if editor.buffers[current].git.root.len() > 0 { status_msg = "Git status buffers are read-only"; status_timer = 2000 }
                         else { editor.type_text(typed) }
                     }
                 }
@@ -765,10 +765,10 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                         if directory.len() == 0 { directory = get_cwd_str() }
                         ui.git.open(editor, git_source_directory(directory))
                     }
-                    status_msg = "Reading Git log..."
+                    status_msg = "Reading Git status..."
                 } else if command == "git-refresh" || command == "git-next" || command == "git-previous" || command == "git-quit" {
-                    if editor.buffers[current].git.root.len() == 0 { status_msg = "This command requires a Git log buffer" }
-                    else if command == "git-refresh" { ui.git.refresh(editor); status_msg = "Reading Git log..." }
+                    if editor.buffers[current].git.root.len() == 0 { status_msg = "This command requires a Git status buffer" }
+                    else if command == "git-refresh" { ui.git.refresh(editor); status_msg = "Reading Git status..." }
                     else if command == "git-quit" {
                         previous := editor.other_buffer(editor.focused)
                         if previous == current { editor.new_draft() } else { editor.switch_buffer(previous) }
@@ -777,7 +777,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                         editor_git_move(editor, direction)
                     }
                 } else if editor.buffers[current].git.root.len() > 0 && git_readonly_command(command) {
-                    status_msg = "Git log buffers are read-only"
+                    status_msg = "Git status buffers are read-only"
                 } else if command == "reload-config" {
                     if editor_reload_configuration(loader, config, guests, editor, text_font, text_fonts, terminals, font_path, status_msg) {
                         font_size = config.font_size; font = text_font.font.clone()

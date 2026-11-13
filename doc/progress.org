@@ -16,11 +16,17 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- [[file:git.org][Git status]] now shows counted untracked, unstaged and staged sections above
+  the 10-commit log, with conflicts separated when present. Porcelain-v2 parsing
+  keeps raw paths and index/worktree states distinct, including mixed changes,
+  renames, deletions and intent-to-add. Existing navigation/refresh and snapshots
+  preserve file sections/paths as well as commit identities. See [[file:../issues/open/25.org][#25]].
+
 - [[file:../issues/fixed/72.org][#72]] adds the first [[file:git.org][Magit-style Git view]]: working-tree/HEAD information and
   recent commits, asynchronous refresh, local g/n/p/q controls, read-only text
   and per-view commit anchors. Unicode/spaced roots, linked worktrees, detached/
   unborn HEAD, cancellation/timeout, checkpoint restoration and relocated GUI
-  checks pass. The wider Git status/diff/staging workflow stays in [[file:../issues/open/25.org][#25]].
+  checks pass. Status sections followed in [[file:../issues/open/25.org][#25]]; diff/staging workflows remain there.
 
 - Installed Til =e2c6b3f8c= includes the Nostril-session callable replacement and
   embedding-codegen fixes. The permanent VM-backed capture lifetime regression

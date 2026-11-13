@@ -1,0 +1,73 @@
+mode gui
+import("../src/editor_git_log")
+setenv := ext_proc(name: I8, value: I8, shallow overwrite: I32) returns shallow I32 {}
+git := proc(root: Str, args: ..Str) returns Str {
+    command := Cmd.new("git", "-C", root, "-c", "user.name=Status fixture", "-c", "user.email=status@example.invalid", ..args)
+    command.capture(); if command.run() != 0 { panic(command.render(), "\n", command.err()) }; return command.out()
+}
+wait_status := proc(mut request: EditorGitLog, mut editor: EditorState, mut message: Str) {
+    for _ in 0..500 { request.tick(editor, message); if request.process.is_none() { return }; sleep_ms(10) }
+    panic("Git status did not finish")
+}
+find_row := func(data: GitLogData, section: I64, path: Str) returns USize {
+    for i in 0..data.rows.len() { if data.rows[i].section == section && data.rows[i].path == path { return i.clone() } }
+    panic("missing status row: ", path)
+}
+main := proc() {
+    assert(host_os() == "linux")
+    base := format(get_cwd_str(), "/tmp/git-status-", process_id().to_str()); assert(mkdir_p(base) == 0)
+    assert(setenv("HOME".c_str, base.c_str, 1) == 0)
+    no_config := format(base, "/no-config"); assert(setenv("GIT_CONFIG_GLOBAL".c_str, no_config.c_str, 1) == 0)
+    assert(setenv("GIT_CONFIG_NOSYSTEM".c_str, "1".c_str, 1) == 0)
+    assert(setenv("GIT_CEILING_DIRECTORIES".c_str, base.c_str, 1) == 0)
+    root := format(base, "/repo é space"); assert(mkdir_p(root) == 0); git(root, "init", "-b", "main")
+    for name: Str in array(Str, "both.txt", "staged.txt", "unstaged.txt", "deleted.txt", "renamed old.txt") { File.writefile(format(root, "/", name), "base\n") }
+    File.writefile(format(root, "/.gitignore"), "ignored.txt\n")
+    git(root, "add", "--all"); git(root, "commit", "-m", "base")
+    File.writefile(format(root, "/both.txt"), "index\n"); git(root, "add", "--", "both.txt"); File.writefile(format(root, "/both.txt"), "worktree\n")
+    File.writefile(format(root, "/staged.txt"), "staged\n"); git(root, "add", "--", "staged.txt")
+    File.writefile(format(root, "/unstaged.txt"), "unstaged\n"); File.remove(format(root, "/deleted.txt"))
+    git(root, "mv", "--", "renamed old.txt", "renamed new é.txt")
+    File.writefile(format(root, "/added.txt"), "new\n"); git(root, "add", "--", "added.txt")
+    odd := "--new\n\t file é"; File.writefile(format(root, "/", odd), "untracked\n")
+    File.writefile(format(root, "/literal\\nname"), "untracked\n"); File.writefile(format(root, "/ignored.txt"), "ignored\n")
+    index := File.readfile(format(root, "/.git/index")); index_stamp := file_mtime(format(root, "/.git/index"))
+    mut editor := EditorState.new(format(root, "/both.txt"), "unsaved editor text")
+    editor.insert("local "); original := editor.buffers[0].text.clone(); undo := editor.buffers[0].undo.nodes.len()
+    mut request := EditorGitLog(); mut message := ""; request.open(editor, root); wait_status(request, editor, message)
+    id := editor.nodes[editor.focused].view.buffer
+    assert(editor.buffers[id].git.status.count(GIT_STAGED) == 4 && editor.buffers[id].git.status.count(GIT_UNSTAGED) == 3 && editor.buffers[id].git.status.count(GIT_UNTRACKED) == 2)
+    assert(editor.buffers[id].text.contains("renamed old.txt -> renamed new é.txt") && editor.buffers[id].text.contains("--new\\n\\t file é"))
+    assert(!editor.buffers[id].text.contains("ignored.txt") && editor.buffers[id].git.commits.len() == 1)
+    assert(File.readfile(format(root, "/.git/index")) == index && file_mtime(format(root, "/.git/index")) == index_stamp)
+    row := find_row(editor.buffers[id].git, GIT_UNSTAGED, "unstaged.txt")
+    { ref mut point: EditorView = editor.nodes[editor.focused].view; point.cursor = editor.buffers[id].git.rows[row].start }
+    git(root, "add", "--", "unstaged.txt"); request.refresh(editor); wait_status(request, editor, message)
+    selected := editor.buffers[id].git.row_selected(editor.nodes[editor.focused].view.cursor)
+    assert(editor.buffers[id].git.rows[selected.to_usize()].path == "unstaged.txt" && editor.buffers[id].git.rows[selected.to_usize()].section == GIT_STAGED)
+    both := find_row(editor.buffers[id].git, GIT_UNSTAGED, "both.txt")
+    { ref mut point: EditorView = editor.nodes[editor.focused].view; point.cursor = editor.buffers[id].git.rows[both].start }
+    File.writefile(format(root, "/aaa-untracked"), "new\n"); request.refresh(editor); wait_status(request, editor, message)
+    kept := editor.buffers[id].git.row_selected(editor.nodes[editor.focused].view.cursor)
+    assert(editor.buffers[id].git.rows[kept.to_usize()].path == "both.txt" && editor.buffers[id].git.rows[kept.to_usize()].section == GIT_UNSTAGED)
+    File.writefile(format(root, "/intent.txt"), "intent\n"); git(root, "add", "-N", "--", "intent.txt")
+    git(root, "rm", "--cached", "--", "staged.txt"); request.refresh(editor); wait_status(request, editor, message)
+    assert(find_row(editor.buffers[id].git, GIT_UNTRACKED, "staged.txt") != find_row(editor.buffers[id].git, GIT_STAGED, "staged.txt"))
+    assert(find_row(editor.buffers[id].git, GIT_UNSTAGED, "intent.txt") < editor.buffers[id].git.rows.len())
+    assert(editor.buffers[0].text == original && editor.buffers[0].undo.nodes.len() == undo)
+    unborn := format(base, "/unborn"); assert(mkdir_p(unborn) == 0); git(unborn, "init", "-b", "main")
+    File.writefile(format(unborn, "/new.txt"), "new\n"); git(unborn, "add", "--", "new.txt")
+    editor.switch_buffer(0); request.open(editor, unborn); wait_status(request, editor, message)
+    unborn_id := editor.nodes[editor.focused].view.buffer
+    assert(editor.buffers[unborn_id].git.head.len() == 0 && editor.buffers[unborn_id].git.status.count(GIT_STAGED) == 1)
+    merged := format(base, "/conflict"); assert(mkdir_p(merged) == 0); git(merged, "init", "-b", "main")
+    File.writefile(format(merged, "/conflict.txt"), "base\n"); git(merged, "add", "--all"); git(merged, "commit", "-m", "base")
+    git(merged, "checkout", "-b", "side"); File.writefile(format(merged, "/conflict.txt"), "side\n"); git(merged, "commit", "-am", "side")
+    git(merged, "checkout", "main"); File.writefile(format(merged, "/conflict.txt"), "main\n"); git(merged, "commit", "-am", "main")
+    merge := Cmd.new("git", "-C", merged, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "merge", "side"); merge.capture(); assert(merge.run() == 1)
+    editor.switch_buffer(0); request.open(editor, merged); wait_status(request, editor, message)
+    conflicted := editor.nodes[editor.focused].view.buffer
+    assert(editor.buffers[conflicted].git.status.count(GIT_UNMERGED) == 1 && editor.buffers[conflicted].git.status.count(GIT_STAGED) == 0)
+    assert(editor.buffers[conflicted].text.contains("both modified") && editor.buffers[0].text == original)
+    println("PASS: real staged/unstaged/untracked status, mixed index/worktree states, rename/delete/intent-to-add paths, conflicts, unborn HEAD, row anchors and unchanged index/editor state")
+}

@@ -17,8 +17,44 @@ The maintainer chose a smaller first milestone: repository/HEAD information
 and recent log entries in a Magit-style read-only buffer, with minimal local
 navigation/refresh/return keys. Implemented and verified in [[file:../fixed/72.org][#72]]: M-x
 git-status/git-log, g refresh, n/p or arrows, q return, asynchronous queries and
-read-only session restoration. The broader status/diff/staging/commit workflow
+read-only session restoration. The broader diff/staging/commit workflow
 below remains follow-on work.
+
+The next implemented display milestone adds counted untracked, unstaged and
+staged sections above the 10-commit log, plus an unmerged section for conflicts.
+Git porcelain-v2 supplies separate index/worktree states and NUL-framed raw
+paths, including rename/copy source fields. A mixed-change file appears in both
+sections; staged deletion and untracked replacement at the same path stay
+distinct. Existing n/p/arrows navigate file and commit entries, refresh retains
+section/path identity (falling back to the same file when it changes groups),
+and restored snapshots distinguish identical staged/unstaged rows. The view
+still uses the existing git-log keymap and checkpoint resource kind.
+
+Diffs, file visits, staging/unstaging and commits below are not yet implemented.
+Emacs's vc-git.el and vc-dir.el were inspected read-only, without copying source;
+there is no Magit checkout in .inspirations/emacs.
+
+Verification for the status display (installed Til e2c6b3f8c, matching SDK,
+Git 2.43.0, Linux x64):
+- Both hosts build with ./make.til. git_status_parse passes compiled ASAN and
+  interpreted checks for normal/rename/copy/conflict records, submodule flags,
+  raw filename escapes, malformed framing/metadata and atomic failure.
+- git_status passes ASAN on private real repositories: mixed staged/worktree
+  modifications, added/deleted/renamed files, ignored and odd untracked names,
+  intent-to-add, staged removal plus untracked replacement at the same path,
+  unborn HEAD and a real merge conflict. Querying preserves index bytes/mtime
+  and unsaved editor text/undo. Selection follows both exact section/path keys
+  and a path when it moves between groups.
+- Existing Git model/process checks pass ASAN, including distinct staged and
+  unstaged snapshot rows for the same filename; session_model and keymap pass.
+- git_log_gui passes real status headings/counts, file and commit navigation/
+  refresh anchors, read-only keys/API, return/undo and session restoration under
+  Xvfb. The relocated install_gui driver repeats those checks with no compiler
+  on the application's PATH after private build/SDK removal, alongside both
+  hosts' existing theme/editing/scrolling/terminal/runtime-registration tests.
+- Logs: tmp/git_status*, tmp/status_final_*, tmp/status_release_* and
+  tmp/status_install_gui.log. No personal config/session files or reference/
+  compiler source changed.
 
 - Discover the repository/worktree from the current buffer or chosen directory.
   Keep repository identity explicit so several repositories can be open at once.

@@ -169,7 +169,7 @@ and an FNV-1a-derived integrity checksum. Tiled writes =tiled-session-5= with
 frame geometry/selection and per-frame tab membership/selection, plus
 ordered layout tabs, tab names/active tab/focus/recent-selection state, shared
 buffers, text-scale amounts and per-view/history image state; tilminal continues
-to write =tiled-session-2=. Workspaces containing [[file:git.org][Git log buffers]] use
+to write =tiled-session-2=. Workspaces containing [[file:git.org][Git status/log buffers]] use
 =tiled-session-6=, adding their explicit read-only resource kind and repository
 root through the existing resource fields. Their saved snapshots refresh when
 displayed; child processes and parsed caches are never serialized. It stores

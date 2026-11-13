@@ -1,0 +1,171 @@
+mode lib
+import("git_text")
+import("text_style")
+
+GIT_UNTRACKED: I64 = 1
+GIT_UNSTAGED: I64 = 2
+GIT_STAGED: I64 = 3
+GIT_UNMERGED: I64 = 4
+GitViewRow := struct { start: USize = 0; end: USize = 0; key := ""; path := ""; section: I64 = 0 }
+GitStatusFile := struct {
+    kind: I64 = 1 // Ordinary=1, rename/copy=2, conflict=3, untracked=4.
+    xy := ""
+    sub := "N..."
+    path := ""
+    original := ""
+namespace:
+    belongs := func(file: GitStatusFile, section: I64) returns Bool {
+        if section == GIT_UNTRACKED { return file.kind == 4 }
+        if section == GIT_UNMERGED { return file.kind == 3 }
+        if file.kind == 3 || file.kind == 4 { return false }
+        if section == GIT_STAGED { return file.xy.get(0) != '.' }
+        assert(section == GIT_UNSTAGED); return file.xy.get(1) != '.'
+    }
+    label := func(file: GitStatusFile, section: I64) returns Str {
+        if section == GIT_UNTRACKED { return "" }
+        if section == GIT_UNMERGED {
+            return match file.xy {
+            case "DD": "both deleted" case "AU": "added by us" case "UD": "deleted by them"
+            case "UA": "added by them" case "DU": "deleted by us" case "AA": "both added"
+            case "UU": "both modified" case: "unmerged"
+            }
+        }
+        mut column: USize = 0; if section == GIT_UNSTAGED { column = 1 }
+        return match file.xy.get(column).clone() {
+        case 'M': "modified" case 'A': "new file" case 'D': "deleted"
+        case 'R': "renamed" case 'C': "copied" case 'T': "type changed"
+        case: "changed"
+        }
+    }
+}
+git_status_mode := func(value: Str) returns Bool {
+    if value.len() != 6 { return false }
+    for i in 0..value.len() { if value.get(i) < '0' || value.get(i) > '7' { return false } }
+    return true
+}
+git_status_xy := func(value: Str) returns Bool {
+    if value.len() != 2 { return false }
+    for i in 0..2 { if ".MADRCTU".find(value.substr(i, 1)) < 0 { return false } }
+    return true
+}
+git_status_sub := func(value: Str) returns Bool {
+    if value == "N..." { return true }
+    return value.len() == 4 && value.get(0) == 'S' && (value.get(1) == '.' || value.get(1) == 'C') &&
+        (value.get(2) == '.' || value.get(2) == 'M') && (value.get(3) == '.' || value.get(3) == 'U')
+}
+git_status_fields := func(record: Str, count: USize, mut fields: Vec(Str)) returns Str {
+    mut at: USize = 0
+    for _ in 0..count {
+        mut end := at
+        while end < record.len() && record.get(end) != ' ' { end++ }
+        if end == at || end == record.len() { return "" }
+        fields.push(own record.substr(at, end - at).clone()); at = end + 1
+    }
+    return record.substr(at, record.len() - at).clone()
+}
+git_status_title := func(section: I64) returns Str {
+    return match section { case 1: "Untracked files" case 2: "Unstaged changes" case 3: "Staged changes" case 4: "Unmerged changes" case: "Recent commits" }
+}
+GitStatusData := struct {
+    branch := ""
+    head := ""
+    files := Vec(GitStatusFile).new()
+namespace:
+    parse := func(mut status: GitStatusData, bytes: Str) returns Str {
+        if bytes.len() > 8388608 { return "Git status output exceeds 8 MiB" }
+        if bytes.len() == 0 || !bytes.ends_with(Str.from_byte(0)) { return "Malformed Git status framing" }
+        records := bytes.split(Str.from_byte(0)); mut at: USize = 0
+        mut parsed := GitStatusData(); mut have_head := false; mut have_branch := false
+        while at + 1 < records.len() {
+            ref record: Str = records[at]; at++
+            if record.starts_with("# branch.oid ") {
+                if have_head { return "Duplicate Git status HEAD" }; have_head = true
+                parsed.head = record.strip_prefix("# branch.oid ").clone()
+                if parsed.head == "(initial)" { parsed.head = "" }
+                else if !git_object_id(parsed.head) { return "Invalid Git status HEAD" }
+                continue
+            }
+            if record.starts_with("# branch.head ") {
+                if have_branch { return "Duplicate Git status branch" }; have_branch = true
+                parsed.branch = record.strip_prefix("# branch.head ").clone()
+                if parsed.branch.len() == 0 || !parsed.branch.is_valid_utf8() { return "Invalid Git status branch" }
+                if parsed.branch == "(detached)" { parsed.branch = "" }
+                continue
+            }
+            if record.starts_with("# ") { continue }
+            if parsed.files.len() >= 10000 { return "Git status exceeds 10000 entries" }
+            if record.starts_with("? ") || record.starts_with("! ") {
+                if record.len() <= 2 { return "Missing Git status path" }
+                if record.starts_with("? ") { parsed.files.push(own GitStatusFile(kind = 4, xy = "??", path = record.substr(2, record.len() - 2).clone())) }
+                continue
+            }
+            mut kind: I64 = 1; mut count: USize = 8
+            if record.starts_with("2 ") { kind = 2; count = 9 }
+            else if record.starts_with("u ") { kind = 3; count = 10 }
+            else if !record.starts_with("1 ") { return "Unknown Git status record" }
+            mut fields := Vec(Str).new(); path := git_status_fields(record, count, fields)
+            if path.len() == 0 || fields.len() != count { return "Malformed Git status record" }
+            if !git_status_xy(fields[1]) || !git_status_sub(fields[2]) { return "Invalid Git status flags" }
+            if kind != 3 && fields[1].contains("U") { return "Unmerged flags require an unmerged Git record" }
+            if kind == 1 && (fields[1].contains("R") || fields[1].contains("C")) { return "Rename/copy flags require a Git source path" }
+            if kind == 3 {
+                mut valid := false
+                for xy: Str in array(Str, "DD", "AU", "UD", "UA", "DU", "AA", "UU") { if fields[1] == xy { valid = true } }
+                if !valid { return "Invalid Git conflict status" }
+                for i in 3..7 { if !git_status_mode(fields[i]) { return "Invalid Git conflict mode" } }
+                for i in 7..10 { if !git_object_id(fields[i]) { return "Invalid Git conflict object" } }
+            } else {
+                for i in 3..6 { if !git_status_mode(fields[i]) { return "Invalid Git status mode" } }
+                for i in 6..8 { if !git_object_id(fields[i]) { return "Invalid Git status object" } }
+            }
+            mut original := ""
+            if kind == 2 {
+                score := fields[8].clone()
+                if score.len() < 2 || score.len() > 4 || (score.get(0) != 'R' && score.get(0) != 'C') { return "Invalid Git rename/copy score" }
+                if fields[1].get(0) != score.get(0) && fields[1].get(1) != score.get(0) { return "Git rename/copy flags disagree with the score" }
+                mut value: I64 = 0
+                for i in 1..score.len() { if score.get(i) < '0' || score.get(i) > '9' { return "Invalid Git rename/copy score" }; value = value * 10 + score.get(i).cast(I64) - 48 }
+                if value > 100 { return "Invalid Git rename/copy score" }
+                if at + 1 >= records.len() || records[at].len() == 0 { return "Missing Git rename/copy source" }
+                original = records[at].clone(); at++
+            }
+            parsed.files.push(own GitStatusFile(kind = kind.clone(), xy = fields[1].clone(), sub = fields[2].clone(), path = path, original = original))
+        }
+        if !have_head || !have_branch { return "Missing Git status branch headers" }
+        status = parsed; return ""
+    }
+    count := func(status: GitStatusData, section: I64) returns USize {
+        mut count: USize = 0
+        for file: GitStatusFile in status.files { if file.belongs(section) { count++ } }
+        return count
+    }
+    append := func(status: GitStatusData, section: I64, mut text: Str, mut rows: Vec(GitViewRow), mut spans: Vec(TextSpan)) {
+        count := status.count(section)
+        heading := format(git_status_title(section), " (", count.to_str(), ")")
+        start := text.len(); text.push_str(heading); text.push_str("\n")
+        spans.push(own TextSpan(start = start, end = start + heading.len(), face = TextFace.Documentation))
+        if count == 0 { text.push_str("  (none)\n") }
+        for file: GitStatusFile in status.files {
+            if !file.belongs(section) { continue }
+            start := text.len(); text.push_str("  ")
+            label := file.label(section); text.push_str(label)
+            if section != GIT_UNTRACKED { for _ in label.len()..18 { text.push_str(" ") } }
+            path_start := text.len()
+            mut column: USize = 0; if section == GIT_UNSTAGED { column = 1 }
+            if file.kind == 2 && (file.xy.get(column) == 'R' || file.xy.get(column) == 'C') { text.push_str(format(git_path_display(file.original), " -> ")) }
+            text.push_str(git_path_display(file.path))
+            if file.sub.starts_with("S") {
+                text.push_str(" [submodule")
+                if file.sub.get(1) == 'C' { text.push_str("; new commits") }
+                if file.sub.get(2) == 'M' { text.push_str("; modified content") }
+                if file.sub.get(3) == 'U' { text.push_str("; untracked content") }
+                text.push_str("]")
+            }
+            rows.push(own GitViewRow(start = start, end = text.len(), key = format(section.to_str(), ":", file.path), path = file.path.clone(), section = section.clone()))
+            mut face := TextFace.Comment; if section == GIT_STAGED { face = TextFace.String }
+            spans.push(own TextSpan(start = start, end = path_start, face = face))
+            text.push_str("\n")
+        }
+        text.push_str("\n")
+    }
+}

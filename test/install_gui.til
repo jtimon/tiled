@@ -231,5 +231,5 @@ main := proc(support_root: Str) {
     if git_status != 0 { panic("relocated Git log verification failed:\n", git_check.out(), git_check.err()) }
     assert(git_check.out().contains("PASS: real Git status/log"))
     XCloseDisplay(display)
-    println("PASS: both relocated applications share one SDK/terminfo/library closure; first-run configuration/themes, compiler-free init/runtime registration/commands/reload, dark/light highlighting, line editing, scrolling/reload rollback and Git log/session restoration, native terminal state/profile/geometry, removed build inputs, Tiled Unicode/undo/SVG and tilminal shell preservation")
+    println("PASS: both relocated applications share one SDK/terminfo/library closure; first-run configuration/themes, compiler-free init/runtime registration/commands/reload, dark/light highlighting, line editing, scrolling/reload rollback and Git status/log/session restoration, native terminal state/profile/geometry, removed build inputs, Tiled Unicode/undo/SVG and tilminal shell preservation")
 }

@@ -1,0 +1,46 @@
+mode lib
+
+git_display := func(value: Str) returns Str {
+    // Invalid bytes decode to a three-byte replacement scalar. The display
+    // bound also avoids allocating the entire size of a long diagnostic.
+    mut capacity := value.len() * 3 + 16; if capacity > 8208 { capacity = 8208 }
+    mut out := Str.with_capacity(capacity); mut at: USize = 0; mut count: I64 = 0
+    while at < value.len() && count < 2048 {
+        scalar := value.read_utf8(at); at = scalar.end; count++
+        if scalar.value < 32 || scalar.value == 127 { out.push_str(" ") }
+        else { out.push_str(Str.from_codepoint(scalar.value)) }
+    }
+    if at < value.len() { out.push_str("...") }
+    return out
+}
+git_path_display := func(value: Str) returns Str {
+    // Paths retain their raw bytes as identities. Escape display whitespace,
+    // backslashes and invalid UTF-8 so distinct filenames stay distinguishable.
+    mut out := Str.with_capacity(value.len() * 4 + 16); mut at: USize = 0
+    valid := value.is_valid_utf8(); hex := "0123456789abcdef"
+    while at < value.len() {
+        byte := value.get(at).cast(U8)
+        if byte == 92 { out.push_str("\\\\"); at++ }
+        else if byte == 10 { out.push_str("\\n"); at++ }
+        else if byte == 13 { out.push_str("\\r"); at++ }
+        else if byte == 9 { out.push_str("\\t"); at++ }
+        else if byte < 32 || byte == 127 || (byte == 32 && (at == 0 || at + 1 == value.len())) || (!valid && byte >= 128) {
+            out.push_str("\\x"); out.push_str(hex.substr((byte / 16).to_usize(), 1)); out.push_str(hex.substr((byte % 16).to_usize(), 1)); at++
+        } else {
+            scalar := value.read_utf8(at); at = scalar.end; out.push_str(Str.from_codepoint(scalar.value))
+        }
+    }
+    return out
+}
+git_object_id := func(value: Str) returns Bool {
+    if value.len() != 40 && value.len() != 64 { return false }
+    for i in 0..value.len() {
+        ref c: I8 = value.get(i)
+        if !(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'f') { return false }
+    }
+    return true
+}
+git_output_line := func(value: Str) returns Str {
+    if value.ends_with("\n") { return value.substr(0, value.len() - 1).clone() }
+    return value.clone()
+}

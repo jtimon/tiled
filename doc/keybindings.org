@@ -263,8 +263,9 @@ from Tiled text/image/terminal contexts; bars themselves only appear on long tex
 [[file:git.org][Git mode]] starts with =git-status= / =git-log= through M-x. In its read-only
 =git-log= keymap, g runs =git-refresh=, n/Down and p/Up run =git-next= and
 =git-previous=, and q/Escape runs =git-quit= (previous buffer). There is no added
-global binding. Copy/search/zoom/scroll and workspace navigation remain available;
-generated log text cannot be edited or saved as a document.
+global binding. Navigation covers staged/unstaged/untracked file entries and the
+short log. Copy/search/zoom/scroll and workspace navigation remain available;
+generated status text cannot be edited or saved as a document.
 
 - Both hosts: =execute-command=, =describe-key=, =session-save=, =copy=, =paste=, =cancel-selection=, =scroll-page-up=,
   =scroll-page-down=, =forward-key=, =ignore=, =cancel= and =quit=.

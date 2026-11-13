@@ -27,6 +27,14 @@ git_buffer_index := func(editor: EditorState, identity: I64) returns I64 {
     for i: USize in editor.live_buffers() { if editor.buffers[i].session_id == identity { return i.to_i64() } }
     return -1
 }
+git_snapshot_section := func(text: Str, point: USize) returns I64 {
+    prefix := text.substr(0, point); mut latest: I64 = -1; mut section: I64 = 0
+    for candidate: I64 in array(I64, 0, GIT_UNTRACKED, GIT_UNSTAGED, GIT_STAGED, GIT_UNMERGED) {
+        at := prefix.rfind(format("\n", git_status_title(candidate), " ("))
+        if at > latest { latest = at.clone(); section = candidate.clone() }
+    }
+    return section
+}
 editor_git_publish := func(mut editor: EditorState, id: USize, own data: GitLogData) {
     ref mut buffer: EditorBuffer = editor.buffers[id]
     mut replacement := data; text := replacement.render()
@@ -36,24 +44,35 @@ editor_git_publish := func(mut editor: EditorState, id: USize, own data: GitLogD
             ref mut view: EditorView = node.view
             if j < node.history.len() { view = node.history[j] }
             if view.buffer != id { continue }
-            selected := buffer.git.selected(view.cursor); mut next: I64 = -1
+            selected := buffer.git.row_selected(view.cursor); mut next: I64 = -1
             if selected >= 0 {
-                oid := buffer.git.commits[selected.to_usize()].oid.clone()
-                for k in 0..replacement.commits.len() { if replacement.commits[k].oid == oid { next = k.to_i64(); break } }
-                if next < 0 && replacement.starts.len() > 0 { next = selected.clone(); if next >= replacement.starts.len().to_i64() { next = replacement.starts.len().to_i64() - 1 } }
-            } else if replacement.starts.len() > 0 {
-                // Restored checkpoints retain the displayed snapshot, not the
-                // parsed log cache. Recover its abbreviated row identity.
+                ref row: GitViewRow = buffer.git.rows[selected.to_usize()]
+                for k in 0..replacement.rows.len() { if replacement.rows[k].key == row.key { next = k.to_i64(); break } }
+                if next < 0 && row.path.len() > 0 {
+                    for k in 0..replacement.rows.len() { if replacement.rows[k].path == row.path { next = k.to_i64(); break } }
+                }
+                if next < 0 && replacement.rows.len() > 0 { next = selected.clone(); if next >= replacement.rows.len().to_i64() { next = replacement.rows.len().to_i64() - 1 } }
+            } else if replacement.rows.len() > 0 {
+                // A restored snapshot has no parsed cache. Match the displayed
+                // row within its section, or a commit's abbreviated identity.
                 start := text_line_start(buffer.text, view.cursor)
                 end := text_line_end(buffer.text, start)
                 line := buffer.text.substr(start, end - start); space := line.find(" ")
-                if space >= 4 && space <= 64 {
+                section := git_snapshot_section(buffer.text, view.cursor)
+                for k in 0..replacement.rows.len() {
+                    ref row: GitViewRow = replacement.rows[k]
+                    if row.section == section && text.substr(row.start, row.end - row.start) == line { next = k.to_i64(); break }
+                }
+                if next < 0 && section == 0 && space >= 4 && space <= 64 {
                     prefix := line.substr(0, space.to_usize())
-                    for k in 0..replacement.commits.len() { if replacement.commits[k].oid.starts_with(prefix) { next = k.to_i64(); break } }
+                    for k in 0..replacement.rows.len() {
+                        ref row: GitViewRow = replacement.rows[k]
+                        if row.section == 0 && row.key.starts_with(format("0:", prefix)) { next = k.to_i64(); break }
+                    }
                 }
                 if next < 0 { next = 0 }
             }
-            view.cursor = 0; if next >= 0 { view.cursor = replacement.starts[next.to_usize()].clone() }
+            view.cursor = 0; if next >= 0 { view.cursor = replacement.rows[next.to_usize()].start }
             view.clear_mark()
         }
     }
@@ -64,11 +83,11 @@ editor_git_publish := func(mut editor: EditorState, id: USize, own data: GitLogD
 editor_git_move := func(mut editor: EditorState, direction: I64) {
     ref mut view: EditorView = editor.nodes[editor.focused].view
     ref data: GitLogData = editor.buffers[view.buffer].git
-    if data.starts.len() == 0 { return }
-    mut selected := data.selected(view.cursor)
+    if data.rows.len() == 0 { return }
+    mut selected := data.row_selected(view.cursor)
     if selected < 0 { selected = 0 } else { selected = selected + direction }
-    if selected < 0 { selected = 0 }; if selected >= data.starts.len().to_i64() { selected = data.starts.len().to_i64() - 1 }
-    view.cursor = data.starts[selected.to_usize()].clone(); view.clear_mark(); editor.edit_boundary()
+    if selected < 0 { selected = 0 }; if selected >= data.rows.len().to_i64() { selected = data.rows.len().to_i64() - 1 }
+    view.cursor = data.rows[selected.to_usize()].start; view.clear_mark(); editor.edit_boundary()
 }
 git_readonly_command := func(command: Str) returns Bool {
     for name: Str in array(Str, "save-buffer", "newline", "indent", "dedent", "comment-toggle", "backspace", "delete", "cut", "kill-region", "kill-line", "kill-word", "backward-kill-word", "paste", "yank", "yank-pop", "undo", "redo", "undo-tree-visualize", "undo-branch-next", "undo-branch-previous") {
@@ -80,7 +99,7 @@ EditorGitLog := struct {
     process := Option(Cmd).None
     child: I64 = 0
     started: I64 = 0
-    phase: I64 = 0 // 1 discover root, 2 branch, 3 HEAD, 4 log.
+    phase: I64 = 0 // 1 discover root, 5 status/HEAD, 4 short log.
     node: USize = 0
     node_id: I64 = 0
     source_id: I64 = 0
@@ -102,8 +121,7 @@ namespace:
         command := Cmd.new("git", "--no-pager", "--no-optional-locks", "-C", directory)
         command.env("GIT_TERMINAL_PROMPT", "0").env("GIT_NO_LAZY_FETCH", "1").capture()
         if phase == 1 { command.args("rev-parse", "--show-toplevel") }
-        else if phase == 2 { command.args("symbolic-ref", "--quiet", "--short", "HEAD") }
-        else if phase == 3 { command.args("rev-parse", "--verify", "--quiet", "HEAD") }
+        else if phase == 5 { command.args("status", "--porcelain=v2", "--branch", "--no-ahead-behind", "-z", "--untracked-files=all", "--ignored=no", "--ignore-submodules=none", "--renames") }
         else {
             assert(phase == 4)
             command.args("-c", "i18n.logOutputEncoding=UTF-8", "log", "--no-show-signature", "--no-color", "--abbrev=12", format("--max-count=", GIT_LOG_LIMIT.to_str()),
@@ -131,7 +149,7 @@ namespace:
             ref mut restored: EditorBuffer = editor.buffers[editor.nodes[editor.focused].view.buffer]
             restored.git.refresh_needed = false
         } else { editor_git_publish(editor, editor.nodes[editor.focused].view.buffer, own self.data.clone()) }
-        self.start(self.data.root, 2)
+        self.start(self.data.root, 5)
     }
     fail := func(mut self: EditorGitLog, mut editor: EditorState, error: Str, mut message: Str) {
         self.cancel(); message = format("Git: ", git_display(error))
@@ -145,6 +163,12 @@ namespace:
                 editor_git_publish(editor, target.to_usize(), own retained)
             }
         }
+    }
+    complete := func(mut self: EditorGitLog, mut editor: EditorState, mut message: Str) {
+        self.data.notice = ""; self.data.refresh_needed = false; self.data.snapshot = false; self.phase = 0
+        target := git_buffer_index(editor, self.target_id); assert(target >= 0)
+        editor_git_publish(editor, target.to_usize(), own self.data.clone())
+        message = "Git status refreshed"
     }
     tick := proc(mut self: EditorGitLog, mut editor: EditorState, mut message: Str) returns Bool {
         if self.process.is_none() {
@@ -169,7 +193,7 @@ namespace:
         status := command.status(); output := command.out(); mut error := command.err(); phase := self.phase.clone()
         if status != 0 && error.len() == 0 { error = format("Git exited with status ", status.to_str()) }
         self.process = Option(Cmd).None
-        if !output.is_valid_utf8() { self.fail(editor, "output is not valid UTF-8", message); return true }
+        if phase != 5 && !output.is_valid_utf8() { self.fail(editor, "output is not valid UTF-8", message); return true }
         if status == 127 { self.fail(editor, format("Git could not start (exit 127); check Git and the working directory. ", error), message); return true }
         if phase == 1 {
             if status != 0 { self.fail(editor, format("cannot find working-tree repository: ", error), message); return true }
@@ -190,29 +214,21 @@ namespace:
                 restored.git.generation = self.data.generation; restored.git.refresh_needed = false
             } else { editor_git_publish(editor, id.to_usize(), own self.data.clone()) }
             editor.select_buffer(self.node, id.to_usize())
-            self.start(self.data.root, 2)
-        } else if phase == 2 {
-            if status != 0 && status != 1 { self.fail(editor, error, message); return true }
-            self.data.branch = ""; if status == 0 { self.data.branch = git_output_line(output) }
-            self.start(self.data.root, 3)
-        } else if phase == 3 {
-            if status != 0 && status != 1 { self.fail(editor, error, message); return true }
-            self.data.head = ""; if status == 0 { self.data.head = git_output_line(output) }
-            if self.data.head.len() > 0 && !git_object_id(self.data.head) { self.fail(editor, "invalid HEAD object ID", message); return true }
+            self.start(self.data.root, 5)
+        } else if phase == 5 {
+            if status != 0 { self.fail(editor, error, message); return true }
+            parse_error := self.data.status.parse(output)
+            if parse_error.len() > 0 { self.fail(editor, parse_error, message); return true }
+            self.data.branch = self.data.status.branch.clone(); self.data.head = self.data.status.head.clone()
             if self.data.head.len() == 0 {
-                self.data.commits.clear(); self.data.notice = ""; self.data.snapshot = false; self.phase = 0
-                target := git_buffer_index(editor, self.target_id); assert(target >= 0)
-                editor_git_publish(editor, target.to_usize(), own self.data.clone())
+                self.data.commits.clear(); self.complete(editor, message)
             } else { self.start(self.data.root, 4) }
         } else {
             assert(phase == 4)
             if status != 0 { self.fail(editor, error, message); return true }
             parse_error := self.data.parse(output)
             if parse_error.len() > 0 { self.fail(editor, parse_error, message); return true }
-            self.data.notice = ""; self.data.refresh_needed = false; self.data.snapshot = false; self.phase = 0
-            target := git_buffer_index(editor, self.target_id); assert(target >= 0)
-            editor_git_publish(editor, target.to_usize(), own self.data.clone())
-            message = "Git log refreshed"
+            self.complete(editor, message)
         }
         return true
     }

@@ -1,0 +1,48 @@
+mode cli
+import("../src/git_log")
+status_headers := func(oid: Str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch: Str = "main") returns Str {
+    z := Str.from_byte(0); return format("# branch.oid ", oid, z, "# branch.head ", branch, z)
+}
+ordinary := func(xy: Str, path: Str, sub: Str = "N...") returns Str {
+    oid := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    return format("1 ", xy, " ", sub, " 100644 100644 100644 ", oid, " ", oid, " ", path, Str.from_byte(0))
+}
+rename := func(score: Str, path: Str, original: Str, xy: Str = "R.") returns Str {
+    oid := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; z := Str.from_byte(0)
+    return format("2 ", xy, " N... 100644 100644 100644 ", oid, " ", oid, " ", score, " ", path, z, original, z)
+}
+main := proc() {
+    z := Str.from_byte(0); oid := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    odd := " leading-界\t\n\\name "
+    conflict := format("u UU N... 100644 100644 100644 100644 ", oid, " ", oid, " ", oid, " conflict.txt", z)
+    bytes := format(status_headers(), ordinary("MM", "both.txt"), ordinary("A.", "added.txt"), ordinary(".D", "gone.txt"),
+        rename("R100", "new name", "old name"), ordinary(".M", "module", "S..U"), conflict, "? ", odd, z, "? byte-", Str.from_byte(255), z, "! ignored", z)
+    mut status := GitStatusData(); assert(status.parse(bytes).len() == 0)
+    assert(status.files.len() == 8 && status.branch == "main" && status.head == oid)
+    assert(status.count(GIT_STAGED) == 3 && status.count(GIT_UNSTAGED) == 3 && status.count(GIT_UNTRACKED) == 2 && status.count(GIT_UNMERGED) == 1)
+    assert(status.files[3].original == "old name" && status.files[6].path == odd)
+    mut view := GitLogData(root = "/repository", branch = status.branch.clone(), head = oid.clone(), status = status.clone())
+    text := view.render()
+    assert(text.contains("Staged changes (3)") && text.contains("Unstaged changes (3)") && text.contains("Untracked files (2)") && text.contains("Unmerged changes (1)"))
+    assert(text.contains("old name -> new name") && text.contains("both modified") && text.contains("untracked content"))
+    assert(text.contains("\\t\\n\\\\name") && text.contains("byte-\\xff"))
+    assert(git_path_display("a\\n") != git_path_display("a\n"))
+    assert(git_path_display(" leading ") == "\\x20leading\\x20")
+    mut invalid := Str.with_capacity(32); for _ in 0..20 { invalid.push_str(Str.from_byte(255)) }
+    assert(git_display(invalid).is_valid_utf8())
+    assert(view.rows.len() == 9)
+    for bad: Str in array(Str, "", "? missing terminator", format(status_headers(), "x unknown", z),
+        format(status_headers(), ordinary("Z.", "bad")), format(status_headers(), ordinary("M.", "")),
+        format(status_headers(), ordinary(".U", "bad")), format(status_headers(), ordinary("R.", "bad")),
+        format(status_headers(), rename("R101", "new", "old")), format(status_headers(), "2 R. N... 100644 100644 100644 ", oid, " ", oid, " R100 new", z),
+        bytes.replace("100644", "badmode"), bytes.replace("N...", "bad!"), status_headers("bad-head")) {
+        assert(status.parse(bad).len() > 0 && status.files.len() == 8 && status.branch == "main")
+    }
+    assert(status.parse(status_headers("(initial)", "topic")).len() == 0 && status.head.len() == 0 && status.files.len() == 0)
+    assert(status.parse(status_headers(oid, "(detached)")).len() == 0 && status.branch.len() == 0)
+    assert(status.parse(format(status_headers(), ordinary("D.", "same"), "? same", z)).len() == 0)
+    assert(status.files.len() == 2 && status.count(GIT_STAGED) == 1 && status.count(GIT_UNTRACKED) == 1)
+    assert(status.parse(format(status_headers(), rename("R100", "new", "old", "RM"), rename("C100", "copy", "original", "C."))).len() == 0)
+    assert(status.count(GIT_STAGED) == 2 && status.count(GIT_UNSTAGED) == 1 && status.files[1].label(GIT_STAGED) == "copied")
+    println("PASS: porcelain-v2 staged/worktree/untracked/conflict parsing, rename sources, submodule flags, raw path escaping, framing and atomic errors")
+}

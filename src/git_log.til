@@ -1,40 +1,20 @@
 mode lib
 import("text_style")
+import("git_text")
+import("git_status")
 
 GIT_LOG_LIMIT: USize = 10
 
-// Git emits six NUL-terminated fields per commit; text is never parsed as
-// terminal output or shell source. Presentation escapes control characters.
-git_display := func(value: Str) returns Str {
-    mut out := Str.with_capacity(value.len() + 16); mut at: USize = 0; mut count: I64 = 0
-    while at < value.len() && count < 2048 {
-        scalar := value.read_utf8(at); at = scalar.end; count++
-        if scalar.value < 32 || scalar.value == 127 { out.push_str(" ") }
-        else { out.push_str(Str.from_codepoint(scalar.value)) }
-    }
-    if at < value.len() { out.push_str("...") }
-    return out
-}
-git_object_id := func(value: Str) returns Bool {
-    if value.len() != 40 && value.len() != 64 { return false }
-    for i in 0..value.len() {
-        ref c: I8 = value.get(i)
-        if !(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'f') { return false }
-    }
-    return true
-}
-git_output_line := func(value: Str) returns Str {
-    // Remove Git's terminator, not whitespace that might belong to a path.
-    if value.ends_with("\n") { return value.substr(0, value.len() - 1).clone() }
-    return value.clone()
-}
+// Log fields are NUL framed; porcelain-v2 status is parsed independently.
 GitLogCommit := struct { oid := ""; short := ""; date := ""; author := ""; refs := ""; subject := "" }
 GitLogData := struct {
     root := ""
     branch := ""
     head := ""
     commits := Vec(GitLogCommit).new()
+    status := GitStatusData()
     starts := Vec(USize).new()
+    rows := Vec(GitViewRow).new()
     spans := Vec(TextSpan).new()
     notice := ""
     refresh_needed := false
@@ -63,13 +43,23 @@ namespace:
         if head.len() == 0 { head = "detached HEAD" }
         if log.head.len() > 0 { head = format(head, " (", log.head.substr(0, 12), ")") }
         else { head = format(head, " (no commit at HEAD)") }
+        if log.head.len() == 0 && log.branch.len() == 0 && log.notice.len() > 0 { head = "HEAD not yet available" }
         mut capacity: USize = 512 + log.root.len() + head.len() + log.notice.len()
         for commit: GitLogCommit in log.commits { capacity = capacity + commit.short.len() + commit.date.len() + commit.subject.len() + commit.author.len() + commit.refs.len() + 64 }
+        capacity = capacity + 1024
+        for file: GitStatusFile in log.status.files { capacity = capacity + file.path.len() * 8 + file.original.len() * 8 + 256 }
         mut text := Str.with_capacity(capacity)
         text.push_str(format("Git repository\nRepository: ", git_display(log.root), "\nHead: ", git_display(head),
-            "\nDefaults: g refresh   n/p or arrows commits   q previous buffer\n", git_display(log.notice), "\n\nRecent commits (up to ", GIT_LOG_LIMIT.to_str(), ")\n"))
-        log.starts.clear(); log.spans.clear()
+            "\nDefaults: g refresh   n/p or arrows entries   q previous buffer\n", git_display(log.notice), "\n\n"))
+        log.starts.clear(); log.spans.clear(); log.rows.clear()
         log.spans.push(own TextSpan(start = 0, end = 14, face = TextFace.Documentation))
+        if log.status.count(GIT_UNMERGED) > 0 { log.status.append(GIT_UNMERGED, text, log.rows, log.spans) }
+        log.status.append(GIT_UNTRACKED, text, log.rows, log.spans)
+        log.status.append(GIT_UNSTAGED, text, log.rows, log.spans)
+        log.status.append(GIT_STAGED, text, log.rows, log.spans)
+        heading := format("Recent commits (up to ", GIT_LOG_LIMIT.to_str(), ")")
+        start := text.len(); text.push_str(heading); text.push_str("\n")
+        log.spans.push(own TextSpan(start = start, end = start + heading.len(), face = TextFace.Documentation))
         for commit: GitLogCommit in log.commits {
             log.starts.push(own text.len())
             start := text.len()
@@ -81,6 +71,7 @@ namespace:
             text.push_str(format("  (", git_display(commit.author), ")"))
             if commit.refs.len() > 0 { text.push_str(format("  [", git_display(commit.refs), "]")) }
             log.spans.push(own TextSpan(start = detail, end = text.len(), face = TextFace.Comment))
+            log.rows.push(own GitViewRow(start = start, end = text.len(), key = format("0:", commit.oid)))
             text.push_str("\n")
         }
         if log.commits.len() == 0 && log.notice.len() == 0 { text.push_str("No commits at HEAD.\n") }
@@ -89,6 +80,11 @@ namespace:
     selected := func(log: GitLogData, point: USize) returns I64 {
         mut selected: I64 = -1
         for i in 0..log.starts.len() { if log.starts[i] > point { break }; selected = i.to_i64() }
+        return selected
+    }
+    row_selected := func(log: GitLogData, point: USize) returns I64 {
+        mut selected: I64 = -1
+        for i in 0..log.rows.len() { if log.rows[i].start > point { break }; selected = i.to_i64() }
         return selected
     }
 }
