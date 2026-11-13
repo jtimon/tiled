@@ -247,6 +247,67 @@ getters/aliases/parameters/returns when the requested target width differs from
 the compiler's own layout. These fixes are covered independently of Tiled's
 unchanged explicit registration contracts.
 
+Installed =22169738f= includes =6499f67c2=, which resolves the scalar-reference
+mutation/folding feedback recorded in [[file:../issues/fixed/70.org][#70]]. Write effects follow individual
+borrowed record fields through aliases, ref getters and forwarding calls. The
+actual scalar owner must be =mut= when written, while the carrier itself need
+not be. Writing one ref field does not grant access to a different immutable
+referent. Ordinary value copies do not alias the original carrier's storage;
+their borrowed pointees still retain ordinary reference semantics. Owned scalar
+captures from borrowed parameters now receive private value cells, not the
+caller's storage address. The SDK parser's symbol-pool mutation is also explicit;
+Tiled uses the public VM interface and needs no private-parser adaptation.
+
+Downstream validation with =/usr/local/bin/til= and matching =/usr/local/lib/til=:
+
+- The original mutable CounterRef program passes compiled ASAN execution and
+  normal interpreted execution. Its immutable variant fails during typing with =cannot write through
+  borrowed field 'value' in this call: 'count' is an immutable binding; declare it
+  'mut'=, before execution. No warning suppression or application workaround.
+- Upstream =ref.til= passes 39/39 and =closures.til= passes 29/29 interpreted and
+  compiled at U32 and U64; compiled runs use ASAN. This covers field-specific
+  referents, forwarding/getters, untouched readonly fields and owned captures
+  of borrowed scalar parameters. =match.til= passes 18/18 both ways, including
+  bang-call result preservation in match arms.
+- Compiled ASAN embedding hosts at U32/U64 pass owned callback fields, primitive
+  I64/Bool errors, callable enum cloning, borrowed/owned invocation, re-entry and
+  recoverable application/panic/exit channels. The private installed-native
+  library fixture passes clang ASAN retention, self-removal/replacement and
+  rejected/successful VM replacement with empty runtime PATH.
+- Tiled/tilminal lifecycle, reference/recursive callback, runtime registration and
+  reload models pass ASAN. The native command-table capture/clone child and one
+  native library shared by a host and two VMs pass. Git status/parser/process/
+  snapshot models pass ASAN, including actual staged/worktree states and index
+  preservation. Both hosts build; unchanged outputs reuse the build cache.
+- Xvfb relocation checks pass both applications after private compiler/SDK/build
+  removal, including Git status/session restore, themes, editing, scrolling,
+  runtime registration/reload and live shells. No desktop app was launched.
+
+One optional path still fails: interpreting the native host itself reaches a
+bare, non-TilVmError dispatch callable argument at =tiled_host_attach=. The
+reproducer (saved as =tmp/git_log_interpreted_host_repro.til=) is:
+
+#+begin_src til
+mode gui
+import("../src/live_editor")
+main := proc() {
+    live_editor_begin("", "")
+    live_editor_close()
+}
+#+end_src
+
+=til interpret tmp/git_log_interpreted_host_repro.til= receives SIGSEGV in the
+native =til_closure_slot_clone -> Option__TiledHostDispatch_Some ->
+tiled_host_attach -> libffi= path. The compiled native host/guest interface
+passes its integration checks. Supporting an interpreted native host requires
+a defined adapter/failure contract; unsupported bare callable transfers should
+be rejected with a diagnostic instead of crashing. This is upstream feedback,
+not a blocker for the compiled Tiled application or a reason to replace its
+working explicit callback handles. No compiler source was changed.
+Logs and scratch drivers are under =tmp/sdk221_*=, including
+=sdk221_interpreted_host_gdb.log=. Personal configurations/checkpoints remain
+untouched.
+
 The SDK cleanup fix in =58e92b3cc= (originally =e273d64c2=) allocates a result
 destination only for value returns. A reference return lends existing guest
 storage; marshalling copies its owned contents without destroying that guest owner or an unused

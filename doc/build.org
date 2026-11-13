@@ -188,6 +188,16 @@ checks pass. Deliberately unused captured callback arguments now compile.
 The separate scalar-reference mutation/folding reproducer remains upstream
 feedback; it does not block the verified command/teardown paths. See [[file:../issues/fixed/70.org][#70]].
 
+Installed =22169738f= includes =6499f67c2= from the #370 session. The original
+borrowed-record scalar counter now passes compiled ASAN and interpreted checks;
+its immutable variant is rejected at the call instead of folding stale state.
+Both hosts build without application source adaptations. Reference effects,
+owned scalar captures, callback schemas/errors/re-entry, lifetime/reload and
+the current Git status paths pass, including U32/U64 embedding and relocated
+applications. Normal build-cache reuse also passes. Fully interpreting the
+native host's bare dispatch-callback attachment still segfaults; this is separate
+from the compiled application and its guest VM. See [[file:tilvm.org][current embedding validation]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

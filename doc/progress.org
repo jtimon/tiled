@@ -16,6 +16,13 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- Installed Til =22169738f= includes #370's =6499f67c2= scalar-reference effect
+  fix. The mutable CounterRef reproducer passes; the immutable variant now fails
+  typing correctly. Both hosts build without source adaptations. U32/U64
+  reference/capture and embedding checks, ASAN lifecycle/reload/Git models and
+  relocated applications pass. The optional interpreted-native-host bare callback
+  attachment still crashes; see [[file:tilvm.org][current validation and the reduced trace]].
+
 - [[file:git.org][Git status]] now shows counted untracked, unstaged and staged sections above
   the 10-commit log, with conflicts separated when present. Porcelain-v2 parsing
   keeps raw paths and index/worktree states distinct, including mixed changes,
