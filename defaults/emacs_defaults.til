@@ -33,6 +33,8 @@ apply_editor_defaults := proc() {
     tiled_unbind("text-selection", "C-x") // Keep C-x as a prefix even with a region.
     tiled_bind("text", "C-a", "home", true)
     tiled_bind("text", "C-e", "end", true)
+    for key: Str in array(Str, "M-<", "M-S-,") { tiled_bind("text", key, "beginning-of-buffer") }
+    for key: Str in array(Str, "M->", "M-S-.") { tiled_bind("text", key, "end-of-buffer") }
     tiled_bind("text", "C-b", "left", true)
     tiled_bind("text", "C-f", "right", true)
     tiled_bind("text", "C-p", "up", true)

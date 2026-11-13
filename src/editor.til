@@ -883,7 +883,12 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     else { status_msg = "No alternate redo branch here" }
                 } else if editor_line_command(editor, command, status_msg) {
                 }
-                else if command == "beginning-of-buffer" || command == "end-of-buffer" { editor.move_buffer(command == "end-of-buffer", command_mods.band(1) != 0) }
+                else if command == "beginning-of-buffer" || command == "end-of-buffer" {
+                    mut extend := command_mods.band(1) != 0
+                    // Shift forms < and > here; it is not a selection modifier.
+                    if !dispatch.named && mods.band(4) != 0 && (key == 44 || key == 46) { extend = false }
+                    editor.move_buffer(command == "end-of-buffer", extend)
+                }
                 else if editor.move_text_unit(command, command_mods.band(1) != 0) {
                 }
                 else if command == "select-all" { editor.select_all() }

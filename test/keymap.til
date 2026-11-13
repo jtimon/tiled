@@ -42,6 +42,10 @@ main := proc() {
     assert(state.event(commands.keys, "terminal", false, true, 75, 2, 1).kind == 0)
     assert(state.event(commands.keys, "minibuffer", false, true, 75, 2, 1).kind == 0)
     assert(state.event(commands.keys, "image", false, true, 75, 2, 1).kind == 0)
+    for context: Str in array(Str, "text", "image-source", "git-log") {
+        assert(state.event(commands.keys, context, false, true, 44, 5, 1).command == "beginning-of-buffer")
+        assert(state.event(commands.keys, context, false, true, 46, 5, 1).command == "end-of-buffer")
+    }
     commands.unbind("text", "C-k") // Reclaim a built-in key as a custom prefix.
     commands.bind("text", "C-k a b", "insert-marker")
     assert(state.event(commands.keys, "text", false, true, 75, 2, 1).kind == 2)

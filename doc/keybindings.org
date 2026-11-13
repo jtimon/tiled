@@ -232,6 +232,12 @@ Text editing includes [[file:undo.org][branching undo and a tree browser]]: =und
 =undo-tree-visualize=, =undo-branch-next= and =undo-branch-previous=.
 =C-z=/=C-/= undo, =C-S-z= redoes, and =C-x u= opens the tree in text panes.
 
+=M-<= and =M->= move to the beginning/end of the buffer, including Git log and
+image-source text views. On a US-style keyboard these are Alt+Shift+comma and
+Alt+Shift+period (=M-S-,= / =M-S-.= in physical keymap notation). That Shift forms
+the punctuation and does not start a selection. Ctrl+Home/End remain available;
+Ctrl+Shift+Home/End extend the selection.
+
 [[file:editing.org][Word/paragraph editing and the kill ring]] add =forward-word=, =backward-word=,
 =forward-paragraph=, =backward-paragraph=, =kill-line=, =kill-word=,
 =backward-kill-word=, =kill-region=, =yank= and =yank-pop=. =C-k= kills the

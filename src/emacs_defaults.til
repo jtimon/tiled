@@ -26,6 +26,8 @@ emacs_editor_keymaps := func(mut keys: Keymaps) {
     keys.bind("text", "C-x u", "undo-tree-visualize")
     keys.bind("text", "C-x h", "select-all")
     keys.bind("text", "M-g g", "goto-line")
+    for key: Str in array(Str, "M-<", "M-S-,") { keys.bind("text", key, "beginning-of-buffer") }
+    for key: Str in array(Str, "M->", "M-S-.") { keys.bind("text", key, "end-of-buffer") }
     keys.bind("text", "C-s", "isearch-forward")
     keys.bind("text", "C-r", "isearch-backward")
     keys.bind("isearch", "C-s", "isearch-forward")
