@@ -7,8 +7,7 @@
 - Keep changes focused, follow existing patterns, and fix causes rather than
   hiding errors. Read actual build/test failures before changing course.
 - Preserve unrelated work. Commit completed, tested tasks automatically;
-  the user handles pushes. Track each task in an issue, even when opening
-  and closing it in the same commit.
+  the user handles pushes.
   Do not create branches/worktrees or rewrite history without being asked.
 
 ** Build and verification
@@ -28,6 +27,8 @@
 
 ** Issues
 
+- Ask the user in plain chat before creating any issue. Do not create issues
+  automatically to track tasks.
 - Follow [[file:../issues/process.org][the issue workflow]]. The next-number counter is
   =issues/NEXT_ISSUE.txt=: read it before creating an issue, use that number,
   then increment it. Never guess or reuse numbers.

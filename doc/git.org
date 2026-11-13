@@ -6,7 +6,7 @@
 
 =M-x git-status= opens a small Magit/egg-inspired read-only Git view. =M-x git-log=
 opens the same view. It shows the working-tree root, branch or detached HEAD,
-and up to 100 recent commits reachable from HEAD. Each row contains an abbreviated
+and up to 10 recent commits reachable from HEAD. Each row contains an abbreviated
 object ID, author date, subject, author and ref decorations. The active theme
 colors the heading/object IDs and de-emphasizes metadata.
 
@@ -51,7 +51,7 @@ keyboard pane. Superseded requests cannot overwrite a newer refresh.
 Queries use argv-based Git processes, not shell strings, and are polled by the
 GUI loop. Git's pager/signature display and interactive prompts are disabled;
 lazy object fetching is disabled for these metadata queries. Log fields are
-NUL-framed, validated as UTF-8 and bounded to 100 entries / 8 MiB. Displayed
+NUL-framed, validated as UTF-8 and bounded to 10 entries / 8 MiB. Displayed
 metadata replaces control characters and truncates very long fields.
 
 A request has a ten-second per-command timeout. Cancellation, buffer/frame

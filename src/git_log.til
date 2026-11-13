@@ -1,6 +1,8 @@
 mode lib
 import("text_style")
 
+GIT_LOG_LIMIT: USize = 10
+
 // Git emits six NUL-terminated fields per commit; text is never parsed as
 // terminal output or shell source. Presentation escapes control characters.
 git_display := func(value: Str) returns Str {
@@ -45,7 +47,7 @@ namespace:
         if bytes.len() == 0 { log.commits.clear(); return "" }
         fields := bytes.split(Str.from_byte(0))
         if fields.len() < 7 || (fields.len() - 1).mod(6) != 0 || fields[fields.len() - 1].len() != 0 { return "Malformed Git log field framing" }
-        if (fields.len() - 1) / 6 > 100 { return "Git returned more than 100 log entries" }
+        if (fields.len() - 1) / 6 > GIT_LOG_LIMIT { return format("Git returned more than ", GIT_LOG_LIMIT.to_str(), " log entries") }
         mut commits := Vec(GitLogCommit).new(); mut at: USize = 0
         while at + 6 < fields.len() {
             ref oid: Str = fields[at]; ref short: Str = fields[at + 1]
@@ -65,7 +67,7 @@ namespace:
         for commit: GitLogCommit in log.commits { capacity = capacity + commit.short.len() + commit.date.len() + commit.subject.len() + commit.author.len() + commit.refs.len() + 64 }
         mut text := Str.with_capacity(capacity)
         text.push_str(format("Git repository\nRepository: ", git_display(log.root), "\nHead: ", git_display(head),
-            "\nDefaults: g refresh   n/p or arrows commits   q previous buffer\n", git_display(log.notice), "\n\nRecent commits (up to 100)\n"))
+            "\nDefaults: g refresh   n/p or arrows commits   q previous buffer\n", git_display(log.notice), "\n\nRecent commits (up to ", GIT_LOG_LIMIT.to_str(), ")\n"))
         log.starts.clear(); log.spans.clear()
         log.spans.push(own TextSpan(start = 0, end = 14, face = TextFace.Documentation))
         for commit: GitLogCommit in log.commits {

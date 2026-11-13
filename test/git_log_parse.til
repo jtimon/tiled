@@ -16,7 +16,7 @@ main := proc() {
         assert(log.parse(bad).len() > 0 && log.commits.len() == 2)
     }
     mut many := Str.with_capacity(32768)
-    for _ in 0..101 { many.push_str(entry(oid, "bounded")) }
+    for _ in 0..11 { many.push_str(entry(oid, "bounded")) }
     assert(log.parse(many).len() > 0 && log.commits.len() == 2)
     assert(git_output_line("/space at end \n") == "/space at end ")
     assert(log.parse("").len() == 0 && log.render().contains("No commits"))

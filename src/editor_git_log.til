@@ -106,7 +106,7 @@ namespace:
         else if phase == 3 { command.args("rev-parse", "--verify", "--quiet", "HEAD") }
         else {
             assert(phase == 4)
-            command.args("-c", "i18n.logOutputEncoding=UTF-8", "log", "--no-show-signature", "--no-color", "--abbrev=12", "-100",
+            command.args("-c", "i18n.logOutputEncoding=UTF-8", "log", "--no-show-signature", "--no-color", "--abbrev=12", format("--max-count=", GIT_LOG_LIMIT.to_str()),
                 "--format=tformat:%H%x00%h%x00%as%x00%an%x00%D%x00%s", "-z", self.data.head, "--")
         }
         self.phase = phase.clone(); self.started = clock_ms(); self.child = command.start()
