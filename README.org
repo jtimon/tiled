@@ -57,6 +57,9 @@ vertical scroll bars support page clicks/dragging and hide when the buffer fits;
 10 recent commits in a read-only repository view. Use g to refresh, n/p or arrows
 for entries, and q to return. See [[file:doc/git.org][Git mode]].
 
+=C-x C-f= runs =open-file-dialog=, the native file picker provided through Til by
+Guillaume Vareille's tinyfiledialogs. See [[file:doc/file-dialogs.org][file dialogs and credits]].
+
 For a relocatable Linux installation, use
 =./make.til install --prefix="$HOME/.local/opt/tiled"= with a fresh application
 prefix. This installs both =bin/tiled= and =bin/tilminal= with one shared matching
@@ -76,6 +79,7 @@ runtime/SDK and separate host configuration. See [[file:doc/install.org][install
 - [[file:doc/tabs.org][Terminal/buffer tabs and show/hide controls]]
 - [[file:doc/architecture.org][Buffers, windows, frames and desktop hosting]]
 - [[file:doc/keybindings.org][Commands, configurable keymaps and future extensions]]
+- [[file:doc/file-dialogs.org][Native file dialogs, tinyfiledialogs credits and the Emacs connection]]
 - [[file:doc/themes-and-file-modes.org][Compatible themes, file modes and initial Til highlighting]]
 - [[file:doc/editing.org][Word/paragraph movement, line/word kills and shared kill-ring yank/pop]]
 - [[file:doc/unicode.org][Unicode input, grapheme editing and rendering]]

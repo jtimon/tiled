@@ -34,7 +34,7 @@ emacs_editor_keymaps := func(mut keys: Keymaps) {
     keys.bind("isearch", "C-r", "isearch-backward")
     keys.bind("global", "C-x C-c", "quit")
     keys.bind("global", "C-x C-s", "save-buffer")
-    keys.bind("global", "C-x C-f", "find-file")
+    keys.bind("global", "C-x C-f", "open-file-dialog")
     keys.bind("global", "C-x b", "switch-buffer")
     keys.bind("global", "C-x C-b", "list-buffers")
     keys.bind("global", "C-x k", "kill-buffer")

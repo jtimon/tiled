@@ -1,0 +1,75 @@
+* Native file dialogs and credits
+
+[[file:configuration.org][Configuration]] | [[file:keybindings.org][Commands/keymaps]] | [[file:architecture.org][Architecture]]
+
+** Opening files
+
+=C-x C-f= runs =open-file-dialog=. It opens the native GUI file picker;
+=M-x open-file-dialog= invokes the same command. =C-o= and =M-o= are additional
+text-pane bindings. The picker starts in the focused file/image buffer's
+containing directory, or the launch working directory for an unnamed buffer or
+an unavailable directory. Cancelling preserves the current buffer; choosing a
+file does not change the application's working directory.
+
+The command was previously named =find-file=. Custom bindings using that old
+name should now use =open-file-dialog=. The explicit name describes the native
+picker rather than promising Emacs's filename-minibuffer interaction. =C-x C-f=
+keeps opening the dialog. Saving an unnamed draft uses the same library's Save
+As dialog through =save-buffer=.
+
+** tinyfiledialogs
+
+The small library behind these dialogs is
+[[https://sourceforge.net/projects/tinyfiledialogs/][tinyfiledialogs]], created by *Guillaume Vareille*. Its source also credits
+*Don Heyse* for code contributions, bug corrections and thorough testing. Many
+thanks to them and the other contributors: one C source file and a header provide
+cross-platform open/save/folder, message, input and color dialogs without a
+separate application initialization or event loop. This small, focused library
+does substantial portability work for Til and Tiled.
+
+Thanks also to [[https://tsoding.github.io/][Tsoding]], through whom the library was discovered for this project.
+
+tinyfiledialogs uses the *zlib license*. Til distributes its notice as
+=LICENSE/tinyfiledialogs.txt= in the SDK (normally
+=/usr/local/lib/til/LICENSE/tinyfiledialogs.txt=).
+
+Til's =mode gui= imports =vendor/bindings/tinyfd.til= and links the selected
+target's =libtinyfd.a= in =src/modes/gui.til=. That mode supplies the
+=open_file_dialog= and =save_file_dialog= helpers along with the =tinyfd_*= FFI
+bindings. Tiled's [[file:../src/file_dialogs.til][dialog adapter]] calls =tinyfd_openFileDialog= and
+=tinyfd_saveFileDialog= directly, binds each effectful result once and copies the
+library-owned path into owned Til storage. Cancellation becomes an empty string.
+
+tinyfiledialogs delegates to the platform's available dialog facilities: native
+Windows dialogs, AppleScript on macOS, and helpers such as Zenity or KDialog on
+Unix desktops. Its backend/fallback selection depends on the installed library
+and environment; the picker is not drawn by raylib or implemented as a Tiled
+buffer. The library also offers console fallbacks. These upstream capabilities
+do not imply that all those Tiled platforms have been verified.
+
+** Emacs connection
+
+No dedicated tinyfiledialogs Emacs package was identified in the repository
+search. Emacs already provides native GUI file selection without an additional
+package, using its own platform/toolkit integration (GTK's chooser in GTK builds).
+=use-dialog-box= and =use-file-dialog= control whether those dialogs are used;
+file prompts normally choose the dialog when invoked through a mouse/menu action
+on a supported graphical display. Ordinary keyboard =C-x C-f= uses the minibuffer.
+
+See the GNU Emacs manuals for
+[[https://www.gnu.org/software/emacs/manual/html_node/emacs/Dialog-Boxes.html][Using Dialog Boxes]] and
+[[https://www.gnu.org/software/emacs/manual/html_node/elisp/Reading-File-Names.html][Reading File Names]]. Similar visible behavior does not mean Emacs uses
+tinyfiledialogs.
+
+** Verification
+
+#+begin_src sh
+./make.til
+til run -o tmp/file_dialogs -c tmp/file_dialogs.c test/file_dialogs.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/file_open_gui -c tmp/file_open_gui.c test/file_open_gui.til
+#+end_src
+
+The first test checks foreign native-string ownership and empty cancellation.
+The Xvfb test exercises the real =C-x C-f= picker with private configuration,
+file/image directories, Unicode/spaced paths, split focus, cancellation and the
+unnamed-buffer launch-directory fallback.

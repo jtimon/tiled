@@ -829,7 +829,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     if !editor.close_tab(editor.current_tab) { status_msg = "Cannot close the only tab" }
                 }
                 else if command == "session-save" { checkpoint_now = true }
-                else if command == "find-file" { open = true }
+                else if command == "open-file-dialog" { open = true }
                 else if command == "list-sessions" {
                     mut directory := session.directory.clone()
                     if directory.len() == 0 { directory = session_storage_directory("tiled") }

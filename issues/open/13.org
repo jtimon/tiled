@@ -32,13 +32,15 @@ compatibility review.
   text buffers. The selection-specific C-x binding can be removed in Til.
 - C-s/C-r now perform incremental literal search (#28); C-x C-s saves.
   C-o still opens a file rather than Emacs's open-line. M-s/M-o remain
-  convenience save/open aliases, and C-x C-f opens a file. These defaults
+  convenience save/open aliases, and C-x C-f runs open-file-dialog. These defaults
   remain configurable; Emacs-style editor bindings live in src/emacs_defaults.til.
 - Escape outside a text prompt requests application exit, with the usual
   unsaved-buffer checks; it is not an Emacs Meta prefix. Prompt Escape cancels.
   Revisit this default if it gets in the way of the Emacs workflow.
 - File selection currently uses native GUI dialogs rather than the Emacs
-  filename minibuffer. A CLI host will require a terminal-appropriate frontend;
+  filename minibuffer. The command is named =open-file-dialog= (formerly
+  =find-file=), while retaining C-x C-f. See [[file:../../doc/file-dialogs.org][tinyfiledialogs and its credits]].
+  A CLI host will require a terminal-appropriate frontend;
   the underlying file commands should remain shared.
 - Fresh GUI windows default to the left half of the work area, and fonts use
   an explicit pixel size (28 px by default). These are configurable presentation

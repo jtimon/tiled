@@ -281,13 +281,18 @@ generated status text cannot be edited or saved as a document.
   =make-frame-command= (=C-x 5 2=), =delete-frame= (=C-x 5 0=) and =other-frame=
   (=C-x 5 o=). Frames share buffers/undo/jobs while retaining their own layouts
   and input state; see [[file:frames.org][multiple frames]].
-- Tiled: =save-buffer=, =find-file=, =switch-buffer=, =list-buffers=,
+- Tiled: =save-buffer=, =open-file-dialog=, =switch-buffer=, =list-buffers=,
   =kill-buffer=, =new-terminal=, =split-below=, =split-right=, =other-view=,
   =close-view=, =only-view=, =send-prefix= (literal Ctrl-X), =set-mark=, =cut=,
   =left=, =right=, =up=, =down=, =home=, =end=, =newline=, =backspace=,
   =delete=, =beginning-of-buffer=, =end-of-buffer=, =select-all=, =goto-line=,
   =isearch-forward= and =isearch-backward=. Both hosts also have minibuffer navigation/acceptance commands
   (=accept=, =complete=, =previous-choice=, =next-choice= and cursor editing).
+
+=C-x C-f= runs =open-file-dialog=, also available through M-x. =C-o= and =M-o=
+invoke it in text panes. The old =find-file= command name is now
+=open-file-dialog=; update custom bindings accordingly. See
+[[file:file-dialogs.org][native file dialogs and tinyfiledialogs credits]].
 
 Tiled also exposes =auto-revert-mode= for the current file buffer and
 =global-auto-revert-mode= for the file-buffer default. These have no built-in

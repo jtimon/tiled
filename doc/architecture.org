@@ -121,10 +121,14 @@ question, not an implemented set of flags.
 
 ** What mode gui provides
 
-Til's =mode gui= currently supplies raylib, tinyfiledialogs and helpers for
+Til's =mode gui= currently supplies raylib, [[file:file-dialogs.org][tinyfiledialogs]] and helpers for
 drawing, input and dialogs. It is useful for our own editor views and UI.
 It does not supply a window manager or embed another application's window
 inside a raylib pane.
+
+The native open/save pickers come from Guillaume Vareille's tinyfiledialogs,
+not raylib. Tiled's =open-file-dialog= command keeps =C-x C-f= bound to that
+picker. See [[file:file-dialogs.org][the library credits, Til binding path and platform backends]].
 
 Launching Firefox is a process operation. Firefox connects to a display;
 that display's window manager controls its window. Containing Firefox in

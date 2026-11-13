@@ -35,12 +35,16 @@ welcome text from the shipped init) in the left half of the current monitor,
 using its full height. A draft has no filename; =C-x C-s= opens Save draft as,
 with =draft.txt= suggested in the Name field. Choose a directory and edit that
 filename to create a new file; the file does not have to exist already.
-=Ctrl+O= or =C-x C-f= opens an existing file. The picker starts in the containing
-directory of the focused buffer's file, including images. Unnamed buffers and
+=Ctrl+O= or =C-x C-f= runs =open-file-dialog= to open an existing file. The picker
+starts in the containing directory of the focused buffer's file, including images. Unnamed buffers and
 unavailable containing directories use the application's launch working directory.
 The picker does not change that working directory. A command-line filename
 opens in the focused view, retaining recovered edits if the buffer is already
 loaded. See [[file:sessions.org][sessions]].
+
+=M-x open-file-dialog= invokes the same native picker. Custom bindings using the
+former =find-file= command name should use =open-file-dialog=. See
+[[file:file-dialogs.org][native file dialogs and tinyfiledialogs credits]].
 
 The word /draft/ intentionally replaces Emacs's /scratch/. Other conscious
 compatibility choices are tracked in [[file:../issues/open/13.org][the Emacs-deviations inventory]].

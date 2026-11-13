@@ -16,6 +16,13 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- =C-x C-f= keeps opening the native picker, now named =open-file-dialog= in
+  command discovery and bindings. [[file:file-dialogs.org][File-dialog documentation]] credits tinyfiledialogs,
+  Guillaume Vareille, Don Heyse and the discovery through Tsoding, and explains
+  Til's binding/backend path and Emacs's own native-dialog support. Both hosts,
+  keymap/discovery checks, foreign dialog-string ownership and the real Xvfb
+  picker test pass, including Unicode paths, focused directories and cancellation.
+
 - Installed Til =bee4625e6= passes both hosts, U32/U64 callable/embedding checks,
   ASAN lifecycle/reload/Git models, native retention/replacement and both relocated
   applications. The stored-callable reference-return fix has a permanent guest
