@@ -9,7 +9,7 @@ pane under the pointer, including editable image-source views. Keyboard pane
 focus stays where it was. Splits, tabs and frames retain independent viewport
 positions even when they share one buffer.
 
-The default is one logical line per wheel unit, matching this reference Emacs
+The default is one displayed line per wheel unit, matching this reference Emacs
 checkout's =mouse-wheel-scroll-amount=. Set =config.mouse_wheel_lines= to 1..100
 in init (for example 3 for larger steps). Fractional input accumulates by pane,
 buffer, direction, modifier and command; bursts are applied as an aggregate.
@@ -35,7 +35,7 @@ keeps its pan/zoom policy; terminal panes keep scrollback/application handling.
 =config.scroll_bar= defaults to true. =M-x scroll-bar-mode= toggles it for all
 current/new Tiled frames until a configuration reload reapplies init settings.
 The bar appears on the right of each overflowing text pane and disappears when
-all logical rows fit. There is no reserved rail width for fitting/disabled bars.
+all displayed rows fit. There is no reserved rail width for fitting/disabled bars.
 A single very wide line does not need a vertical bar; horizontal scrolling
 continues using the existing cursor-reveal policy.
 
@@ -44,8 +44,13 @@ visible, it fills half the track; when a tenth is visible, it fills a tenth.
 A five-pixel minimum keeps very large files draggable without flattening as
 many file sizes to a rail-width square. Its position represents the current top
 row; top and bottom map to the exact first/last full viewport. As Tiled does not
-wrap text, this logical-row ratio describes the visible part without conflating
+wrap text, this displayed-row ratio describes the visible part without conflating
 long UTF-8 lines with height.
+
+With [[file:folding.org][collapsed sections]], only displayed rows contribute to scrolling and the
+thumb ratio. Gutter numbers retain their original logical lines. Rendering,
+mouse text selection and cursor movement share that visible-row mapping;
+changing visibility cancels any active thumb drag.
 
 - Left-click above/below the thumb pages with two rows of context.
 - Drag the thumb with the left button; its initial grab offset is retained.
@@ -63,7 +68,7 @@ The rail/thumb use the active theme's highlight/comment colors.
 Emacs's naming refers to moving the displayed text, so =scroll-up= advances to
 later buffer text and =scroll-down= shows earlier text. From M-x/key invocation
 they page by a viewport minus two context rows. Wheel invocation uses the
-configured logical-line amount instead.
+configured displayed-line amount instead.
 
 #+begin_src til
 // Inside init(), with the existing options/configure pattern:

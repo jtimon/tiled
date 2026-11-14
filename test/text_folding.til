@@ -1,0 +1,90 @@
+mode cli
+import("../src/editor_folding")
+import("../src/editor_search")
+import("../src/editor_scroll")
+
+main := proc() {
+    text := "Root é\nbody one\nChild 界\nchild body\nSibling\nlast body\nTail\n"
+    child := text.find("Child").to_usize(); child_body := text.find("child body").to_usize()
+    sibling := text.find("Sibling").to_usize(); last_body := text.find("last body").to_usize(); tail := text.find("Tail").to_usize()
+    mut ranges := Vec(TextFold).new()
+    ranges.push(own TextFold(key = "root", heading = 0, body = text.find("body one").to_usize(), end = sibling.clone()))
+    ranges.push(own TextFold(key = "child", heading = child.clone(), body = child_body.clone(), end = sibling.clone()))
+    ranges.push(own TextFold(key = "sibling", heading = sibling.clone(), body = last_body.clone(), end = tail.clone()))
+    mut editor := EditorState.new("outline.txt", text)
+    { ref mut buffer: EditorBuffer = editor.buffers[0]; buffer.folds.replace(ranges, text); buffer.update_lines() }
+    mut message := ""
+    assert(editor_fold_command(editor, "fold-hide", message))
+    assert(editor.buffers[0].text == text && editor.buffers[0].text_revision == 0 && !editor.buffers[0].dirty)
+    assert(editor.buffers[0].undo.nodes.len() == 0)
+    { ref buffer: EditorBuffer = editor.buffers[0]
+      assert(buffer.visible.count(buffer.lines) == 5)
+      assert(buffer.visible.start(buffer.lines, 1) == sibling)
+      assert(buffer.visible.end(buffer.lines, text, 0) == text.find("\n").to_usize())
+      assert(buffer.visible.logical(1) == 4 && buffer.folds.normalize(child_body) == 0)
+    }
+    editor.move_cursor(264); assert(editor.nodes[editor.focused].view.cursor == sibling)
+    editor.move_cursor(265); assert(editor.nodes[editor.focused].view.cursor == 0)
+    editor.move_cursor(269); heading_end := editor.nodes[editor.focused].view.cursor
+    editor.move_cursor(262); assert(editor.nodes[editor.focused].view.cursor == sibling)
+    editor.move_cursor(263); assert(editor.nodes[editor.focused].view.cursor == heading_end)
+    editor.move_text_unit("forward-word"); assert(editor.nodes[editor.focused].view.cursor == sibling)
+
+    // Nested children keep their own collapsed state beneath a hidden parent.
+    assert(editor_fold_command(editor, "fold-hide-all", message))
+    { ref mut view: EditorView = editor.nodes[editor.focused].view; view.cursor = 0 }
+    assert(editor_fold_command(editor, "fold-show", message))
+    { ref buffer: EditorBuffer = editor.buffers[0]
+      assert(buffer.folds.hidden(child_body) == 1 && buffer.folds.hidden(last_body) == 2)
+      assert(buffer.visible.count(buffer.lines) == 6)
+    }
+    editor.arrange(editor.root(), EditorRect(width = 800, height = 400)); assert(editor.split(true, 100, 100))
+    views := editor.views(); a := views[0].clone(); b := views[1].clone()
+    editor.focused = a
+    { ref mut view: EditorView = editor.nodes[a].view; view.cursor = child.clone() }
+    editor.focused = b
+    { ref mut view: EditorView = editor.nodes[b].view; view.cursor = sibling.clone() }
+    anchors := editor_fold_anchors(editor, 0)
+    { ref mut buffer: EditorBuffer = editor.buffers[0]; buffer.folds.all(false) }
+    editor_fold_finish(editor, 0, anchors)
+    editor.focused = a; editor.move_cursor(264)
+    assert(editor.nodes[a].view.cursor == child_body)
+    editor.focused = b; editor.move_cursor(264)
+    assert(editor.nodes[b].view.cursor == last_body)
+    editor.focused = a; assert(editor_fold_command(editor, "fold-hide-all", message))
+    assert(editor.nodes[a].view.cursor == 0 && editor.nodes[b].view.cursor == sibling && editor.focused == a)
+
+    // Logical line numbers reveal their target; search temporarily reveals all
+    // containing folds, and cancellation restores the original visibility.
+    assert(editor.goto_line("4")); assert(editor.nodes[a].view.cursor == child_body)
+    assert(editor.buffers[0].folds.hidden(child_body) < 0)
+    assert(editor_fold_command(editor, "fold-hide-all", message))
+    mut search := EditorSearch(); search.begin(editor, false)
+    search.update(editor, "child body")
+    assert(search.found && editor.buffers[0].folds.hidden(child_body) < 0)
+    search.cancel(editor)
+    assert(editor.nodes[a].view.cursor == 0 && editor.buffers[0].folds.hidden(child_body) == 0)
+    search.begin(editor, false); search.update(editor, "Root é\n")
+    assert(search.found && editor.buffers[0].folds.hidden(editor.nodes[a].view.cursor) < 0)
+    search.cancel(editor); assert(editor.buffers[0].folds.hidden(child_body) == 0)
+
+    geometry := editor_scroll_geometry(editor, a, 20, 20, true)
+    assert(geometry.total_rows == 4)
+    editor_scroll_to(editor, a, 10000, 20, 20, true)
+    assert(editor.buffers[0].folds.hidden(editor.nodes[a].view.cursor) < 0)
+    // Provider identity, not offsets, carries visibility into a replacement.
+    shifted := format("intro\n", text)
+    mut moved := ranges.clone()
+    for i in 0..moved.len() { ref mut range: TextFold = moved[i]; range.heading = range.heading + 6; range.body = range.body + 6; range.end = range.end + 6 }
+    mut moved_folds := editor.buffers[0].folds.clone(); moved_folds.replace(moved, shifted)
+    assert(moved_folds.ranges[0].closed && moved_folds.ranges[1].closed && moved_folds.ranges[2].closed)
+    { ref mut view: EditorView = editor.nodes[a].view; view.cursor = 0; view.clear_mark() }
+    editor.insert("edit ")
+    assert(editor.buffers[0].text.starts_with("edit "))
+    { ref mut buffer: EditorBuffer = editor.buffers[0]; buffer.update_lines()
+      assert(buffer.folds.ranges.len() == 0 && buffer.visible.rows.len() == 0)
+    }
+    assert(editor.undo_edit())
+    assert(editor.buffers[0].text == text)
+    println("PASS: reusable nested folds, visible/logical line mapping, Unicode motion, shared split points, search reveal/cancel, scrolling, stable identities and non-editing visibility")
+}

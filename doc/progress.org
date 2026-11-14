@@ -16,6 +16,15 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- Git status now supports [[file:folding.org][Tab section folding and Shift-Tab all-section cycling]]
+  through #73's reusable nested visibility core. Visible heading/entry navigation,
+  rendered disclosure markers, mouse/cursor/scroll mapping, search reveal/cancel
+  and stable refresh identities preserve full text and read-only/undo behavior.
+  Fold state is buffer-local and runtime-only; ordinary text/prompt/terminal Tab
+  behavior is retained. Both hosts, targeted ASAN regressions, real GUI pixel/
+  mouse/keyboard checks and relocated applications pass. [[file:../issues/open/73.org][#73]] stays WIP for further
+  providers/cycling; [[file:../issues/open/74.org][#74]] tracks ongoing Org support.
+
 - Git status now omits empty sections instead of zero-count headings and
   =(none)= placeholders; an unborn HEAD keeps its no-commit explanation without
   an empty recent-commit heading. Both hosts, ASAN Git parser/model/real-repository

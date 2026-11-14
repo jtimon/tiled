@@ -1,6 +1,7 @@
 mode lib
 import("git_text")
 import("text_style")
+import("text_folding")
 
 GIT_UNTRACKED: I64 = 1
 GIT_UNSTAGED: I64 = 2
@@ -139,11 +140,12 @@ namespace:
         for file: GitStatusFile in status.files { if file.belongs(section) { count++ } }
         return count
     }
-    append := func(status: GitStatusData, section: I64, mut text: Str, mut rows: Vec(GitViewRow), mut spans: Vec(TextSpan)) {
+    append := func(status: GitStatusData, section: I64, mut text: Str, mut rows: Vec(GitViewRow), mut spans: Vec(TextSpan), mut folds: Vec(TextFold)) {
         count := status.count(section)
         if count == 0 { return }
         heading := format(git_status_title(section), " (", count.to_str(), ")")
         start := text.len(); text.push_str(heading); text.push_str("\n")
+        section_start := start; body := text.len()
         spans.push(own TextSpan(start = start, end = start + heading.len(), face = TextFace.Documentation))
         for file: GitStatusFile in status.files {
             if !file.belongs(section) { continue }
@@ -167,5 +169,6 @@ namespace:
             text.push_str("\n")
         }
         text.push_str("\n")
+        folds.push(own TextFold(key = format("git-status:", section.to_str()), heading = section_start, body = body, end = text.len()))
     }
 }

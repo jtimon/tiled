@@ -1,0 +1,152 @@
+mode lib
+import("text_scroll")
+
+// Line-oriented, nested/disjoint ranges in provider order. Heading text stays
+// visible; [body, end) consists of complete lines. Keys belong to the provider.
+TextFold := struct { key := ""; heading: USize = 0; body: USize = 0; end: USize = 0; closed := false }
+TextFolds := struct {
+    ranges := Vec(TextFold).new()
+    revision: I64 = 0
+namespace:
+    replace := func(mut folds: TextFolds, ranges: Vec(TextFold), text: Str) {
+        mut parents := Vec(USize).new(); mut keys := Set(Str).new()
+        mut previous: USize = 0
+        for i in 0..ranges.len() {
+            ref range: TextFold = ranges[i]
+            assert(range.key.len() > 0 && !keys.has(range.key)); keys.add(own range.key.clone())
+            assert(range.heading < range.body && range.body < range.end && range.end <= text.len())
+            assert(range.heading == 0 || text.get(range.heading - 1) == '\n')
+            assert(text.get(range.body - 1) == '\n')
+            assert(range.end == text.len() || text.get(range.end - 1) == '\n')
+            assert(i == 0 || range.heading > previous); previous = range.heading
+            while parents.len() > 0 {
+                parent := parents[parents.len() - 1].clone()
+                if range.heading < ranges[parent].end { break }
+                parents.remove_at(parents.len() - 1)!
+            }
+            if parents.len() > 0 {
+                ref parent: TextFold = ranges[parents[parents.len() - 1]]
+                assert(range.heading >= parent.body && range.end <= parent.end)
+            }
+            parents.push(own i.clone())
+        }
+        mut next := ranges.clone()
+        for i in 0..next.len() {
+            ref mut range: TextFold = next[i]
+            for old: TextFold in folds.ranges { if old.key == range.key { range.closed = old.closed; break } }
+        }
+        folds.ranges = next; folds.revision++
+    }
+    clear := func(mut folds: TextFolds) {
+        if folds.ranges.len() > 0 { folds.ranges.clear(); folds.revision++ }
+    }
+    at := func(folds: TextFolds, point: USize) returns I64 {
+        mut found: I64 = -1
+        for i in 0..folds.ranges.len() {
+            ref range: TextFold = folds.ranges[i]
+            if range.heading <= point && point < range.end { found = i.to_i64() }
+        }
+        return found
+    }
+    heading_at := func(folds: TextFolds, point: USize) returns I64 {
+        for i in 0..folds.ranges.len() {
+            ref range: TextFold = folds.ranges[i]
+            if point >= range.heading && point < range.body { return i.to_i64() }
+        }
+        return -1
+    }
+    hidden := func(folds: TextFolds, point: USize) returns I64 {
+        for i in 0..folds.ranges.len() {
+            ref range: TextFold = folds.ranges[i]
+            if range.closed && point >= range.body && point < range.end { return i.to_i64() }
+        }
+        return -1
+    }
+    normalize := func(folds: TextFolds, point: USize) returns USize {
+        hidden := folds.hidden(point)
+        if hidden >= 0 { return folds.ranges[hidden.to_usize()].heading.clone() }
+        return point.clone()
+    }
+    skip := func(folds: TextFolds, point: USize, forward: Bool) returns USize {
+        hidden := folds.hidden(point)
+        if hidden < 0 { return point.clone() }
+        ref range: TextFold = folds.ranges[hidden.to_usize()]
+        if forward { return range.end.clone() }
+        return range.body - 1
+    }
+    set := func(mut folds: TextFolds, index: USize, closed: Bool) {
+        ref mut range: TextFold = folds.ranges[index]
+        if range.closed != closed { range.closed = closed; folds.revision++ }
+    }
+    any_closed := func(folds: TextFolds) returns Bool {
+        for range: TextFold in folds.ranges { if range.closed { return true } }
+        return false
+    }
+    all := func(mut folds: TextFolds, closed: Bool) {
+        for i in 0..folds.ranges.len() { folds.set(i, closed) }
+    }
+    reveal := func(mut folds: TextFolds, start: USize, end: USize) {
+        for i in 0..folds.ranges.len() {
+            ref range: TextFold = folds.ranges[i]
+            if range.body < end && start < range.end { folds.set(i, false) }
+        }
+    }
+    closed_keys := func(folds: TextFolds) returns Set(Str) {
+        mut keys := Set(Str).new()
+        for range: TextFold in folds.ranges { if range.closed { keys.add(own range.key.clone()) } }
+        return keys
+    }
+    restore := func(mut folds: TextFolds, keys: Set(Str)) {
+        for i in 0..folds.ranges.len() { folds.set(i, keys.has(folds.ranges[i].key)) }
+    }
+}
+
+// An empty row map is the identity: ordinary text pays no per-line storage for
+// folding. The physical line index remains authoritative for byte positions.
+TextVisibleLines := struct {
+    revision: I64 = -1
+    fold_revision: I64 = -1
+    rows := Vec(USize).new()
+namespace:
+    update := func(mut visible: TextVisibleLines, lines: TextLineIndex, folds: TextFolds) {
+        if visible.revision == lines.revision && visible.fold_revision == folds.revision { return }
+        visible.rows.clear()
+        if folds.any_closed() {
+            mut at: USize = 0; mut hidden_end: USize = 0
+            for row in 0..lines.starts.len() {
+                point := lines.starts[row].clone()
+                while at < folds.ranges.len() {
+                    ref range: TextFold = folds.ranges[at]
+                    if range.body > point { break }
+                    if range.closed && range.end > hidden_end { hidden_end = range.end.clone() }
+                    at++
+                }
+                if point >= hidden_end { visible.rows.push(own row.clone()) }
+            }
+            assert(visible.rows.len() > 0)
+        }
+        visible.revision = lines.revision; visible.fold_revision = folds.revision
+    }
+    count := func(visible: TextVisibleLines, lines: TextLineIndex) returns USize {
+        if visible.rows.len() == 0 { return lines.starts.len() }; return visible.rows.len()
+    }
+    logical := func(visible: TextVisibleLines, row: USize) returns USize {
+        if visible.rows.len() == 0 { return row.clone() }; return visible.rows[row].clone()
+    }
+    start := func(visible: TextVisibleLines, lines: TextLineIndex, row: USize) returns USize {
+        return lines.starts[visible.logical(row)].clone()
+    }
+    end := func(visible: TextVisibleLines, lines: TextLineIndex, text: Str, row: USize) returns USize {
+        return lines.end(text, visible.logical(row))
+    }
+    row := func(visible: TextVisibleLines, lines: TextLineIndex, point: USize) returns I64 {
+        logical := lines.row(point)
+        if visible.rows.len() == 0 { return logical }
+        mut lo: USize = 0; mut hi := visible.rows.len()
+        while lo < hi {
+            middle := lo + (hi - lo) / 2
+            if visible.rows[middle].to_i64() <= logical { lo = middle + 1 } else { hi = middle }
+        }
+        if lo == 0 { return 0 }; return (lo - 1).to_i64()
+    }
+}

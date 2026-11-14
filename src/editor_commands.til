@@ -34,6 +34,8 @@ namespace:
         c.bind("git-log", "n", "git-next", true); c.bind("git-log", "p", "git-previous", true)
         c.bind("git-log", "Down", "git-next", true); c.bind("git-log", "Up", "git-previous", true)
         c.bind("git-log", "q", "git-quit"); c.bind("git-log", "Escape", "git-quit")
+        for name: Str in array(Str, "fold-toggle", "fold-show", "fold-hide", "fold-show-all", "fold-hide-all", "fold-cycle-all") { c.keys.declare(name) }
+        c.bind("git-log", "Tab", "fold-toggle"); c.bind("git-log", "S-Tab", "fold-cycle-all")
         for name: Str in array(Str, "diret", "diret-visit", "diret-up", "diret-refresh", "diret-next", "diret-previous", "diret-quit") { c.keys.declare(name) }
         c.bind("diret", "Enter", "diret-visit")
         c.bind("diret", "^", "diret-up"); c.bind("diret", "S-6", "diret-up")

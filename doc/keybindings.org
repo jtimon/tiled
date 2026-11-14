@@ -264,9 +264,12 @@ from Tiled text/image/terminal contexts; bars themselves only appear on long tex
 
 [[file:git.org][Git mode]] starts with =git-status= / =git-log= through M-x. In its read-only
 =git-log= keymap, g runs =git-refresh=, n/Down and p/Up run =git-next= and
-=git-previous=, and q/Escape runs =git-quit= (previous buffer). There is no added
-global binding. Navigation covers staged/unstaged/untracked file entries and the
-short log. Copy/search/zoom/scroll and workspace navigation remain available;
+=git-previous=, and q/Escape runs =git-quit= (previous buffer). Tab runs
+=fold-toggle= and Shift-Tab runs =fold-cycle-all=. Named =fold-show=, =fold-hide=,
+=fold-show-all= and =fold-hide-all= are also available. There is no added global
+binding. Navigation covers visible section headings, staged/unstaged/untracked
+file entries and the short log. See [[file:folding.org][buffer-local visibility and search/refresh behavior]].
+Copy/search/zoom/scroll and workspace navigation remain available;
 generated status text cannot be edited or saved as a document.
 
 [[file:diret.org][Diret, directly inspired by Emacs' Dired]], starts with =C-x d= or =M-x diret=.

@@ -1,0 +1,96 @@
+mode gui
+import("../src/editor_git_log")
+import("../src/editor_scroll")
+import("../src/editor_search")
+import("../src/editor_session")
+import("../src/editor_commands")
+import("../src/command_discovery")
+
+fold_index := func(editor: EditorState, id: USize, key: Str) returns USize {
+    for i in 0..editor.buffers[id].folds.ranges.len() { if editor.buffers[id].folds.ranges[i].key == key { return i.clone() } }
+    panic("missing fold: ", key)
+}
+heading := func(mut editor: EditorState, id: USize, key: Str) {
+    at := fold_index(editor, id, key)
+    ref mut view: EditorView = editor.nodes[editor.focused].view; view.cursor = editor.buffers[id].folds.ranges[at].heading.clone()
+    view.clear_mark()
+}
+main := proc() {
+    mut data := GitLogData(root = "/repo é", branch = "main", head = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+    data.status.files.push(own GitStatusFile(kind = 4, xy = "??", path = "untracked.txt"))
+    for i in 0..80 { data.status.files.push(own GitStatusFile(xy = ".M", path = format("file-", i.to_str(), ".txt"))) }
+    data.status.files.push(own GitStatusFile(xy = "MM", path = "both.txt"))
+    data.commits.push(own GitLogCommit(oid = data.head.clone(), short = "aaaaaaaaaaaa", subject = "first commit"))
+    mut editor := EditorState.new("source.til", "local source"); editor.insert("unsaved ")
+    source := editor.buffers[0].text.clone(); undo := editor.buffers[0].undo.nodes.len()
+    id := editor.add_buffer("", ""); editor_git_publish(editor, id, own data.clone()); editor.switch_buffer(id)
+    text := editor.buffers[id].text.clone(); revision := editor.buffers[id].text_revision
+    editor.arrange(editor.root(), EditorRect(width = 800, height = 400))
+    open := editor_scroll_geometry(editor, editor.focused, 20, 20, true)
+    assert(open.total_rows > 80 && open.bar_width > 0)
+    mut message := ""
+    heading(editor, id, "git-status:2")
+    assert(editor_fold_command(editor, "fold-toggle", message))
+    closed := editor_scroll_geometry(editor, editor.focused, 20, 20, true)
+    assert(closed.total_rows == open.total_rows - 82 && closed.bar_width == 0)
+    assert(editor.buffers[id].text == text && editor.buffers[id].text_revision == revision)
+    assert(editor.buffers[id].undo.nodes.len() == 0 && !editor.buffers[id].dirty)
+    // n/p and ordinary line motion both skip the hidden unstaged files.
+    editor_git_move(editor, 1)
+    staged := fold_index(editor, id, "git-status:3")
+    assert(editor.nodes[editor.focused].view.cursor == editor.buffers[id].folds.ranges[staged].heading)
+    editor_git_move(editor, -1); editor.move_cursor(264)
+    assert(editor.nodes[editor.focused].view.cursor == editor.buffers[id].folds.ranges[staged].heading)
+
+    // A refresh remaps a selected heading by provider identity, even when its
+    // count/offset changes, and uses the buffer's latest visibility state.
+    heading(editor, id, "git-status:2")
+    mut updated := data.clone(); updated.status.files.push(own GitStatusFile(kind = 4, xy = "??", path = "another.txt"))
+    updated.status.files.push(own GitStatusFile(xy = ".M", path = "new-file.txt"))
+    editor_git_publish(editor, id, own updated.clone())
+    at := fold_index(editor, id, "git-status:2")
+    assert(editor.buffers[id].folds.ranges[at].closed && editor.nodes[editor.focused].view.cursor == editor.buffers[id].folds.ranges[at].heading)
+    assert(editor.buffers[id].text.contains("Unstaged changes (82)"))
+
+    // Shared visibility normalizes all split/history points without stealing
+    // focus. Search reveals its match and C-g restores collapsed sections.
+    editor_fold_command(editor, "fold-show-all", message)
+    editor.arrange(editor.root(), EditorRect(width = 1000, height = 600)); assert(editor.split(true, 100, 100))
+    views := editor.views(); first := views[0].clone(); second := views[1].clone()
+    editor.focused = second
+    path_at := editor.buffers[id].text.find("file-30.txt").to_usize()
+    { ref mut view: EditorView = editor.nodes[second].view; view.cursor = path_at.clone() }
+    editor.switch_buffer(0)
+    editor.focused = first; heading(editor, id, "git-status:2"); editor_fold_command(editor, "fold-hide", message)
+    editor.focused = second; editor.switch_buffer(id)
+    assert(editor.nodes[second].view.cursor == editor.buffers[id].folds.ranges[at].heading)
+    mut search := EditorSearch(); search.begin(editor, false); search.update(editor, "file-30.txt")
+    assert(search.found && editor.buffers[id].folds.hidden(editor.nodes[second].view.cursor) < 0)
+    search.cancel(editor); assert(editor.buffers[id].folds.ranges[at].closed)
+    assert(editor.focused == second && editor.nodes[second].view.cursor == editor.buffers[id].folds.ranges[at].heading)
+
+    editor_fold_command(editor, "fold-cycle-all", message); assert(!editor.buffers[id].folds.any_closed())
+    editor_fold_command(editor, "fold-cycle-all", message)
+    for range: TextFold in editor.buffers[id].folds.ranges { assert(range.closed) }
+    editor.select_all(); assert(editor.selected_text() == editor.buffers[id].text)
+    checkpoint := EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())
+    restored := EditorCheckpoint.decode(checkpoint)
+    assert(restored.error.len() == 0 && restored.version == 6 && restored.editor.buffers[id].text == editor.buffers[id].text)
+    assert(restored.editor.buffers[id].folds.ranges.len() == 0) // Runtime-only, no new checkpoint format.
+    assert(editor.buffers[0].text == source && editor.buffers[0].undo.nodes.len() == undo)
+
+    // Disappeared sections lose their state; returning sections start open.
+    clean := GitLogData(root = data.root.clone(), branch = "main", head = data.head.clone(), commits = data.commits.clone())
+    editor_git_publish(editor, id, own clean.clone()); assert(editor.buffers[id].folds.ranges.len() == 1)
+    editor_git_publish(editor, id, own data.clone())
+    assert(!editor.buffers[id].folds.ranges[fold_index(editor, id, "git-status:2")].closed)
+    commands := EditorCommands.new()
+    for pair: Str in array(Str, "git-log:Tab:fold-toggle", "git-log:S-Tab:fold-cycle-all", "text:Tab:indent", "minibuffer:Tab:complete") {
+        parts := pair.split(":"); bound := commands.keys.sequence_binding(parts[0], false, true, parts[1])
+        assert(bound >= 0 && commands.keys.bindings[bound.to_usize()].command == parts[2])
+    }
+    assert(commands.keys.sequence_binding("terminal", false, true, "Tab") < 0)
+    mut discovery := CommandDiscovery(); discovery.begin(commands.keys, "git", "git-log", false, true, true, Vec(Str).new(), false)
+    assert(discovery.available("fold-toggle") && discovery.available("fold-show-all"))
+    println("PASS: Git section folds, visible navigation/scroll geometry, latest-state refresh and heading anchors, shared split/history points, search rollback, full-text copy/snapshots and contextual Tab")
+}

@@ -54,8 +54,9 @@ The plain mouse wheel scrolls the pane under the pointer. Optional proportional
 vertical scroll bars support page clicks/dragging and hide when the buffer fits;
 =M-x scroll-bar-mode= toggles them. See [[file:doc/scrolling.org][scrolling]].
 =M-x git-status= (or =git-log=) shows staged/unstaged changes, untracked files and
-10 recent commits in a read-only repository view. Use g to refresh, n/p or arrows
-for entries, and q to return. See [[file:doc/git.org][Git mode]].
+10 recent commits in a read-only repository view. Tab folds the current section;
+Shift-Tab cycles all. Use g to refresh, n/p or arrows for visible headings/entries,
+and q to return. See [[file:doc/git.org][Git mode]] and [[file:doc/folding.org][shared folding]].
 
 =C-x C-f= runs =open-file-dialog=, the native file picker provided through Til by
 Guillaume Vareille's tinyfiledialogs. See [[file:doc/file-dialogs.org][file dialogs and credits]].
@@ -91,5 +92,6 @@ runtime/SDK and separate host configuration. See [[file:doc/install.org][install
 - [[file:doc/zoom.org][Emacs-style text/image zoom and Ctrl-wheel controls]]
 - [[file:doc/scrolling.org][Text wheel scrolling and optional proportional scroll bars]]
 - [[file:doc/git.org][Magit-style Git status and short log]]
+- [[file:doc/folding.org][Section folding, visibility and contextual Tab]]
 - [[file:doc/tilvm.org][TilVm startup, text-command and shared-library integration]]
 - [[file:doc/live-buffers.org][Live buffer API and general guest commands]]

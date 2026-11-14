@@ -1,5 +1,6 @@
 mode lib
 import("editor_model")
+import("editor_folding")
 import("std/sys")
 link_c("git_log_process.c")
 // Resource cleanup, like Cmd's own close: only the owned, unreaped child is
@@ -35,8 +36,18 @@ git_snapshot_section := func(text: Str, point: USize) returns I64 {
     }
     return section
 }
+git_snapshot_heading := func(text: Str, point: USize) returns Str {
+    start := text_line_start(text, point); end := text_line_end(text, start)
+    line := text.substr(start, end - start)
+    for section: I64 in array(I64, GIT_UNMERGED, GIT_UNTRACKED, GIT_UNSTAGED, GIT_STAGED) {
+        if line.starts_with(format(git_status_title(section), " (")) { return format("git-status:", section.to_str()) }
+    }
+    if line.starts_with("Recent commits (") { return "git-log:commits" }
+    return ""
+}
 editor_git_publish := func(mut editor: EditorState, id: USize, own data: GitLogData) {
     ref mut buffer: EditorBuffer = editor.buffers[id]
+    anchors := editor_fold_anchors(editor, id)
     mut replacement := data; text := replacement.render()
     for index: USize in editor.all_views() {
         ref mut node: EditorNode = editor.nodes[index]
@@ -44,6 +55,14 @@ editor_git_publish := func(mut editor: EditorState, id: USize, own data: GitLogD
             ref mut view: EditorView = node.view
             if j < node.history.len() { view = node.history[j] }
             if view.buffer != id { continue }
+            mut heading_key := ""; heading := buffer.folds.heading_at(view.cursor)
+            if heading >= 0 { heading_key = buffer.folds.ranges[heading.to_usize()].key.clone() }
+            else if buffer.git.snapshot { heading_key = git_snapshot_heading(buffer.text, view.cursor) }
+            mut matched_heading := false
+            for range: TextFold in replacement.folds {
+                if range.key == heading_key { view.cursor = range.heading.clone(); view.clear_mark(); matched_heading = true; break }
+            }
+            if matched_heading { continue }
             selected := buffer.git.row_selected(view.cursor); mut next: I64 = -1
             if selected >= 0 {
                 ref row: GitViewRow = buffer.git.rows[selected.to_usize()]
@@ -79,15 +98,22 @@ editor_git_publish := func(mut editor: EditorState, id: USize, own data: GitLogD
     buffer.git = replacement; buffer.text = text.clone(); buffer.disk_text = text
     buffer.text_revision++; buffer.dirty = false; buffer.needs_save = false
     buffer.recovery_note = ""
+    buffer.folds.replace(buffer.git.folds, buffer.text)
+    editor_fold_finish(editor, id, anchors)
 }
 editor_git_move := func(mut editor: EditorState, direction: I64) {
     ref mut view: EditorView = editor.nodes[editor.focused].view
     ref data: GitLogData = editor.buffers[view.buffer].git
-    if data.rows.len() == 0 { return }
-    mut selected := data.row_selected(view.cursor)
+    ref folds: TextFolds = editor.buffers[view.buffer].folds
+    mut points := Set(USize).new()
+    for range: TextFold in folds.ranges { if folds.hidden(range.heading) < 0 { points.add(own range.heading.clone()) } }
+    for row: GitViewRow in data.rows { if folds.hidden(row.start) < 0 { points.add(own row.start.clone()) } }
+    if points.len() == 0 { return }
+    mut selected: I64 = -1; mut at: I64 = 0
+    for point: USize in points { if point > view.cursor { break }; selected = at.clone(); at++ }
     if selected < 0 { selected = 0 } else { selected = selected + direction }
-    if selected < 0 { selected = 0 }; if selected >= data.rows.len().to_i64() { selected = data.rows.len().to_i64() - 1 }
-    view.cursor = data.rows[selected.to_usize()].start; view.clear_mark(); editor.edit_boundary()
+    if selected < 0 { selected = 0 }; if selected >= points.len().to_i64() { selected = points.len().to_i64() - 1 }
+    view.cursor = points.unsafe_get(selected.to_usize()).clone(); view.clear_mark(); editor.edit_boundary()
 }
 EditorGitLog := struct {
     process := Option(Cmd).None

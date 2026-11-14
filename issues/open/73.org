@@ -1,6 +1,6 @@
 # priority: medium
 # category: features
-** OPEN #73 Add shared folding with mode-specific sections and contextual Tab
+** WIP #73 Add shared folding with mode-specific sections and contextual Tab
 
 *** Goal
 
@@ -12,6 +12,41 @@ Folding changes visibility, not document contents. It must not create text undo
 edits, mark files dirty or omit hidden text when saving. Empty Git sections are
 omitted entirely; folding a nonempty section keeps its heading visible and hides
 its body. Empty-section suppression is implemented separately in [[file:25.org][#25]].
+
+*** First slice implemented: Git section folding
+
+Git status/recent-commit sections now use a shared nested range/visible-row core.
+Tab toggles the section containing point; Shift-Tab shows all when any section is
+collapsed and otherwise collapses all. Named show/hide/toggle/all commands are
+available through the Git command context. n/p and arrows visit visible section
+headings and entries. Rendering, mouse hit testing, cursor motion and scrolling
+use the same displayed-row map; collapsed headings have disclosure indicators.
+
+Visibility is buffer-local, shared across split/frame views, with per-view points
+and viewports. It is runtime-only: underlying text, text revision, dirty state,
+undo and checkpoint formats are unchanged by folding. Search reveals hidden
+matches/caret endpoints; cancelling restores its initial visibility. Refresh
+uses stable provider identities and the buffer's latest fold state, including a
+Tab change made while the Git query was pending. Disappeared sections lose their
+state and reopen expanded if they return.
+
+See [[file:../../doc/folding.org][the implemented behavior and code boundaries]]. Real Org/outline and code
+providers and richer mode-specific nested cycling remain follow-on work; this
+issue stays WIP. [[file:74.org][#74]] remains the ongoing Org-mode umbrella.
+
+Verification (installed Til ae1daf9eb, Linux x64):
+- Both hosts build. ASAN text_folding/git_folding checks cover nesting, Unicode,
+  logical/display mapping, independent split/history points, search rollback,
+  caret boundaries, scroll geometry, stable identities, copy and snapshots.
+- Real-repository git_status checks include a fold change during an async query;
+  Git parser/model, search, Unicode editing, scrolling, keymap/discovery, Diret,
+  session and runtime-command regressions pass under ASAN.
+- Xvfb Git checks cover actual body-row pixels before/after folding, mouse hit
+  testing, Tab/Shift-Tab, visible navigation/search/refresh and session restore.
+  Existing real search/scroll GUI checks and both relocated applications pass,
+  including folding without private build/compiler/SDK inputs.
+- Logs: =tmp/folding_*.log=. Tests use private fixtures; no desktop application
+  or personal configuration/session was opened.
 
 *** Shared foundation, separate providers
 

@@ -10,6 +10,7 @@ import("kill_ring")
 import("file_modes")
 import("editing_policy")
 import("text_scroll")
+import("text_folding")
 import("git_log")
 import("diret")
 
@@ -24,6 +25,8 @@ EditorBuffer := struct {
     syntax := BufferSyntax()
     editing := BufferEditing()
     lines := TextLineIndex()
+    folds := TextFolds() // Shared, runtime-only visibility; never document text.
+    visible := TextVisibleLines()
     git := GitLogData() // A nonempty root identifies a read-only Git log buffer.
     diret := DiretData() // A nonempty root identifies a read-only directory buffer.
     dirty := false
@@ -48,6 +51,10 @@ EditorBuffer := struct {
     terminal_running := false
     terminal_status : I64 = 0
 namespace:
+    update_lines := func(mut buffer: EditorBuffer) {
+        buffer.lines.update(buffer.text, buffer.text_revision)
+        buffer.visible.update(buffer.lines, buffer.folds)
+    }
     readonly := func(buffer: EditorBuffer) returns Bool { return buffer.git.root.len() > 0 || buffer.diret.root.len() > 0 }
     readonly_message := func(buffer: EditorBuffer) returns Str {
         if buffer.diret.root.len() > 0 { return "Diret buffers are read-only" }
@@ -682,7 +689,9 @@ namespace:
         self.edit_boundary()
         ref mut view : EditorView = self.nodes[self.focused].view
         assert(self.buffers[view.buffer].terminal < 0)
-        ref text : Str = self.buffers[view.buffer].text
+        ref mut buffer: EditorBuffer = self.buffers[view.buffer]
+        buffer.update_lines()
+        ref text : Str = buffer.text
         start := text_line_start(text, view.cursor)
         end := text_line_end(text, view.cursor)
         column := grapheme_count(text, start, view.cursor)
@@ -690,15 +699,18 @@ namespace:
         if key == 262 { view.cursor = text_next(text, view.cursor) }
         if key == 268 { view.cursor = start }
         if key == 269 { view.cursor = end }
-        if key == 265 && start > 0 {
-            previous := text_line_start(text, start - 1)
-            view.cursor = grapheme_offset(text, previous, grapheme_floor(text, start - 1), column)
+        row := buffer.visible.row(buffer.lines, view.cursor)
+        if key == 265 && row > 0 {
+            previous := buffer.visible.start(buffer.lines, (row - 1).to_usize())
+            previous_end := buffer.visible.end(buffer.lines, text, (row - 1).to_usize())
+            view.cursor = grapheme_offset(text, previous, grapheme_floor(text, previous_end), column)
         }
-        if key == 264 && end < text.len() {
-            next := end + 1
-            next_end := text_line_end(text, next)
+        if key == 264 && row + 1 < buffer.visible.count(buffer.lines).to_i64() {
+            next := buffer.visible.start(buffer.lines, (row + 1).to_usize())
+            next_end := buffer.visible.end(buffer.lines, text, (row + 1).to_usize())
             view.cursor = grapheme_offset(text, next, grapheme_floor(text, next_end), column)
         }
+        view.cursor = buffer.folds.skip(view.cursor, key == 262 || key == 264)
         view.cursor = grapheme_floor(text, view.cursor)
     }
 
@@ -739,6 +751,7 @@ namespace:
         else if command == "backward-word" { view.cursor = text_backward_word(text, view.cursor) }
         else if command == "forward-paragraph" { view.cursor = text_forward_paragraph(text, view.cursor) }
         else { view.cursor = text_backward_paragraph(text, view.cursor) }
+        view.cursor = self.buffers[view.buffer].folds.skip(view.cursor, command == "forward-word" || command == "forward-paragraph")
         return true
     }
     // One-based logical lines; a trailing LF introduces an empty final line.
@@ -768,6 +781,7 @@ namespace:
         if current != line { return false }
         self.edit_boundary()
         view.cursor = position; view.clear_mark()
+        self.buffers[view.buffer].folds.reveal(position, position + 1)
         return true
     }
     selected_text := func(self: EditorState) returns Str {
@@ -882,6 +896,7 @@ namespace:
             }
         }
         buffer.text = text.clone(); buffer.disk_text = text.clone()
+        buffer.folds.clear()
         buffer.text_revision++
         buffer.dirty = false; buffer.needs_save = false; buffer.recovery_note = ""
         buffer.undo.mark_saved()
@@ -896,6 +911,7 @@ namespace:
         replacement := format(buffer.text.substr(0, start), inserted,
             buffer.text.substr(end, buffer.text.len() - end))
         buffer.text = replacement
+        buffer.folds.clear()
         buffer.text_revision++
         buffer.dirty = buffer.needs_save || buffer.text != buffer.disk_text
         // Other views retain their own points, adjusted for the shared edit.

@@ -13,7 +13,7 @@ editor_scroll_mouse := proc(mut editor: EditorState, fonts: EditorTextFonts, bas
         size := buffer.text_scale.pixels(base.cast(I64)); slot := fonts.index(size); assert(slot >= 0)
         line_h := text_line_height(fonts.slots[slot.to_usize()].text.font, size)
         g := editor_scroll_geometry(editor, drag.node, line_h, ui_line_h, enabled)
-        if g.bar_width == 0 || g.track_height != drag.track_height || g.visible_rows != drag.visible_rows || buffer.text_revision != drag.revision { drag.active = false; return true }
+        if g.bar_width == 0 || g.track_height != drag.track_height || g.visible_rows != drag.visible_rows || buffer.text_revision != drag.revision || buffer.folds.revision != drag.fold_revision { drag.active = false; return true }
         if frame_mouse_down(0) { editor_scroll_to(editor, drag.node, g.dragged_top(mouse.y, drag.grab), line_h, ui_line_h, enabled) }
         else { drag.active = false }
         return true
@@ -29,6 +29,7 @@ editor_scroll_mouse := proc(mut editor: EditorState, fonts: EditorTextFonts, bas
         if mouse.y >= g.thumb_y.to_f32() && mouse.y < (g.thumb_y + g.thumb_height).to_f32() {
             drag.active = true; drag.node = index.clone(); drag.node_id = node.session_id; drag.buffer_id = buffer.session_id
             drag.revision = buffer.text_revision; drag.track_height = g.track_height; drag.grab = mouse.y - g.thumb_y.to_f32()
+            drag.fold_revision = buffer.folds.revision
             drag.visible_rows = g.visible_rows
             editor.edit_boundary()
         } else {

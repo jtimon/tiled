@@ -22,11 +22,13 @@ main := proc() {
     id := editor.add_buffer("", ""); { ref mut buffer: EditorBuffer = editor.buffers[id]; buffer.label = "*Git*" }
     editor_git_publish(editor, id, own data.clone()); editor.switch_buffer(id)
     editor_git_move(editor, 1)
-    // The header starts above the commit list; the first motion selects a row.
+    // Section headings participate in Magit-style navigation before entries.
+    assert(editor.nodes[editor.focused].view.cursor == editor.buffers[id].folds.ranges[0].heading)
+    editor_git_move(editor, 1)
     assert(editor.nodes[editor.focused].view.cursor == editor.buffers[id].git.starts[0])
     editor_git_move(editor, 1); assert(editor.buffers[id].git.selected(editor.nodes[editor.focused].view.cursor) == 1)
     editor_git_move(editor, 100); assert(editor.buffers[id].git.selected(editor.nodes[editor.focused].view.cursor) == 1)
-    editor_git_move(editor, -100); assert(editor.buffers[id].git.selected(editor.nodes[editor.focused].view.cursor) == 0)
+    editor_git_move(editor, -100); assert(editor.nodes[editor.focused].view.cursor == editor.buffers[id].folds.ranges[0].heading)
     before := editor.buffers[id].text.clone()
     editor.select_all(); editor.type_text("WRONG"); editor.insert("WRONG"); editor.backspace(); editor.delete_forward()
     editor.replace(0, 1, "WRONG"); assert(!editor.kill_text("kill-region"))

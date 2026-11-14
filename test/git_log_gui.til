@@ -6,6 +6,23 @@ import("../src/editor_session")
 tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(90) }
 chord := proc(display: Dynamic, key: UPtr, modifier: UPtr = 65507) { send(display, modifier, 1); tap(display, key); send(display, modifier, 0); sleep_ms(90) }
 mx := proc(display: Dynamic, command: Str) { chord(display, 120, 65513); type_text(display, command); sleep_ms(150) }
+XTestFakeMotionEvent := ext_proc(display: Dynamic, shallow screen: I32, shallow x: I32, shallow y: I32, shallow delay: UPtr) returns shallow I32 {}
+XTestFakeButtonEvent := ext_proc(display: Dynamic, shallow button: U32, shallow pressed: I32, shallow delay: UPtr) returns shallow I32 {}
+click_row := proc(display: Dynamic, window: UPtr, row: I32) {
+    mut root: UPtr = 0; mut x: I32 = 0; mut y: I32 = 0
+    mut width: U32 = 0; mut height: U32 = 0; mut border: U32 = 0; mut depth: U32 = 0
+    assert(XGetGeometry(display, window, root, x, y, width, height, border, depth) != 0)
+    XTestFakeMotionEvent(display, -1, x + 90, y + row * 26 + 14, 0)
+    XTestFakeButtonEvent(display, 1, 1, 0); XTestFakeButtonEvent(display, 1, 0, 0); XFlush(display); sleep_ms(150)
+}
+row_hash := proc(display: Dynamic, window: UPtr, row: I32) returns I64 {
+    // This fixture uses a 20px font and 6px line spacing. Crop a body row,
+    // excluding the cursor/gutter and the heading's disclosure indicator.
+    ref image: Dynamic = XGetImage(display, window, 80, row * 26 + 8, 600, 26, 0xFFFFFF, 2)
+    assert(!is_null(image)); mut hash: I64 = 0
+    for y: I32 in 0..26 { for x: I32 in 0..600 { hash = (hash * 33 + XGetPixel(image, x, y).to_i64()).mod(1073741827) } }
+    XDestroyImage(image); return hash
+}
 GuiLogProbe := struct { point: USize = 0; text := "" }
 probe := proc(app: Cmd, pid: I64, display: Dynamic, report: Str, contains: Str = "") returns GuiLogProbe {
     for _ in 0..100 {
@@ -59,14 +76,39 @@ main := proc(args: ..Str) {
     at_end := probe(app, pid, display, report); assert(at_end.point == initial.text.len())
     send(display, 65505, 1); chord(display, 44, 65513); send(display, 65505, 0)
     at_start := probe(app, pid, display, report); assert(at_start.point == 0)
-    tap(display, 110); first := probe(app, pid, display, report); assert(first.point == initial.point)
-    tap(display, 110); next := probe(app, pid, display, report); assert(next.point > initial.point)
-    tap(display, 112); previous := probe(app, pid, display, report); assert(previous.point == initial.point)
-    type_keys(display, "x"); tap(display, 65293); tap(display, 65289); tap(display, 65288); chord(display, 120); chord(display, 115)
+    tap(display, 110); first := probe(app, pid, display, report); assert(first.point == initial.text.find("Untracked files (").to_usize())
+    tap(display, 110); next := probe(app, pid, display, report); assert(next.point == initial.point)
+    tap(display, 112); previous := probe(app, pid, display, report); assert(previous.point == first.point)
+    tap(display, 110) // Back to the first file, whose parent is Untracked files.
+    type_keys(display, "x"); tap(display, 65293); tap(display, 65288); chord(display, 120); chord(display, 115)
     blocked := probe(app, pid, display, report); assert(blocked.text == initial.text)
     tap(display, 65480)
     for _ in 0..100 { if File.exists(rejected) { break }; sleep_ms(25) }
     assert(File.exists(rejected) && File.readfile(rejected).contains("read-only"))
+    // Tab hides the containing section's body, leaving the full text intact.
+    body_row := text_row(initial.text, initial.point); open_pixels := row_hash(display, window, body_row)
+    tap(display, 65289); folded := probe(app, pid, display, report)
+    assert(folded.text == initial.text && folded.point == first.point)
+    assert(row_hash(display, window, body_row) != open_pixels)
+    click_row(display, window, body_row); clicked := probe(app, pid, display, report)
+    clicked_start := text_line_start(clicked.text, clicked.point); clicked_end := text_line_end(clicked.text, clicked.point)
+    assert(clicked.text.substr(clicked_start, clicked_end - clicked_start).starts_with("Unstaged changes ("))
+    tap(display, 112) // Mouse hit testing selected the visible heading, not a hidden file.
+    tap(display, 110); after_fold := probe(app, pid, display, report)
+    assert(after_fold.point == initial.text.find("Unstaged changes (").to_usize())
+    tap(display, 112); tap(display, 65364) // p to the heading; Down also skips hidden rows.
+    assert(probe(app, pid, display, report).point == after_fold.point)
+    tap(display, 65362); tap(display, 103)
+    still_folded := probe(app, pid, display, report, "source.txt"); assert(still_folded.point == first.point)
+    tap(display, 110); assert(probe(app, pid, display, report).point == after_fold.point) // Refresh kept the fold.
+    tap(display, 112)
+    chord(display, 115); type_text(display, "untracked") // Isearch reveals a hidden file; accept keeps it open.
+    revealed := probe(app, pid, display, report)
+    assert(revealed.point > first.point && revealed.point < after_fold.point)
+    tap(display, 65289); assert(probe(app, pid, display, report).point == first.point)
+    send(display, 65505, 1); tap(display, 65289); send(display, 65505, 0) // Shift-Tab opens all when any section is closed.
+    tap(display, 110); assert(probe(app, pid, display, report).point == initial.point)
+    assert(row_hash(display, window, body_row) == open_pixels)
     File.writefile(format(root, "/aaa-untracked.txt"), "new\n"); tap(display, 103)
     files_refreshed := probe(app, pid, display, report, "aaa-untracked.txt")
     selected_start := text_line_start(files_refreshed.text, files_refreshed.point); selected_end := text_line_end(files_refreshed.text, selected_start)
@@ -92,5 +134,5 @@ main := proc(args: ..Str) {
     type_keys(display, "x"); after_restore := probe(again, next_pid, display, report); assert(after_restore.text == restored.text)
     close_app(again, next_pid, display, next_window); XCloseDisplay(display)
     assert(File.readfile(path) == "original\n")
-    println("PASS: real Git status/log commands, staged/unstaged/untracked sections, file/commit navigation and refresh anchors, read-only keys and guest API, return/undo preservation, and Git session restoration")
+    println("PASS: real Git status/log commands, staged/unstaged/untracked sections, Tab/Shift-Tab folding, visible navigation/search/refresh, file/commit anchors, read-only keys and guest API, return/undo preservation, and Git session restoration")
 }

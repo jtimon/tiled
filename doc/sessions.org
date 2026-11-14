@@ -187,6 +187,10 @@ bounds) and 64 native frames; text baselines count toward the byte limit.
 Oversized writes are refused with a diagnostic. Native Windows/macOS runtime
 validation remains pending.
 
+[[file:folding.org][Fold visibility]] is runtime-only. Checkpoints retain complete text snapshots,
+not a shortened folded document or serialized range cache. Restored Git sections
+start expanded after refresh; folding introduces no additional format version.
+
 ** Browsing saved sessions
 
 =M-x list-sessions= opens a filterable picker in Tiled, including from terminal

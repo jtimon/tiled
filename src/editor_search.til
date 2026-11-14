@@ -1,5 +1,6 @@
 mode lib
 import("editor_model")
+import("editor_folding")
 
 // Inclusive candidate-start interval. A match must span complete graphemes so
 // the ordinary per-view selection never bisects a scalar or combining cluster.
@@ -27,16 +28,19 @@ EditorSearch := struct {
     anchor : USize = 0
     found := false
     wrapped := false
+    original_folds := Set(Str).new()
 namespace:
     begin := func(mut s: EditorSearch, editor: EditorState, backward: Bool) {
         s.view = editor.focused
         s.original = editor.nodes[s.view].view.clone()
+        s.original_folds = editor.buffers[s.original.buffer].folds.closed_keys()
         assert(editor.buffers[s.original.buffer].terminal < 0)
         s.active = true; s.backward = backward; s.query = ""
         s.anchor = s.original.cursor; s.found = false; s.wrapped = false
     }
     restore := func(s: EditorSearch, mut editor: EditorState) {
         assert(editor.focused == s.view && editor.nodes[s.view].view.buffer == s.original.buffer)
+        editor_fold_restore(editor, s.original.buffer, s.original_folds)
         ref mut current : EditorView = editor.nodes[s.view].view
         current.cursor = s.original.cursor; current.mark = s.original.mark
         current.mark_active = s.original.mark_active; current.mark_explicit = s.original.mark_explicit
@@ -76,6 +80,9 @@ namespace:
         s.found = result >= 0
         if !s.found { return } // Keep the last successful preview on failure.
         s.anchor = result.to_usize()
+        // Include the forward caret endpoint: a match ending at a hidden
+        // body's first byte must not leave point stranded inside that body.
+        editor_fold_reveal(editor, s.original.buffer, s.anchor, s.anchor + query.len() + 1)
         ref mut current : EditorView = editor.nodes[s.view].view
         current.mark = s.anchor; current.cursor = s.anchor + query.len()
         current.mark_active = true; current.mark_explicit = false

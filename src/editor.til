@@ -164,9 +164,9 @@ editor_mouse_text := proc(mut editor: EditorState, fonts: EditorTextFonts, base:
         if !view.dragging && !(inside && frame_mouse_pressed(0)) { continue }
         editor.edit_boundary()
         gutter := editor_text_width(font, buffer.lines.starts.len().to_str(), size) + 20
-        row := terminal_bound(((mouse.y.to_i64() - rect.y.cast(I64) - 8) / line_h.cast(I64)) + view.scroll_y.cast(I64), 0, buffer.lines.starts.len().to_i64() - 1)
-        start := buffer.lines.starts[row.to_usize()].clone()
-        end := buffer.lines.end(buffer.text, row.to_usize())
+        row := terminal_bound(((mouse.y.to_i64() - rect.y.cast(I64) - 8) / line_h.cast(I64)) + view.scroll_y.cast(I64), 0, buffer.visible.count(buffer.lines).to_i64() - 1)
+        start := buffer.visible.start(buffer.lines, row.to_usize())
+        end := buffer.visible.end(buffer.lines, buffer.text, row.to_usize())
         px := mouse.x.to_i64().to_i32() - rect.x - gutter + view.scroll_x
         mut pos := start
         while pos < end {
@@ -199,7 +199,7 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     mode_h := ui_line_h + 8
     geometry := editor_scroll_prepare(editor, index, line_h, ui_line_h, scroll_bar)
     text_h := geometry.body_height; visible := geometry.visible_rows
-    cursor_row := buffer.lines.row(view.cursor)
+    cursor_row := buffer.visible.row(buffer.lines, view.cursor)
     start := text_line_start(buffer.text, view.cursor)
     column := view.cursor - start
     before_cursor := buffer.text.substr(start, column).clone()
@@ -218,8 +218,8 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     mut row : I32 = 0
     while row < visible {
         line_index := view.scroll_y.cast(I64) + row.cast(I64)
-        if line_index < buffer.lines.starts.len().to_i64() {
-            number := (line_index + 1).to_str()
+        if line_index < buffer.visible.count(buffer.lines).to_i64() {
+            number := (buffer.visible.logical(line_index.to_usize()) + 1).to_str()
             editor_draw_text(font, number, rect.x + gutter - editor_text_width(font, number, size) - 10,
                 rect.y + 8 + row * line_h, size, theme_ink(palette, "comment"))
         }
@@ -232,9 +232,9 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
         row = 0
         while row < visible {
             line_index := view.scroll_y.cast(I64) + row.cast(I64)
-            if line_index < buffer.lines.starts.len().to_i64() {
-                line_start := buffer.lines.starts[line_index.to_usize()].clone()
-                line_end := buffer.lines.end(buffer.text, line_index.to_usize())
+            if line_index < buffer.visible.count(buffer.lines).to_i64() {
+                line_start := buffer.visible.start(buffer.lines, line_index.to_usize())
+                line_end := buffer.visible.end(buffer.lines, buffer.text, line_index.to_usize())
                 line := buffer.text.substr(line_start, line_end - line_start)
                 y := rect.y + 8 + row * line_h
                 if view.selected() {
@@ -257,6 +257,12 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
                 } else {
                     text_draw_styled(font, line, line_start, buffer.syntax.spans, rect.x + gutter - view.scroll_x, y,
                         size, colors, view.selection_start(), view.selection_end(), tab_width)
+                }
+                fold := buffer.folds.heading_at(line_start)
+                if fold >= 0 {
+                    mut indicator := " [-]"; if buffer.folds.ranges[fold.to_usize()].closed { indicator = " [+]" }
+                    x := rect.x + gutter - view.scroll_x + editor_text_width(font, line, size, tab_width)
+                    editor_draw_text(font, indicator, x, y, size, theme_ink(palette, "comment"))
                 }
                 if line_index == cursor_row {
                     mut color := theme_ink(palette, "comment")
@@ -294,7 +300,7 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
         if buffer.diret.snapshot { name = format(name, " [saved snapshot]") }
         if buffer.recovery_note.len() > 0 { name = format(name, " [", buffer.recovery_note, "]") }
     }
-    position := format("Ln ", (cursor_row + 1).to_str(), " Col ", (grapheme_count(buffer.text, start, view.cursor) + 1).to_str())
+    position := format("Ln ", (buffer.lines.row(view.cursor) + 1).to_str(), " Col ", (grapheme_count(buffer.text, start, view.cursor) + 1).to_str())
     if buffer.text_scale.amount != 0 { name = format(name, " [", size.to_str(), "px]") }
     position_w := editor_text_width(ui_font, position, ui_size)
     mut name_w := rect.width - 16
@@ -811,6 +817,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                         mut direction: I64 = 1; if command == "git-previous" { direction = -1 }
                         editor_git_move(editor, direction)
                     }
+                } else if editor_fold_command(editor, command, status_msg) {
                 } else if editor.buffers[current].readonly() && editor_readonly_command(command) {
                     status_msg = editor.buffers[current].readonly_message()
                 } else if command == "reload-config" {

@@ -1,0 +1,96 @@
+* Folding and section visibility
+
+[[file:git.org][Git status]] | [[file:keybindings.org][Commands/keymaps]] | [[file:scrolling.org][Scrolling]] | [[file:../issues/open/73.org][Shared folding roadmap]]
+
+** First consumer: Git status
+
+In =git-status= / =git-log=, Tab toggles the section containing point. Its heading
+stays visible; its body disappears from the display. The heading shows =[+]= when
+collapsed and =[-]= when expanded. Empty sections remain omitted entirely.
+
+Shift-Tab cycles all sections: if any section is collapsed, show all; otherwise
+collapse all. This first provider has a flat set of status/recent-commit sections.
+File diffs and hunks are later Git-mode work, not extra hidden content available
+by expanding a file row today.
+
+| Named command | Action |
+|---------------+--------|
+| fold-toggle | Toggle the section containing point |
+| fold-show / fold-hide | Show/hide that section's body |
+| fold-show-all / fold-hide-all | Show/hide all section bodies |
+| fold-cycle-all | Cycle all sections between expanded and collapsed |
+
+Tab and Shift-Tab are local =git-log= bindings. Ordinary text Tab still indents,
+minibuffer Tab still completes, terminal Tab reaches the child, and Ctrl-Tab
+retains layout-tab navigation. Commands appear in Git's M-x/describe-key context
+and can be rebound through the normal configuration API.
+
+** Positions, navigation and shared views
+
+Visibility is *buffer-local*, like Emacs: splits and frames sharing a Git buffer
+share its collapsed sections. Cursors, selections and scroll positions remain
+per view. Collapsing a section relocates any hidden point to its heading,
+including points in hidden view history, without switching keyboard pane focus.
+Selections with a hidden endpoint are cleared; selections spanning visible
+endpoints can still include hidden text.
+
+n/p and Up/Down visit visible section headings and file/commit entries. Ordinary
+line/character/word motion also skips hidden bodies. Drawing, mouse hit testing,
+caret reveal, wheel/page scrolling and scroll-bar proportions use the same
+visible-row mapping. Line numbers and goto-line retain canonical logical lines;
+goto-line reveals the target when needed. A changed fold invalidates an active
+scroll-bar drag just as changed text/geometry does.
+
+Incremental search searches the full buffer and reveals folds containing a
+match. Accepting the search keeps those sections open. C-g or an emptied search
+restores its starting visibility and original point/selection. Copy and public
+buffer reads operate on the full underlying text, including folded bodies.
+
+Folding does not rewrite generated text, advance its text revision, mark a
+document dirty or add text undo edits. The Git buffer remains read-only.
+
+** Refresh and sessions
+
+Providers assign stable fold identities independently of printed headings and
+byte offsets. Git refresh retains the latest visibility for sections that still
+exist, including a Tab change made while a query was in flight. A selected
+heading follows its identity when counts/offsets change. File and commit anchors
+retain their existing raw path/object identities; any resulting hidden point
+moves to the collapsed heading. A disappeared section loses its visibility state
+and starts expanded if it later reappears.
+
+Fold state and range/display caches are runtime-only. Checkpoints retain full
+read-only Git text and ordinary view positions, using the existing version 6
+(version 7 with Diret). Restored Git sections start expanded after refresh;
+there is no new session format or serialized hidden-text representation.
+
+** Reusable implementation and remaining work
+
+=src/text_folding.til= provides provider-keyed, nested/disjoint line-oriented
+fold ranges and a cached visible-to-logical row map. The ordinary physical line
+index stays authoritative for byte positions; buffers without collapsed folds
+use an identity mapping with no extra per-line row storage.
+=src/editor_folding.til= handles commands and view/history anchoring. Git supplies
+the section ranges; the core contains no Git query or repository policy.
+
+The range model supports nesting and is tested independently of Git. Real
+outline/Org and code providers, and richer mode-specific subtree cycling, remain
+in [[file:../issues/open/73.org][#73]] and [[file:../issues/open/74.org][the ongoing Org-mode issue]]. Editable providers must recompute ranges after
+text edits; the current model invalidates ranges rather than using stale offsets.
+
+** Verification
+
+#+begin_src sh
+./make.til
+til run --asan -o tmp/text_folding -c tmp/text_folding.c test/text_folding.til
+til run --asan -o tmp/git_folding -c tmp/git_folding.c test/git_folding.til
+til run --asan -o tmp/git_status -c tmp/git_status.c test/git_status.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/git_log_gui -c tmp/git_log_gui.c test/git_log_gui.til
+#+end_src
+
+Checks include nested/Unicode folds, visible/logical rows, split/history points,
+search cancellation, scroll geometry, async refresh, heading identities, full-
+text copy/checkpoints and contextual Tab. The real GUI driver checks body-row
+pixels before/after hide/show and mouse selection of the newly visible row,
+alongside keyboard navigation, refresh/search and session restoration. The
+relocated-install suite also exercises Git folding without build inputs.

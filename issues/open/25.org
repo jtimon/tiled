@@ -34,8 +34,13 @@ Empty sections are now omitted rather than showing a zero-count heading and
 "(none)" placeholder, including an empty recent-commit heading on unborn HEAD.
 The no-commit explanation remains. Both hosts, ASAN parser/model/real-repository
 checks and the Xvfb Git status/refresh/session driver pass; logs are under
-=tmp/git_nonempty_*=. Shared folding and contextual Tab are tracked separately in
-[[file:73.org][#73]], with Git sections as the proposed first consumer.
+=tmp/git_nonempty_*=. [[file:73.org][#73]] now implements the first shared-folding consumer here:
+Tab toggles a section, Shift-Tab cycles all, and visible navigation includes
+section headings. Refresh preserves collapsed section/heading identities, even
+when visibility changes during a pending query. The display uses full underlying
+text and a reusable visibility map rather than editing away hidden rows. See
+[[file:../../doc/folding.org][folding behavior, scope and verification]]. File/diff/hunk folding can follow as
+those Git sections become available.
 
 Diffs, file visits, staging/unstaging and commits below are not yet implemented.
 Emacs's vc-git.el and vc-dir.el were inspected read-only, without copying source;

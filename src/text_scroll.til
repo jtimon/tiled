@@ -79,6 +79,7 @@ ScrollDrag := struct {
     node_id: I64 = 0
     buffer_id: I64 = 0
     revision: I64 = 0
+    fold_revision: I64 = 0
     track_height: I32 = 0
     grab: F32 = 0
     visible_rows: I32 = 0

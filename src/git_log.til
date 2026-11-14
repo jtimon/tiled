@@ -16,6 +16,7 @@ GitLogData := struct {
     starts := Vec(USize).new()
     rows := Vec(GitViewRow).new()
     spans := Vec(TextSpan).new()
+    folds := Vec(TextFold).new()
     notice := ""
     refresh_needed := false
     snapshot := false // Restored display text has no parsed cache until refreshed.
@@ -50,16 +51,18 @@ namespace:
         for file: GitStatusFile in log.status.files { capacity = capacity + file.path.len() * 8 + file.original.len() * 8 + 256 }
         mut text := Str.with_capacity(capacity)
         text.push_str(format("Git repository\nRepository: ", git_display(log.root), "\nHead: ", git_display(head),
-            "\nDefaults: g refresh   n/p or arrows entries   q previous buffer\n", git_display(log.notice), "\n\n"))
-        log.starts.clear(); log.spans.clear(); log.rows.clear()
+            "\nDefaults: Tab fold   Shift-Tab all   g refresh   n/p or arrows sections/entries   q previous buffer\n", git_display(log.notice), "\n\n"))
+        log.starts.clear(); log.spans.clear(); log.rows.clear(); log.folds.clear()
         log.spans.push(own TextSpan(start = 0, end = 14, face = TextFace.Documentation))
-        log.status.append(GIT_UNMERGED, text, log.rows, log.spans)
-        log.status.append(GIT_UNTRACKED, text, log.rows, log.spans)
-        log.status.append(GIT_UNSTAGED, text, log.rows, log.spans)
-        log.status.append(GIT_STAGED, text, log.rows, log.spans)
+        log.status.append(GIT_UNMERGED, text, log.rows, log.spans, log.folds)
+        log.status.append(GIT_UNTRACKED, text, log.rows, log.spans, log.folds)
+        log.status.append(GIT_UNSTAGED, text, log.rows, log.spans, log.folds)
+        log.status.append(GIT_STAGED, text, log.rows, log.spans, log.folds)
+        commit_heading := text.len(); mut commit_body: USize = 0
         if log.commits.len() > 0 {
             heading := format("Recent commits (up to ", GIT_LOG_LIMIT.to_str(), ")")
             start := text.len(); text.push_str(heading); text.push_str("\n")
+            commit_body = text.len()
             log.spans.push(own TextSpan(start = start, end = start + heading.len(), face = TextFace.Documentation))
         }
         for commit: GitLogCommit in log.commits {
@@ -76,6 +79,7 @@ namespace:
             log.rows.push(own GitViewRow(start = start, end = text.len(), key = format("0:", commit.oid)))
             text.push_str("\n")
         }
+        if log.commits.len() > 0 { log.folds.push(own TextFold(key = "git-log:commits", heading = commit_heading, body = commit_body, end = text.len())) }
         if log.commits.len() == 0 && log.notice.len() == 0 { text.push_str("No commits at HEAD.\n") }
         return text
     }
@@ -85,8 +89,7 @@ namespace:
         return selected
     }
     row_selected := func(log: GitLogData, point: USize) returns I64 {
-        mut selected: I64 = -1
-        for i in 0..log.rows.len() { if log.rows[i].start > point { break }; selected = i.to_i64() }
-        return selected
+        for i in 0..log.rows.len() { if log.rows[i].start <= point && point <= log.rows[i].end { return i.to_i64() } }
+        return -1
     }
 }

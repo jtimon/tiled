@@ -1,0 +1,63 @@
+mode lib
+import("editor_model")
+
+EditorFoldAnchor := struct { node: USize = 0; history: I64 = -1; top: USize = 0 }
+editor_fold_anchors := func(mut editor: EditorState, id: USize) returns Vec(EditorFoldAnchor) {
+    ref mut buffer: EditorBuffer = editor.buffers[id]; buffer.update_lines()
+    mut anchors := Vec(EditorFoldAnchor).new()
+    for index: USize in editor.all_views() {
+        ref node: EditorNode = editor.nodes[index]
+        for j in 0..node.history.len() + 1 {
+            ref mut view: EditorView = node.view; mut history: I64 = -1
+            if j < node.history.len() { view = node.history[j]; history = j.to_i64() }
+            if view.buffer != id { continue }
+            top := text_scroll_bound(view.scroll_y.cast(I64), 0, buffer.visible.count(buffer.lines).to_i64() - 1).to_usize()
+            anchors.push(own EditorFoldAnchor(node = index.clone(), history = history, top = buffer.visible.start(buffer.lines, top)))
+        }
+    }
+    return anchors
+}
+editor_fold_finish := func(mut editor: EditorState, id: USize, anchors: Vec(EditorFoldAnchor)) {
+    ref mut buffer: EditorBuffer = editor.buffers[id]; buffer.update_lines()
+    for anchor: EditorFoldAnchor in anchors {
+        ref mut node: EditorNode = editor.nodes[anchor.node]; ref mut view: EditorView = node.view
+        if anchor.history >= 0 { view = node.history[anchor.history.to_usize()] }
+        point := buffer.folds.normalize(view.cursor)
+        if point != view.cursor || (view.mark_active && buffer.folds.hidden(view.mark) >= 0) { view.clear_mark() }
+        view.cursor = point; view.dragging = false
+        view.scroll_y = buffer.visible.row(buffer.lines, buffer.folds.normalize(anchor.top)).to_i32()
+    }
+}
+editor_fold_reveal := func(mut editor: EditorState, id: USize, start: USize, end: USize) {
+    if !editor.buffers[id].folds.any_closed() { return }
+    anchors := editor_fold_anchors(editor, id)
+    editor.buffers[id].folds.reveal(start, end)
+    editor_fold_finish(editor, id, anchors)
+}
+editor_fold_restore := func(mut editor: EditorState, id: USize, keys: Set(Str)) {
+    if editor.buffers[id].folds.ranges.len() == 0 { return }
+    anchors := editor_fold_anchors(editor, id)
+    editor.buffers[id].folds.restore(keys)
+    editor_fold_finish(editor, id, anchors)
+}
+editor_fold_command := func(mut editor: EditorState, command: Str, mut message: Str) returns Bool {
+    if command != "fold-toggle" && command != "fold-show" && command != "fold-hide" && command != "fold-show-all" && command != "fold-hide-all" && command != "fold-cycle-all" { return false }
+    id := editor.nodes[editor.focused].view.buffer
+    ref mut folds: TextFolds = editor.buffers[id].folds
+    if folds.ranges.len() == 0 { message = "No foldable sections here"; return true }
+    at := folds.at(editor.nodes[editor.focused].view.cursor)
+    all := command == "fold-show-all" || command == "fold-hide-all" || command == "fold-cycle-all"
+    if !all && at < 0 { message = "Move to a foldable section"; return true }
+    anchors := editor_fold_anchors(editor, id)
+    if all {
+        mut closed := command == "fold-hide-all"
+        if command == "fold-cycle-all" { closed = !folds.any_closed() }
+        folds.all(closed)
+    } else {
+        mut closed := command == "fold-hide"
+        if command == "fold-toggle" { closed = !folds.ranges[at.to_usize()].closed }
+        folds.set(at.to_usize(), closed)
+    }
+    editor_fold_finish(editor, id, anchors); editor.edit_boundary()
+    message = "Section visibility updated"; return true
+}
