@@ -69,12 +69,16 @@ namespace:
             log.starts.push(own text.len())
             start := text.len()
             date := git_display(commit.date); subject := git_display(commit.subject)
-            text.push_str(format(commit.short, "  ", date, "  ", subject))
+            text.push_str(commit.short)
             log.spans.push(own TextSpan(start = start, end = start + commit.short.len(), face = TextFace.Documentation))
-            log.spans.push(own TextSpan(start = start + commit.short.len() + 2, end = start + commit.short.len() + 2 + date.len(), face = TextFace.Comment))
+            if commit.refs.len() > 0 {
+                refs_start := text.len(); text.push_str(format("  [", git_display(commit.refs), "]"))
+                log.spans.push(own TextSpan(start = refs_start, end = text.len(), face = TextFace.String))
+            }
+            date_start := text.len() + 2; text.push_str(format("  ", date, "  ", subject))
+            log.spans.push(own TextSpan(start = date_start, end = date_start + date.len(), face = TextFace.Comment))
             detail := text.len()
             text.push_str(format("  (", git_display(commit.author), ")"))
-            if commit.refs.len() > 0 { text.push_str(format("  [", git_display(commit.refs), "]")) }
             log.spans.push(own TextSpan(start = detail, end = text.len(), face = TextFace.Comment))
             log.rows.push(own GitViewRow(start = start, end = text.len(), key = format("0:", commit.oid)))
             text.push_str("\n")

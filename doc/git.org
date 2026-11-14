@@ -11,8 +11,14 @@ followed by up to 10 recent commits reachable from HEAD. An unmerged-changes
 section appears when conflicts are present. Empty sections are omitted, including
 the recent-commit heading when HEAD has no commits; the view still explains that
 HEAD has no commit.
-Commit rows contain an abbreviated object ID, author date, subject, author and
-ref decorations. The active theme colors headings/object IDs and staged labels.
+Commit rows contain an abbreviated object ID, highlighted ref labels, author
+date, subject and author. Labels appear immediately after the hash, before the
+message: for example, =[HEAD -> master, origin/master]= when both refs point to
+that commit. Local branches, remote-tracking branches and tags decorate their
+matching displayed commits; a ref whose target is outside the ten-commit HEAD
+window has no row in this short log. Refresh rereads the locally known refs,
+including moves made without a new commit; it does not fetch from remotes.
+The active theme colors headings/object IDs, ref labels and staged labels.
 
 Changes are classified independently against the index and the working tree:
 a file can appear in both staged and unstaged sections. Labels identify new,
@@ -80,6 +86,9 @@ disabled. Rename/copy source paths are consumed as separate NUL fields; paths
 are never split on spaces/newlines or interpreted as shell source. Status is
 bounded to 10,000 entries / 8 MiB, and the short log to 10 entries / 8 MiB.
 Log metadata is validated as UTF-8; status paths retain their raw bytes.
+Log queries explicitly request short decorations for HEAD, local/remote-tracking
+branches, tags and stash, so CLI =log.decorate= / =log.excludeDecoration= settings
+do not hide those labels or replace short names with =refs/heads/= prefixes.
 Displayed paths escape tabs, newlines, backslashes, boundary spaces and invalid
 UTF-8 bytes so distinct names remain distinguishable. Other displayed metadata
 replaces control characters and truncates very long fields. Status and log are
@@ -120,6 +129,9 @@ xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/git_log_gui -c tmp/git_lo
 
 The real-Git checks use private repositories, HOME and Git configuration,
 including spaced/Unicode paths, detached/unborn HEADs and linked worktrees.
+Log fixtures include local/remote/tag labels, Unicode/comma-containing branch
+names, decoration configuration overrides and ref-only moves with selection
+preservation. The GUI checks labels before commit subjects.
 Status fixtures cover mixed staged/worktree states, deletions, renames,
 intent-to-add, ignored/untracked files and merge conflicts, checking that read
 queries preserve the actual index and unsaved editor state. Pure parser tests

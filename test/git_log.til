@@ -24,6 +24,11 @@ main := proc() {
     git(root, "init", "-b", "main")
     git(root, "commit", "--allow-empty", "-m", "older é commit")
     git(root, "commit", "--allow-empty", "-m", "newer commit")
+    git(root, "branch", "feature/界,topic")
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD~1")
+    git(root, "tag", "v1", "HEAD~1")
+    git(root, "config", "log.decorate", "full")
+    git(root, "config", "log.excludeDecoration", "refs/remotes/*")
     path := format(root, "/sub/local.til"); File.writefile(path, "source\n")
     mut editor := EditorState.new(path, "source\n"); editor.insert("unsaved ")
     text := editor.buffers[0].text.clone(); undo := editor.buffers[0].undo.nodes.len()
@@ -35,6 +40,18 @@ main := proc() {
     assert(editor.focused == keyboard && editor.nodes[keyboard].view.buffer == 0)
     assert(editor.buffers[id].git.root == root && editor.buffers[id].git.branch == "main" && editor.buffers[id].git.commits.len() == 2)
     assert(editor.buffers[id].text.contains("older é commit") && editor.buffers[0].text == text && editor.buffers[0].undo.nodes.len() == undo)
+    assert(editor.buffers[id].git.commits[0].refs.contains("HEAD -> main") && editor.buffers[id].git.commits[0].refs.contains("feature/界,topic"))
+    assert(editor.buffers[id].git.commits[1].refs.contains("origin/main") && editor.buffers[id].git.commits[1].refs.contains("tag: v1"))
+    assert(!editor.buffers[id].git.commits[1].refs.contains("refs/remotes/"))
+    // Moving only a ref refreshes its commit association and keeps selection.
+    editor.focused = origin.clone()
+    { ref mut view: EditorView = editor.nodes[origin].view; view.cursor = editor.buffers[id].git.starts[1].clone() }
+    ref_selected := editor.buffers[id].git.commits[1].oid.clone()
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    request.refresh(editor); wait_log(request, editor, message)
+    assert(editor.buffers[id].git.commits[0].refs.contains("origin/main") && !editor.buffers[id].git.commits[1].refs.contains("origin/main"))
+    ref_point := editor.buffers[id].git.selected(editor.nodes[origin].view.cursor)
+    assert(ref_point >= 0 && editor.buffers[id].git.commits[ref_point.to_usize()].oid == ref_selected)
     selected_oid := editor.buffers[id].git.commits[1].oid.clone()
     editor.focused = origin.clone(); { ref mut view: EditorView = editor.nodes[origin].view; view.cursor = editor.buffers[id].git.starts[1].clone() }
     git(root, "commit", "--allow-empty", "-m", "newest")
@@ -93,5 +110,5 @@ main := proc() {
     }
     assert(setenv("PATH".c_str, path_env.c_str, 1) == 0)
     assert(editor.buffers[0].text == text && editor.buffers[0].undo.nodes.len() == undo)
-    println("PASS: asynchronous real Git logs, refresh anchors, pane focus, reuse, Unicode/spaced roots, detached/unborn HEAD, linked worktrees, stale targets, missing Git and owned-child cancellation/timeout")
+    println("PASS: asynchronous real Git logs, local/remote/tag decorations and ref-only refresh, anchors, pane focus, reuse, Unicode/spaced roots, detached/unborn HEAD, linked worktrees, stale targets, missing Git and owned-child cancellation/timeout")
 }

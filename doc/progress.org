@@ -16,6 +16,13 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- Git status's recent log shows highlighted local/remote/tag ref labels next to
+  each hash, before the date/subject/author, including =HEAD -> master= and
+  =origin/master= on their matching displayed commits. Queries explicitly request
+  short decorations regardless of CLI decoration defaults/filters; g rereads
+  local ref moves without fetching. Both hosts, ASAN parser/process/model/folding
+  checks and the real GUI folding/navigation/restore driver pass. See [[file:git.org][Git mode]].
+
 - Git status now supports [[file:folding.org][Tab section folding and Shift-Tab all-section cycling]]
   through #73's reusable nested visibility core. Visible heading/entry navigation,
   rendered disclosure markers, mouse/cursor/scroll mapping, search reveal/cancel

@@ -144,7 +144,9 @@ namespace:
         else if phase == 5 { command.args("status", "--porcelain=v2", "--branch", "--no-ahead-behind", "-z", "--untracked-files=all", "--ignored=no", "--ignore-submodules=none", "--renames") }
         else {
             assert(phase == 4)
-            command.args("-c", "i18n.logOutputEncoding=UTF-8", "log", "--no-show-signature", "--no-color", "--abbrev=12", format("--max-count=", GIT_LOG_LIMIT.to_str()),
+            command.args("-c", "i18n.logOutputEncoding=UTF-8", "log", "--no-show-signature", "--no-color", "--decorate=short",
+                "--decorate-refs=HEAD", "--decorate-refs=refs/heads/*", "--decorate-refs=refs/remotes/*", "--decorate-refs=refs/tags/*", "--decorate-refs=refs/stash",
+                "--abbrev=12", format("--max-count=", GIT_LOG_LIMIT.to_str()),
                 "--format=tformat:%H%x00%h%x00%as%x00%an%x00%D%x00%s", "-z", self.data.head, "--")
         }
         self.phase = phase.clone(); self.started = clock_ms(); self.child = command.start()

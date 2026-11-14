@@ -42,6 +42,16 @@ text and a reusable visibility map rather than editing away hidden rows. See
 [[file:../../doc/folding.org][folding behavior, scope and verification]]. File/diff/hunk folding can follow as
 those Git sections become available.
 
+The recent log now highlights ref labels immediately after the hash, before
+dates/subjects/authors. Local branches, remote-tracking branches and tags decorate
+their matching displayed commits; HEAD uses Git's short "HEAD -> branch" form.
+Explicit short decoration/include arguments override CLI presentation defaults
+and excluded-decoration settings. Ref-only refresh moves labels between commits
+without losing selection. The log remains the latest 10 commits reachable from
+HEAD, using locally known refs without fetching. Both hosts, ASAN parser/process/
+model/folding checks and the real GUI driver pass, including Unicode/comma branch
+names, tags, remote refs and decoration configuration. Logs: =tmp/git_refs_*.log=.
+
 Diffs, file visits, staging/unstaging and commits below are not yet implemented.
 Emacs's vc-git.el and vc-dir.el were inspected read-only, without copying source;
 there is no Magit checkout in .inspirations/emacs.
