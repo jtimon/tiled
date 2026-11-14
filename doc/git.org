@@ -8,7 +8,9 @@
 opens the same view. It shows the working-tree root, branch or detached HEAD,
 then counted sections for untracked files, unstaged changes and staged changes,
 followed by up to 10 recent commits reachable from HEAD. An unmerged-changes
-section appears when conflicts are present. Empty file sections show =(none)=.
+section appears when conflicts are present. Empty sections are omitted, including
+the recent-commit heading when HEAD has no commits; the view still explains that
+HEAD has no commit.
 Commit rows contain an abbreviated object ID, author date, subject, author and
 ref decorations. The active theme colors headings/object IDs and staged labels.
 
@@ -20,6 +22,10 @@ Ignored files are omitted; untracked directories are listed by individual files.
 This reports Git's index and files on disk, not unsaved editor-only changes.
 Refresh never saves those edits. Diff inspection, staging and committing remain
 later milestones in #25.
+
+Expandable sections and contextual Tab folding are planned in
+[[file:../issues/open/73.org][#73 shared folding]], with reusable visibility mechanics and mode-specific
+section structure. The current view supports navigation and refresh, not folding.
 
 The repository is discovered from the current file's directory, the live cwd
 of a terminal buffer, or the editor's launch cwd for an unnamed draft. Git

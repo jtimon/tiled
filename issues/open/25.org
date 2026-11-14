@@ -30,6 +30,13 @@ section/path identity (falling back to the same file when it changes groups),
 and restored snapshots distinguish identical staged/unstaged rows. The view
 still uses the existing git-log keymap and checkpoint resource kind.
 
+Empty sections are now omitted rather than showing a zero-count heading and
+"(none)" placeholder, including an empty recent-commit heading on unborn HEAD.
+The no-commit explanation remains. Both hosts, ASAN parser/model/real-repository
+checks and the Xvfb Git status/refresh/session driver pass; logs are under
+=tmp/git_nonempty_*=. Shared folding and contextual Tab are tracked separately in
+[[file:73.org][#73]], with Git sections as the proposed first consumer.
+
 Diffs, file visits, staging/unstaging and commits below are not yet implemented.
 Emacs's vc-git.el and vc-dir.el were inspected read-only, without copying source;
 there is no Magit checkout in .inspirations/emacs.

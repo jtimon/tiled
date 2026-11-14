@@ -1,0 +1,79 @@
+# priority: medium
+# category: features
+** OPEN #73 Add shared folding with mode-specific sections and contextual Tab
+
+*** Goal
+
+Provide reusable folding for structured text and generated views. The maintainer
+uses Tab to fold/cycle Org headings, configured code blocks and Magit sections in
+Emacs, and wants these interactions to share a foundation in Tiled.
+
+Folding changes visibility, not document contents. It must not create text undo
+edits, mark files dirty or omit hidden text when saving. Empty Git sections are
+omitted entirely; folding a nonempty section keeps its heading visible and hides
+its body. Empty-section suppression is implemented separately in [[file:25.org][#25]].
+
+*** Shared foundation, separate providers
+
+- Represent nested foldable ranges/sections with a heading, body, parent/children
+  and stable provider identity. Reuse the visibility and navigation mechanics
+  across modes, rather than implementing unrelated hidden-row schemes.
+- Let each provider define structure: Git sections/files/hunks, outline/Org-style
+  headings, or syntax-aware code blocks. Org editing and full code structure are
+  not already implemented merely because a common fold interface exists.
+- Keep canonical text positions separate from displayed rows. Drawing, cursor
+  motion, mouse hit testing, line numbers, scrolling and proportional scroll bars
+  must agree about which rows are visible, including nested folds and Unicode.
+- Define fold-state scope explicitly (buffer-local versus per-view), while
+  preserving shared documents and independent view points/history across splits,
+  layout tabs and frames. Do not infer this policy from scroll-state ownership.
+- Keep collapse state associated with stable section identities across Git
+  refreshes; validate/recompute ranges after text edits and undo/redo rather than
+  retaining stale offsets. Specify what happens when a folded section disappears.
+- Define search/reveal/cancel behavior and editing/copy semantics around hidden
+  text. Point must not become stranded inside an inaccessible hidden body, and
+  collapsed presentation must not silently discard document contents.
+- Decide whether fold state is runtime-only or checkpointed before changing the
+  session format; parsed range/display caches are not persistent resources.
+
+*** Commands and Tab dispatch
+
+Expose named toggle/show/hide/cycle/show-all commands through the existing
+command/keymap/configuration APIs. Tab acts contextually on an applicable fold
+or section; modes can offer richer subtree/global cycling using the same core.
+Document Shift-Tab/global behavior and make bindings configurable.
+
+Preserve indentation outside fold contexts, prompt completion, terminal input
+and existing layout-tab shortcuts. Folding is not a reason to replace every Tab
+binding globally or force every mode to use the same parser/cycling policy.
+
+*** Incremental implementation and acceptance
+
+1. Start with expandable Git status sections in #25, retaining the existing
+   read-only buffer, async refresh and stable path/commit identities. Tab toggles
+   a nonempty section; normal navigation skips hidden bodies; refresh preserves
+   the selected section and its collapse state.
+2. Exercise the same range/visibility core with an outline-style text provider,
+   including nested headings. Integrate Org-style and syntax-aware code providers
+   incrementally as their mode structure becomes available.
+3. Verify nested hide/show/cycling, folded cursor/mouse/scroll behavior, search
+   reveal/cancel, edits and undo near boundaries, and split/frame/history policy.
+   Confirm visibility-only operations preserve text, dirty state and undo history,
+   and contextual Tab leaves unrelated editing/prompts/terminals working.
+4. Run isolated GUI checks with real Git refreshes and text buffers; include
+   large documents, empty/removed sections, Unicode and any chosen restore policy.
+
+*** Emacs references
+
+Emacs shares lower-level invisibility via text properties/overlays, but Org,
+Hideshow and Magit have distinct structure and interaction layers. Magit's
+magit-section package explicitly supports non-Git consumers. Reuse this
+separation of concerns, not an assumption that all three call one folding command.
+
+- [[https://www.gnu.org/software/emacs/manual/html_node/elisp/Invisible-Text.html][Emacs invisible text, cursor motion and search integration]]
+- [[https://orgmode.org/manual/Global-and-local-cycling.html][Org local/global visibility cycling]]
+- [[https://www.gnu.org/software/emacs/manual/html_node/emacs/Hideshow.html][Hideshow's mode-dependent code blocks]]
+- [[https://github.com/magit/magit/blob/main/lisp/magit-section.el][Magit-Section's reusable section model and visibility commands]]
+
+Related: [[file:25.org][#25 Git mode]], [[file:5.org][#5 mode/keymap extension policy]],
+[[file:12.org][#12 future terminal editor frontend]].

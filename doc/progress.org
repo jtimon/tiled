@@ -16,6 +16,12 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- Git status now omits empty sections instead of zero-count headings and
+  =(none)= placeholders; an unborn HEAD keeps its no-commit explanation without
+  an empty recent-commit heading. Both hosts, ASAN Git parser/model/real-repository
+  checks and the Xvfb status/refresh/session driver pass. [[file:../issues/open/73.org][#73]] tracks the requested
+  shared folding foundation, mode-specific sections and contextual Tab behavior.
+
 - [[file:diret.org][Diret, directly inspired by Emacs' Dired]], adds =C-x d= / =M-x diret=:
   prompt for a directory, move between entries and press Enter to enter a
   directory or open a file. ^ visits the parent, g refreshes and q returns.

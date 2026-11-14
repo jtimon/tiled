@@ -11,6 +11,7 @@
 *** [[./open/12.org][#12]] Add a tiled-cli interactive terminal host using mode cli
 *** [[./open/23.org][#23]] Make Tiled installation and runtime packaging multiplatform
 *** [[./open/25.org][#25]] Add a Magit/egg-style Git mode to Tiled
+*** [[./open/73.org][#73]] Add shared folding with mode-specific sections and contextual Tab
 ** Low
 *** [[./open/11.org][#11]] Provide Vim-style editing through a configurable preset
 * Backends
