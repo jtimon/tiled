@@ -1,0 +1,25 @@
+mode lib
+import("std/sys")
+import("../gen/terminal_api")
+import("runtime_paths")
+
+terminal_default_shell := proc() returns Str {
+    if host_os() == "windows" {
+        shell := get_env("COMSPEC"); if shell.len() > 0 { return shell }
+        return "cmd.exe"
+    }
+    shell := get_env("SHELL"); if shell.len() > 0 { return shell }
+    return "/bin/sh"
+}
+
+// Borrow the host-owned session for setup only. The host chooses its cwd and
+// retains start/failure/close ownership; configuring never clones or starts it.
+terminal_prepare_session := proc(session: TerminalSession, directory: Str, one_shot: Bool = false, command: Str = "") {
+    session.set_directory(directory)
+    database := tiled_terminfo_path()
+    if database.len() > 0 { session.set_profile("tilminal", database) }
+    if one_shot {
+        if host_os() == "windows" { session.arg("/C") } else { session.arg("-c") }
+        session.arg(command)
+    } else if host_os() != "windows" { session.arg("-i") }
+}

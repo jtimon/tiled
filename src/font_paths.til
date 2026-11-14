@@ -1,0 +1,14 @@
+mode lib
+import("std/sys")
+
+// Font selection is shared; atlas loading, validation/reload and GPU lifetimes
+// remain with each GUI host. Explicit paths do not require fontconfig.
+monospace_font_path := proc(configured: Str) returns Str {
+    if configured.len() > 0 { return configured.clone() }
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace")
+    query.capture_out()
+    if query.run() != 0 { panic("could not resolve the monospace font; install fontconfig or set config.font_path") }
+    path := query.out()
+    if path.len() == 0 { panic("fontconfig found no monospace font") }
+    return path
+}

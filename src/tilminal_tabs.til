@@ -1,7 +1,6 @@
 mode lib
-import("std/sys")
 import("../gen/terminal_api")
-import("runtime_paths")
+import("terminal_launch")
 import("tabs")
 import("tilminal_session")
 import("terminal_snapshot")
@@ -30,13 +29,7 @@ namespace:
         mut directory := record.directory.clone()
         if directory.len() == 0 { directory = get_cwd_str() }
         else if !File.is_dir(directory) { directory = get_cwd_str(); tabs.notice = "saved cwd unavailable, using launch directory" }
-        entry.terminal.session.set_directory(directory)
-        database := tiled_terminfo_path()
-        if database.len() > 0 { entry.terminal.session.set_profile("tilminal", database) }
-        if one_shot {
-            if host_os() == "windows" { entry.terminal.session.arg("/C") } else { entry.terminal.session.arg("-c") }
-            entry.terminal.session.arg(command)
-        } else if host_os() != "windows" { entry.terminal.session.arg("-i") }
+        terminal_prepare_session(entry.terminal.session, directory, one_shot, command)
         entry.terminal.resize(columns, rows)
         if restored {
             terminal_restore_text(entry.terminal.screen, record.output)

@@ -30,8 +30,7 @@ tabs continue pumping output. Closing a tab ends its child; closing the window
 ends all its tabs. Embedded terminals are shared buffers that can appear in
 several Tiled layout tabs; closing a layout does not terminate its shell.
 
-Standalone tilminal [[file:sessions.org][saves workspace/output checkpoints by default]];
-Tiled requires an explicit opt-in through =~/.config/tiled/init.til=. Standalone
+Both standalone tilminal and Tiled [[file:sessions.org][save workspace/output checkpoints by default]]. Standalone
 restoration starts a fresh shell in the last known directory; embedded
 terminals restore as labelled output buffers. Neither reattaches running jobs.
 Use =--session NAME=, =--fresh= or =--no-session= to control persistence.
@@ -48,6 +47,21 @@ than each individual cell. Font metrics also determine PTY rows/columns, input
 hit-testing and tilminal's command prompt geometry.
 Neither the imports nor the default font path need a Til source checkout, and
 launching from =bin/= works without changing the shell's cwd.
+
+*** Shared host startup helpers
+
+=src/terminal_launch.til= centralizes default shell selection and session setup
+for both standalone and embedded terminals: the terminfo profile, chosen cwd,
+interactive shell flags and standalone one-shot command arguments. It configures
+a borrowed host-owned session before startup. Tilminal chooses active-tab/restored
+cwd policy; Tiled chooses its embedded-buffer cwd policy. Each host retains its
+own startup-error handling and explicit session/view teardown.
+
+=src/font_paths.til= supplies the common explicit-font-path / =fc-match monospace=
+lookup. Each host still owns its font atlases, renderer caches and live font
+replacement. The terminal parser/screen library, input/clipboard helpers,
+non-owning tab ordering and tab-bar adapter are also shared; this does not make
+terminal-session tabs and editor window-layout tabs the same resource type.
 
 ** Scrollback
 

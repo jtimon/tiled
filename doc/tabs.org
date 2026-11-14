@@ -111,6 +111,14 @@ Its [[file:tilminal-config.org][interpreted init]] publishes =tabs_visible= thro
 current init/reload visibility wins over saved UI flags. These are terminal tabs, separate from
 Tiled's Emacs-style layout tabs.
 
+xfce-terminal is the basic interaction reference: each window/application owns
+its own terminal-tab collection, with one terminal session per tab. These are
+not entries in a global list of editor buffers that can be opened in several
+views. Tiled and tilminal share tab ordering, bar hit testing/drawing and default
+desktop shortcuts, plus shell/profile setup through =src/terminal_launch.til=.
+Their resource ownership and close behavior remain host-specific. Later
+tmux/Ghostty-style session/workspace features are tracked in [[file:../issues/open/7.org][#7]] and [[file:../issues/open/8.org][#8]].
+
 Hidden terminals keep pumping output and retain their last size. New tabs use
 the active shell's last known cwd when available. Closing a terminal tab
 terminates/reaps its child; closing the last exits. Window close saves the

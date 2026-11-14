@@ -4,6 +4,18 @@
 
 *** Progress
 
+Both hosts now use =src/terminal_launch.til= for default-shell selection,
+terminfo profile/cwd configuration and interactive/one-shot shell arguments, and
+=src/font_paths.til= for explicit/default monospace lookup. The helpers borrow
+host-owned resources; tab ordering/bar rendering/input were already shared.
+Tiled keeps Emacs layout tabs over shared buffers, while tilminal keeps window-
+local owned terminal-session tabs following the xfce-terminal baseline. Native
+font/view/PTY lifetimes and host-specific cwd/error/close policies remain explicit.
+Both hosts, ASAN tabs/editor-terminal/tilminal-init models, real tab and embedded
+terminal GUIs, and both relocated applications pass. Existing GUI fixtures were
+updated for theme-derived tab accents/render completion and private screenshot
+cwd isolation. Logs: =tmp/shared_host_*.log=. No repository split is implied.
+
 The terminal now has host-owned session/screen/input state with separate
 =pump=, =resize= and =event= operations. The renderer accepts a screen and
 viewport and owns only graphics resources. Standalone tilminal and the editor

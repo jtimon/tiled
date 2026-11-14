@@ -1,6 +1,5 @@
 mode lib
 
-import("std/sys")
 import("editor_model")
 import("window_input")
 import("window_layout")
@@ -24,6 +23,7 @@ import("editor_reload_fonts")
 import("editor_frame_host")
 import("editor_line_editing")
 import("editor_scroll_view")
+import("font_paths")
 
 link_c("editor_save.c")
 editor_write_file := ext_proc(path: I8, text: I8, shallow length: UPtr) returns shallow I32 {}
@@ -32,15 +32,7 @@ editor_write_error := ext_proc(shallow error: I32) returns ref I8 {}
 realpath_str := ext_proc(path: Str) returns Str {}
 
 editor_font_path := proc(config: TiledConfig) returns Str {
-    if config.font_path.len() > 0 { return config.font_path.clone() }
-    query := Cmd.new("fc-match", "--format=%{file}", "monospace")
-    query.capture_out()
-    if query.run() != 0 {
-        panic("could not resolve the monospace font; install fontconfig or set config.font_path")
-    }
-    path := query.out()
-    if path.len() == 0 { panic("fontconfig found no monospace font") }
-    return path
+    return monospace_font_path(config.font_path)
 }
 
 editor_text_width := func(font: Font, text: Str, size: I32, tab_width: I32 = 4) returns I32 {

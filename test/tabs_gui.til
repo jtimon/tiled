@@ -3,15 +3,26 @@ import("terminal_gui_helpers")
 import("config_helpers")
 import("../src/editor_session")
 import("../src/tilminal_session")
+import("../src/theme")
+
+priv mut tab_accent: UPtr = 0
 
 mx := proc(display: Dynamic, name: Str) { send(display, 65513, 1); tap(display, 120); send(display, 65513, 0); type_text(display, name); sleep_ms(200) }
 tab_key := proc(display: Dynamic, key: UPtr) { chord(display, 120); tap(display, 116); tap(display, key) }
 bar_present := proc(display: Dynamic, window: UPtr) returns Bool {
     ref image : Dynamic = XGetImage(display, window, 0, 32, 1000, 1, 16777215, 2)
     assert(!is_null(image)); mut count : I64 = 0
-    for x in 0..1000 { if XGetPixel(image, x.to_i32(), 0).band(16777215) == 0xFFC800 { count++ } }
+    for x in 0..1000 { if XGetPixel(image, x.to_i32(), 0).band(16777215) == tab_accent { count++ } }
     // A document caret can share this color; the bar has a wide underline.
     XDestroyImage(image); return count > 32
+}
+wait_bar := proc(app: Cmd, pid: I64, display: Dynamic, window: UPtr, visible: Bool) {
+    for _ in 0..200 {
+        if app.poll() { break }
+        if bar_present(display, window) == visible { return }
+        sleep_ms(50)
+    }
+    require(app, pid, false, format("tab bar did not reach visibility ", visible.to_str()))
 }
 workspace := proc(app: Cmd, pid: I64, path: Str, tabs: USize, views: USize, buffers: USize, mode: Bool, name: Str = "") returns EditorCheckpoint {
     for _ in 0..200 {
@@ -38,7 +49,7 @@ no_view_bars := proc(display: Dynamic, window: UPtr, mut saved: EditorCheckpoint
     for index : USize in saved.editor.views() {
         ref rect : EditorRect = saved.editor.nodes[index].rect
         ref image : Dynamic = XGetImage(display, window, rect.x + 100, rect.y + 32, 1, 1, 16777215, 2)
-        assert(!is_null(image)); assert(XGetPixel(image, 0, 0).band(16777215) != 0xFFC800); XDestroyImage(image)
+        assert(!is_null(image)); assert(XGetPixel(image, 0, 0).band(16777215) != tab_accent); XDestroyImage(image)
     }
 }
 
@@ -80,6 +91,9 @@ main := proc() {
     root := get_cwd_str()
     home := format(root, "/tmp/tabs-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
     query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked(); font := query.out()
+    mut theme_error := ""; palette := configured_theme(tiled_sdk_path(), "", "", theme_error); assert(theme_error.len() == 0)
+    cursor := palette.color("cursor")
+    tab_accent = cursor.r.cast(UPtr) * 65536 + cursor.g.cast(UPtr) * 256 + cursor.b.cast(UPtr)
     configure_editor(home, font, false)
     fixture_tilminal_init(home, "mode lib\ninit := proc() { mut c := tilminal_options(); c.session.interval_ms = 100; tilminal_configure(c) }\n")
     display_name := get_env("DISPLAY"); ref display : Dynamic = XOpenDisplay(display_name.c_str)
@@ -89,12 +103,12 @@ main := proc() {
     path := format(home, "/.config/tiled/sessions/tabs.session")
     window := wait_window(app, pid, "Tiled - one.txt"); focus(display, window)
     XMoveResizeWindow(display, window, 0, 0, 1000, 700); XFlush(display); sleep_ms(150)
-    workspace(app, pid, path, 1, 1, 1, false); require(app, pid, !bar_present(display, window), "bar unexpectedly visible by default")
+    workspace(app, pid, path, 1, 1, 1, false); wait_bar(app, pid, display, window, false)
     mx(display, "split-below"); workspace(app, pid, path, 1, 2, 1, false)
     mx(display, "new-draft"); type_keys(display, "DRAFT"); wait_text(app, pid, path, "DRAFT")
     mx(display, "tab-rename"); type_text(display, "Split layout"); workspace(app, pid, path, 1, 2, 2, false, "Split layout")
     tab_key(display, 50) // C-x t 2: current buffer in one new window, not a new buffer.
-    workspace(app, pid, path, 2, 1, 2, true); sleep_ms(100); assert(bar_present(display, window))
+    workspace(app, pid, path, 2, 1, 2, true); wait_bar(app, pid, display, window, true)
     type_keys(display, "!"); wait_text(app, pid, path, "DRAFT!")
     tab_key(display, 110); workspace(app, pid, path, 3, 1, 2, true) // Duplicate layout, still shared buffers.
     tab_key(display, 48); workspace(app, pid, path, 2, 1, 2, true)
@@ -114,22 +128,22 @@ main := proc() {
     tab_key(display, 110); workspace(app, pid, path, 2, 1, 3, true)
     mx(display, "split-below"); mx(display, "tab-rename"); type_text(display, "Restored split")
     workspace(app, pid, path, 2, 2, 3, true, "Restored split")
-    mx(display, "hide-tabs"); workspace(app, pid, path, 2, 2, 3, false); assert(!bar_present(display, window))
+    mx(display, "hide-tabs"); workspace(app, pid, path, 2, 2, 3, false); wait_bar(app, pid, display, window, false)
     tab_key(display, 111); workspace(app, pid, path, 2, 1, 3, false, "Single layout")
-    mx(display, "tab-bar-mode"); workspace(app, pid, path, 2, 1, 3, true); assert(bar_present(display, window))
-    mx(display, "tab-bar-mode"); workspace(app, pid, path, 2, 1, 3, false); assert(!bar_present(display, window))
-    configure_editor(home, font, true, 1); mx(display, "reload-config"); workspace(app, pid, path, 2, 1, 3, true); assert(bar_present(display, window))
-    configure_editor(home, font, true, -2); mx(display, "reload-config"); sleep_ms(200); assert(!bar_present(display, window))
-    tab_key(display, 50); workspace(app, pid, path, 3, 1, 3, true); assert(!bar_present(display, window))
+    mx(display, "tab-bar-mode"); workspace(app, pid, path, 2, 1, 3, true); wait_bar(app, pid, display, window, true)
+    mx(display, "tab-bar-mode"); workspace(app, pid, path, 2, 1, 3, false); wait_bar(app, pid, display, window, false)
+    configure_editor(home, font, true, 1); mx(display, "reload-config"); workspace(app, pid, path, 2, 1, 3, true); wait_bar(app, pid, display, window, true)
+    configure_editor(home, font, true, -2); mx(display, "reload-config"); wait_bar(app, pid, display, window, false)
+    tab_key(display, 50); workspace(app, pid, path, 3, 1, 3, true); wait_bar(app, pid, display, window, false)
     tab_key(display, 48); workspace(app, pid, path, 2, 1, 3, true, "Single layout")
-    configure_editor(home, font, false); mx(display, "reload-config"); workspace(app, pid, path, 2, 1, 3, false); assert(!bar_present(display, window))
+    configure_editor(home, font, false); mx(display, "reload-config"); workspace(app, pid, path, 2, 1, 3, false); wait_bar(app, pid, display, window, false)
     // Save visible mode while init says off: restart must honor init, not stale UI state.
     mx(display, "tab-bar-mode"); workspace(app, pid, path, 2, 1, 3, true)
     request_close(display, window); sleep_ms(150); type_text(display, "keep"); sleep_ms(100); type_text(display, "terminate"); finished(app, pid)
     saved := EditorCheckpoint.decode(File.readfile(path)); assert(saved.error == "" && saved.editor.tab_order.items.len() == 2 && saved.editor.tabs_visible)
     again := launch(home, "tiled"); again_pid := again.start()
     again_window := wait_window(again, again_pid, "Tiled - *draft*"); focus(display, again_window)
-    workspace(again, again_pid, path, 2, 1, 3, false, "Single layout"); assert(!bar_present(display, again_window))
+    workspace(again, again_pid, path, 2, 1, 3, false, "Single layout"); wait_bar(again, again_pid, display, again_window, false)
     mx(display, "tab-switch"); type_text(display, "Restored split"); workspace(again, again_pid, path, 2, 2, 3, false, "Restored split")
     mx(display, "tab-bar-mode"); workspace(again, again_pid, path, 2, 2, 3, true)
     chord(display, 65365, true) // Reorder the whole frame tab.

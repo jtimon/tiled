@@ -107,6 +107,13 @@ and the same tab-bar adapter. Editor layout-tab groups belong to frames, not buf
 Session records translate their references to stable IDs, while native process
 handles remain host-owned. See [[file:tabs.org][tabs and their lifecycle]].
 
+The hosts also share [[file:../src/terminal_launch.til][terminal launch preparation]]: default shell selection,
+the executable-relative terminfo profile and interactive/one-shot shell arguments.
+This helper borrows an existing session for configuration. The host chooses its
+cwd and owns startup, failure handling, pumping, resizing and termination.
+[[file:../src/font_paths.til][Monospace font-path resolution]] is shared as well; native/GPU font loading and
+replacement remain with each host's resource owners.
+
 - Application: an ordinary OS window under the user's existing desktop,
   containing Tiled's own views. This is where the current editor starts.
 - Window manager: on X11, Tiled manages application windows on an existing

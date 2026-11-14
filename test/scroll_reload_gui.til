@@ -28,6 +28,7 @@ rail_pixel := proc(display: Dynamic, window: UPtr, y: I32) returns UPtr {
 }
 main := proc(args: ..Str) {
     mut binary := "./bin/tiled"; if args.len() > 0 { binary = args[0].clone() }
+    if !File.is_absolute(binary) { binary = format(get_cwd_str(), "/", binary) }
     home := format(get_cwd_str(), "/tmp/scroll-reload-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
     report := format(home, "/report"); path := format(home, "/scroll.txt")
     mut text := Str.with_capacity(1024)
@@ -37,8 +38,9 @@ main := proc(args: ..Str) {
     File.writefile(path, text)
     query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked(); font := query.out()
     configure(home, report, font, "A", true, 1)
-    app := Cmd.new(binary, path); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "")
-    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout(); pid := app.start(); window := wait_window(app, pid, "Tiled - scroll.txt")
+    // Raylib's F12 screenshot side effect belongs with this private fixture.
+    app := Cmd.new(binary, path); app.cwd(home).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "")
+    app.stdout_to(format(get_cwd_str(), "/tmp/terminal-gui-app.log")).stderr_to_stdout(); pid := app.start(); window := wait_window(app, pid, "Tiled - scroll.txt")
     display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str)
     XMoveResizeWindow(display, window, 0, 0, 600, 420); XSetInputFocus(display, window, 2, 0); XFlush(display); sleep_ms(150)
     assert(rail_pixel(display, window, 20) == 0x969896)

@@ -1,6 +1,5 @@
 mode lib
 
-import("std/sys")
 import("../lib/libterminal/view")
 import("../gen/terminal_api")
 import("window_input")
@@ -14,6 +13,7 @@ import("tilminal_tabs")
 import("tab_bar")
 import("tilminal_config")
 import("tilminal_reload")
+import("font_paths")
 
 tilminal_invoke := proc(commands: TilminalCommands, mut tabs: TilminalTabs, name: Str) returns Bool {
     ref mut entry : TerminalTab = tabs.slots[tabs.current]
@@ -35,13 +35,7 @@ tilminal_mouse := proc(mut tabs: TilminalTabs, view: TerminalView, top: I64, wid
 // Use the same system monospace selection as Tiled. No font path depends on
 // a Til source checkout, the executable's directory, or the shell's cwd.
 tilminal_font_path := proc(config: TilminalConfig) returns Str {
-    if config.font_path.len() > 0 { return config.font_path.clone() }
-    query := Cmd.new("fc-match", "--format=%{file}", "monospace")
-    query.capture_out()
-    if query.run() != 0 { panic("cannot resolve terminal font; install fontconfig") }
-    path := query.out()
-    if path.len() == 0 { panic("fontconfig found no monospace font") }
-    return path
+    return monospace_font_path(config.font_path)
 }
 
 start_tilminal := proc(config: TilminalConfig, args: ..Str) {
@@ -56,12 +50,7 @@ start_tilminal_configured := proc(mut config: TilminalConfig, mut guests: Tilmin
     // One-shot invocations must not overwrite the interactive default session.
     if options.has_operand && options.name.len() == 0 { settings.enabled = false }
     mut session := SessionStore.new("tilminal", settings, options)
-    mut shell := get_env("SHELL")
-    windows := host_os() == "windows"
-    if windows {
-        shell = get_env("COMSPEC")
-        if shell.len() == 0 { shell = "cmd.exe" }
-    } else if shell.len() == 0 { shell = "/bin/sh" }
+    shell := terminal_default_shell()
     workspace := tilminal_load_session(session)
     mut initial_tabs := TilminalTabs(visible = config.tabs_visible)
     if workspace.loaded {

@@ -16,6 +16,15 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- Tiled/tilminal share default-shell selection, terminal profile/argument setup
+  and monospace font-path resolution through =terminal_launch.til= and
+  =font_paths.til=. Hosts retain their cwd/resource/close policies: Emacs-style
+  layout tabs in Tiled and xfce-terminal-style owned session tabs in tilminal.
+  Both hosts, ASAN tab/lifecycle/init models, real tab/embedded-terminal GUIs and
+  relocated applications pass. The tab GUI probe now uses the theme's actual
+  accent and waits for rendered visibility; scroll fixtures keep screenshot
+  artifacts under their private =tmp/= cwd.
+
 - Git status's recent log shows highlighted local/remote/tag ref labels next to
   each hash, before the date/subject/author, including =HEAD -> master= and
   =origin/master= on their matching displayed commits. Queries explicitly request
