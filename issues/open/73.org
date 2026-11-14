@@ -76,4 +76,4 @@ separation of concerns, not an assumption that all three call one folding comman
 - [[https://github.com/magit/magit/blob/main/lisp/magit-section.el][Magit-Section's reusable section model and visibility commands]]
 
 Related: [[file:25.org][#25 Git mode]], [[file:5.org][#5 mode/keymap extension policy]],
-[[file:12.org][#12 future terminal editor frontend]].
+[[file:74.org][#74 ongoing Org-mode support]], [[file:12.org][#12 future terminal editor frontend]].

@@ -1,0 +1,61 @@
+# priority: medium
+# category: features
+** OPEN #74 Develop Org-mode support incrementally (ongoing)
+
+*** Purpose and ongoing scope
+
+Build useful Org-style document editing in Tiled, inspired by Emacs Org mode.
+This is an ongoing umbrella, not a promise of complete Org compatibility or a
+single implementation task. Deliver small, independently useful slices and
+record their behavior, limitations and verification here. Completing the first
+slice does not close this issue; full parity may never be reached.
+
+Start with the basics needed to navigate and edit this repository's existing
+plain-text .org documentation and issues. Preserve the file format and normal
+text editing; richer workflows can grow from that foundation when needed.
+
+*** First milestones: outline editing
+
+1. Recognize .org buffers and heading levels; provide basic heading highlighting.
+   Distinguish real headings from heading-like text inside source/example blocks.
+   Opening a document must not normalize or rewrite its contents.
+2. Add named commands for next/previous heading and parent-heading navigation.
+   Handle nested, skipped-level and empty headings, Unicode and end-of-buffer.
+3. Add local heading/subtree folding through [[file:73.org][#73's shared folding foundation]],
+   with contextual Tab and documented global/Shift-Tab behavior. Preserve normal
+   indentation/completion where cycling does not apply; folding is visibility,
+   not a document edit.
+4. Add inserting headings, promoting/demoting headings or whole subtrees, and
+   moving subtrees up/down. Preserve bodies and nested structure; each structural
+   editing command should be one meaningful undo step across shared views.
+
+Implement these in stages rather than waiting for all four to be ready. Heading
+recognition and navigation can be useful before folding and structural editing
+are complete. Use the existing command/keymap/configuration and buffer/view APIs.
+
+*** Later directions, chosen as needed
+
+- Everyday writing: lists, checkboxes, links, emphasis and source-block editing.
+- Tasks and metadata: TODO states, tags, properties, timestamps, deadlines and
+  scheduling.
+- Personal workflow: capture, refile, agenda views and clocking.
+- Tables and formulas, export, literate programming and Babel-style execution.
+
+These are roadmap topics, not prerequisites for the initial outline mode or a
+commitment to implement every Emacs Org feature. Define compatibility and
+interaction expectations for each slice before adding it.
+
+*** Verification and progress
+
+For each implemented slice, record its commands/default bindings, supported
+syntax and remaining limits. Exercise real repository-style documents and
+fixtures with nested headings, source/example blocks, blank lines and Unicode.
+Verify ordinary editing, undo, shared-buffer split/frame views and file saving
+continue to preserve document contents. Folding/search/scroll behavior should
+reuse #73's acceptance checks rather than create a separate visibility engine.
+
+No Org-mode implementation is claimed by creating this tracker.
+
+Related: [[file:73.org][#73 shared folding]], [[file:5.org][#5 mode/keymap extension policy]],
+[[file:1.org][#1 integrated editor environment]].
+Reference: [[https://orgmode.org/manual/][The Org Manual]].
