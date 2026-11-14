@@ -1,0 +1,42 @@
+# priority: medium
+# category: features
+** OPEN #75 Add an optional Open file toolbar backed by open-file-dialog
+
+*** Plan
+
+Provide an optional bar at the top of Tiled with an Open file button. Dispatch
+the existing =open-file-dialog= named command, using Til mode gui's
+tinyfiledialogs picker through the current adapter. This is a small toolbar
+milestone, distinct from [[file:10.org][#10's full menu bar]].
+
+The maintainer requested planning only for now. Keep the current C-x C-f native
+picker binding while the minibuffer file-finding/completion workflow is developed.
+The toolbar can be delivered independently of that eventual binding transition.
+
+*** Implementation outline
+
+- Use the existing named-command executor, so toolbar invocation behaves like
+  M-x open-file-dialog and respects the focused buffer/context. Do not simulate
+  a keybinding or implement a second picker/open-file path.
+- Add a configuration visibility option and a discoverable toggle command
+  (for example, =tool-bar-mode=). Choose/document initial visibility during
+  implementation. Mirror the option through native and interpreted startup
+  settings and validated live configuration reload.
+- Account for the toolbar in each frame's content geometry, with the existing
+  layout-tab bar arranged separately below it. Drawing, pane/mouse hit testing,
+  minimum window size and scrolling must agree about the reserved height.
+- Preserve prompt/exit-confirmation input isolation, focused pane selection,
+  unsaved edits and terminal state. Hiding the bar leaves the command accessible.
+- Retain the tinyfiledialogs credits in [[file:../../doc/file-dialogs.org][the native-dialog documentation]].
+
+*** Acceptance
+
+Use private GUI fixtures to exercise pointer invocation and cancellation,
+opening the selected file exactly once, contextual initial directories,
+visibility/configuration/reload, small windows, splits, layout tabs and multiple
+frames. Confirm toolbar clicks do not edit text or leak input to a prompt or
+terminal. Rebuild both hosts and verify the relocated application as appropriate.
+
+Related: [[file:76.org][#76 file finding and binding transition]],
+[[file:77.org][#77 independent minibuffer completion]], [[file:10.org][#10 optional menus]],
+[[file:5.org][#5 commands/keymaps]].

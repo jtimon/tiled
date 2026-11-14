@@ -1,0 +1,52 @@
+# priority: medium
+# category: features
+** OPEN #76 Add Emacs-style find-file with a completion-gated binding transition
+
+*** Goal and rollout decision
+
+Develop a =find-file= minibuffer workflow for typing file paths and navigating
+directories, then eventually give C-x C-f its familiar Emacs role. The native
+picker remains a distinct =open-file-dialog= command, also available through
+[[file:75.org][#75's optional Open file toolbar]].
+
+The maintainer stopped the proposed implementation and requested issues/plans
+instead. Keep C-x C-f bound to open-file-dialog until minibuffer file finding
+has useful directory navigation AND usable path completion. A plain no-completion
+prototype may be developed under an explicit command, but must not replace the
+working default picker binding. [[file:77.org][#77 minibuffer completion]] is an independent
+feature/dependency.
+
+*** Basic file-finding plan
+
+- Suggest the focused file/image directory, Diret directory, Git worktree or
+  terminal's live cwd; an unnamed buffer falls back to the launch cwd. Opening
+  files must not change the application's working directory.
+- Accept literal absolute/relative paths, parent-directory components and home
+  paths. Enter on a directory opens/reuses Diret so its existing entry navigation,
+  parent navigation and Enter file visits remain available.
+- Enter on a file reuses an already-open buffer, including unsaved text/undo, or
+  reads it through the checked regular-file reader. Treat missing/unreadable/
+  changing/non-regular paths as recoverable errors, not application termination.
+- Define new-file behavior: prepare an editable buffer for a valid new filename
+  without creating/truncating anything on disk until save. Report an unavailable
+  parent directory without silently creating a directory tree.
+- Reuse file visitation and path-resolution behavior between the minibuffer,
+  Diret and native picker where appropriate. Preserve raw path identity and
+  Unicode/spaced filenames; presentation is not an authoritative path parser.
+- Cancellation and failed visits preserve the current buffer, point, selection,
+  split/frame layout and unsaved edits. Prompts retain normal input isolation.
+- Integrate the independent path-completion provider before switching C-x C-f.
+  Keep explicit native-picker access and document the new binding/command roles
+  when that transition is actually ready.
+
+*** Acceptance and remaining choices
+
+Verify typed file/directory/parent/home paths, new buffers and later save,
+existing unsaved buffers, Unicode/spaces, errors and cancellation. Check real
+keyboard operation from text/image/Diret/Git/terminal contexts, shared buffers,
+multiple views and relocated runtime behavior. The binding transition requires
+working path completion and its cancellation/error checks, not full fuzzy
+matching or parity with an Emacs completion package.
+
+Related: [[file:75.org][#75 optional toolbar]], [[file:13.org][#13 Emacs interaction choices]],
+[[file:12.org][#12 future terminal editor frontend]], [[file:5.org][#5 commands/keymaps]].

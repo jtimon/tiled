@@ -1,0 +1,56 @@
+# priority: medium
+# category: features
+** OPEN #77 Add reusable minibuffer completion with filesystem path support
+
+*** Goal
+
+Develop minibuffer completion as an independent capability, reusable by file
+finding, directory prompts, command discovery, buffer selection and future
+prompts. The existing Minibuffer already filters static choices and completes
+the selected choice on Tab; filesystem-aware completion and a reusable provider
+contract are the new work here.
+
+The maintainer wants to keep C-x C-f using the native open-file dialog until
+[[file:76.org][#76's minibuffer file finder]] has usable path completion and directory navigation.
+That transition depends on a useful basic path-completion slice, not completion
+of every feature in this issue. Planning only has been requested so far.
+
+*** First slice: predictable path completion
+
+- Complete the current path component against the relevant directory, preserving
+  an explicit base directory and typed absolute/relative/home/parent semantics.
+- Start with straightforward prefix completion, explicit Tab/choice navigation
+  and clear candidate presentation. No fuzzy matcher or automatic popup is
+  required to make the first file-finding workflow usable.
+- Distinguish files/directories and support entering a directory and completing
+  its next component. Preserve the typed prefix and any text after the cursor;
+  no match or multiple matches must not silently select an unrelated file.
+- Keep candidate identity separate from escaped display text. Handle Unicode,
+  spaces, hidden entries and raw filesystem names without shell-string queries.
+- Return recoverable directory/read errors; bound candidate work and keep input
+  responsive. Completion is filesystem discovery, not opening or modifying files.
+
+*** Shared completion architecture and later refinements
+
+Separate candidate providers, matching policy, prompt editing/acceptance and
+rendering. Preserve query/selection by stable identity when a provider refreshes;
+define cancellation and stale-result handling if asynchronous providers are used.
+Reuse existing command/buffer choices rather than introducing a second unrelated
+completion widget. Both native configuration and live Til keymaps should be able
+to configure supported behavior through documented interfaces.
+
+Optional incremental filtering, richer/fuzzy matching, sorting, history and
+alternative presentation can follow. Emacs completion interfaces such as Ido,
+Fido/icomplete and completion packages are interaction references, not a required
+package clone or a decision about which one the maintainer currently uses.
+
+*** Acceptance
+
+Verify unique/ambiguous/no-match completion, middle-of-input edits, directory
+descent/ascent, hidden/Unicode/spaced names, failures, cancellation and stable
+selection after refresh. Check command/buffer completion remains usable and
+minibuffer keys cannot leak into document edits or terminal input. Exercise
+file-finding integration with #76 before enabling its C-x C-f binding transition.
+
+Related: [[file:76.org][#76 file finding and binding readiness]], [[file:5.org][#5 command/keymap extension]],
+[[file:12.org][#12 future terminal editor frontend]].
