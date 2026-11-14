@@ -59,6 +59,9 @@ for entries, and q to return. See [[file:doc/git.org][Git mode]].
 
 =C-x C-f= runs =open-file-dialog=, the native file picker provided through Til by
 Guillaume Vareille's tinyfiledialogs. See [[file:doc/file-dialogs.org][file dialogs and credits]].
+=C-x d= or =M-x diret= opens [[file:doc/diret.org][Diret, directly inspired by Emacs' Dired]]:
+move between entries and press Enter to visit a file or directory; ^ goes to
+the parent, g refreshes and q returns to the previous buffer.
 
 For a relocatable Linux installation, use
 =./make.til install --prefix="$HOME/.local/opt/tiled"= with a fresh application
@@ -80,6 +83,7 @@ runtime/SDK and separate host configuration. See [[file:doc/install.org][install
 - [[file:doc/architecture.org][Buffers, windows, frames and desktop hosting]]
 - [[file:doc/keybindings.org][Commands, configurable keymaps and future extensions]]
 - [[file:doc/file-dialogs.org][Native file dialogs, tinyfiledialogs credits and the Emacs connection]]
+- [[file:doc/diret.org][Diret directory browsing and file visits]]
 - [[file:doc/themes-and-file-modes.org][Compatible themes, file modes and initial Til highlighting]]
 - [[file:doc/editing.org][Word/paragraph movement, line/word kills and shared kill-ring yank/pop]]
 - [[file:doc/unicode.org][Unicode input, grapheme editing and rendering]]

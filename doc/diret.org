@@ -1,0 +1,88 @@
+* Diret
+
+Diret, directly inspired by Emacs' Dired.
+
+[[file:keybindings.org][Commands/keymaps]] | [[file:file-dialogs.org][Native file dialogs]] | [[file:sessions.org][Sessions]]
+
+** Basic directory browsing
+
+=C-x d= or =M-x diret= prompts for a directory in the minibuffer. Press Enter
+to use the suggested directory, or edit the path first. The suggestion follows
+the focused file/image, Diret directory, Git working tree or terminal's live cwd;
+an unnamed draft uses the application's launch cwd. Relative input is resolved
+against the suggested directory; =~= and =~/= use HOME. C-g/Escape cancels.
+There is no filename completion in this initial directory prompt.
+
+The listing is an ordinary shared editor buffer with a local =diret= keymap.
+There is one reusable buffer per resolved directory. Directories appear first,
+then files, sorted by raw name bytes within each group; hidden names are included.
+=d= and a trailing slash identify directories, and =../= visits the parent.
+Each view retains its own cursor/scroll state.
+
+| Key | Named command | Action |
+|-----+---------------+--------|
+| Enter | diret-visit | Enter the directory or open the file at point |
+| ^ | diret-up | Open the parent directory |
+| n / Down / C-n | diret-next | Next entry |
+| p / Up / C-p | diret-previous | Previous entry |
+| g | diret-refresh | Reread this directory |
+| q / Escape | diret-quit | Return to the previous buffer |
+
+The first child is selected when a new listing opens; an empty directory selects
+=../=. Enter follows directory symlinks. File visits reuse an already-open buffer,
+preserving its unsaved text and undo history; new visits use the checked regular-
+file reader. Missing/broken entries, devices/FIFOs and read errors produce a
+notice while preserving the directory view. Directories and files are not
+modified by these operations.
+
+=C-x C-f= continues to invoke =open-file-dialog=, including from Diret, where the
+native picker starts in the listed directory. Other buffer/split/frame/layout,
+copy/search, text zoom, wheel and scroll-bar controls remain available. Example
+personal bindings:
+
+#+begin_src til
+tiled_bind("global", "C-x d", "diret")
+tiled_bind("diret", "g", "diret-refresh")
+#+end_src
+
+This first slice implements navigation and file visits. Marking, copy/move/
+rename/delete operations and editable directory listings are future work.
+
+** Identity, refresh and restoration
+
+Directory names and entry identities retain their raw filesystem bytes. Display
+escapes backslashes, control characters, boundary spaces and invalid UTF-8;
+visiting uses the stored raw name, never a parsed display line or shell command.
+The existing bounded native directory reader returns NUL-framed names and
+recoverable errors. Diret accepts at most 10,000 entries; directory reads are
+synchronous in this initial implementation.
+
+Refresh keeps each view's selected raw entry name, including hidden view history.
+If the entry disappears, selection moves to a nearby remaining entry. Failed
+refresh keeps the previous listing and displays a notice. Generated text is
+read-only through normal editing/saving, undo, selected-text transforms and
+checked live-buffer writes. Listing publication creates no document undo edits.
+
+Workspaces containing Diret buffers use checkpoint version 7, storing their
+explicit =diret= resource kind, directory and read-only text snapshot. Decoding
+does not traverse the filesystem. A focused restored buffer refreshes its
+entries; failed reads keep the snapshot read-only, and g retries. Parsed entry
+and style caches are runtime-only. Normal workspaces remain version 5; Git-only
+workspaces remain version 6; tilminal remains version 2.
+
+** Verification
+
+#+begin_src sh
+./make.til
+til run --asan -o tmp/diret_model -c tmp/diret_model.c test/diret.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/diret_gui -c tmp/diret_gui.c test/diret_gui.til
+#+end_src
+
+The model checks real directories/files, Unicode/newline/invalid-byte names,
+hidden files, directory/broken links, FIFO rejection, existing unsaved buffers,
+read-only core/guest APIs, distinct live/hidden view anchors, prompt rollback,
+failed refresh and checkpoint round trips. The Xvfb driver checks real C-x d/
+M-x dispatch, Enter directory/file visits, parent/entry navigation, return/undo
+preservation, refresh, native-picker cancellation and session restoration using
+private configuration. =test/install_gui.til= also runs that driver against the
+relocated application after removing its private build/compiler/SDK inputs.

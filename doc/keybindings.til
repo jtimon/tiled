@@ -72,6 +72,7 @@ init := proc() {
     tiled.bind("editor", "M+x", "execute-command")
     tiled.bind("editor", "C+g", "cancel")
     tiled.bind("editor", "C+x C+f", "open-file-dialog")
+    tiled.bind("editor", "C+x d", "diret")
     tiled.bind("editor", "C+x C+s", "save-buffer")
     tiled.bind("editor", "C+x b", "switch-buffer")
     tiled.bind("editor", "C+x 2", "split-view", "horizontal")

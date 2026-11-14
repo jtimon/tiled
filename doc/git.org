@@ -77,9 +77,10 @@ working tree or start Git is reported without replacing the source buffer.
 Refresh failures retain prior entries with a diagnostic; a new/unborn branch
 shows that HEAD has no commit. There is no Git-specific persistent disk cache.
 
-Workspaces containing Git buffers use checkpoint version 6 to retain their
+Workspaces containing Git buffers use checkpoint version 6 (version 7 if
+[[file:diret.org][Diret buffers]] are also present) to retain their
 explicit read-only resource kind and working-tree root. Ordinary workspaces
-continue to use version 5. Versions 1–5 remain readable. Restored Git views show
+continue to use version 5. Versions 1–6 remain readable. Restored Git views show
 their saved snapshot and refresh when displayed. File rows are recovered by
 section/display text and commits by abbreviated object ID. Process handles,
 request generations and parsed status/log/style caches are runtime-only. The

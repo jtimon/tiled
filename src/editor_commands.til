@@ -5,6 +5,12 @@ import("emacs_defaults")
 
 EditorAction := proc(mut EditorState)
 EditorUserCommand := struct { name : Str; callback : EditorAction }
+editor_readonly_command := func(command: Str) returns Bool {
+    for name: Str in array(Str, "save-buffer", "newline", "indent", "dedent", "comment-toggle", "backspace", "delete", "cut", "kill-region", "kill-line", "kill-word", "backward-kill-word", "paste", "yank", "yank-pop", "undo", "redo", "undo-tree-visualize", "undo-branch-next", "undo-branch-previous") {
+        if command == name { return true }
+    }
+    return false
+}
 EditorCommands := struct {
     keys := Keymaps()
     callbacks := Vec(EditorUserCommand).new()
@@ -28,6 +34,13 @@ namespace:
         c.bind("git-log", "n", "git-next", true); c.bind("git-log", "p", "git-previous", true)
         c.bind("git-log", "Down", "git-next", true); c.bind("git-log", "Up", "git-previous", true)
         c.bind("git-log", "q", "git-quit"); c.bind("git-log", "Escape", "git-quit")
+        for name: Str in array(Str, "diret", "diret-visit", "diret-up", "diret-refresh", "diret-next", "diret-previous", "diret-quit") { c.keys.declare(name) }
+        c.bind("diret", "Enter", "diret-visit")
+        c.bind("diret", "^", "diret-up"); c.bind("diret", "S-6", "diret-up")
+        c.bind("diret", "g", "diret-refresh")
+        for key: Str in array(Str, "n", "Down", "C-n") { c.bind("diret", key, "diret-next", true) }
+        for key: Str in array(Str, "p", "Up", "C-p") { c.bind("diret", key, "diret-previous", true) }
+        c.bind("diret", "q", "diret-quit"); c.bind("diret", "Escape", "diret-quit")
         for name : Str in array(Str, "forward-word", "backward-word", "forward-paragraph", "backward-paragraph",
             "kill-line", "kill-word", "backward-kill-word", "kill-region", "yank", "yank-pop") { c.keys.declare(name) }
         c.bind("text", "C-Home", "beginning-of-buffer")

@@ -164,6 +164,8 @@ runtime adoption here applies to command registrations and bindings.
 - Incremental search: =isearch= then =minibuffer=, without text/global fallback.
   The search map binds =C-s=/=C-r= to repeat/change direction. It can be
   customized with =tiled_bind("isearch", ...)= independently of entry bindings.
+- Directory listings: =diret=, then =text=, then =global=. Local Enter visits
+  the entry; editing/saving the generated text is rejected. See [[file:diret.org][Diret]].
 - Zoom adjustment: =zoom-adjust= temporarily handles ~+~/~=~/~-~/~0~ after an
   Emacs keyboard zoom sequence. ~C-x C-+~/~C-x C-=~ enlarge, =C-x C--= shrinks,
   and =C-x C-0= resets. Ctrl+wheel uses the same contextual zoom
@@ -266,6 +268,12 @@ from Tiled text/image/terminal contexts; bars themselves only appear on long tex
 global binding. Navigation covers staged/unstaged/untracked file entries and the
 short log. Copy/search/zoom/scroll and workspace navigation remain available;
 generated status text cannot be edited or saved as a document.
+
+[[file:diret.org][Diret, directly inspired by Emacs' Dired]], starts with =C-x d= or =M-x diret=.
+Its local =diret= keymap binds Enter to =diret-visit=, ^ to =diret-up=,
+g to =diret-refresh=, n/Down/C-n and p/Up/C-p to =diret-next=/=diret-previous=,
+and q/Escape to =diret-quit=. The directory prompt accepts the suggested path
+with Enter. =C-x C-f= remains the separate native file-dialog command.
 
 - Both hosts: =execute-command=, =describe-key=, =session-save=, =copy=, =paste=, =cancel-selection=, =scroll-page-up=,
   =scroll-page-down=, =forward-key=, =ignore=, =cancel= and =quit=.

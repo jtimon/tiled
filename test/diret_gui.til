@@ -1,0 +1,89 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+import("../src/editor_session")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(90) }
+chord := proc(display: Dynamic, key: UPtr, modifier: UPtr = 65507) { send(display, modifier, 1); tap(display, key); send(display, modifier, 0); sleep_ms(90) }
+mx := proc(display: Dynamic, command: Str) { chord(display, 120, 65513); type_text(display, command); sleep_ms(150) }
+diret := proc(display: Dynamic) { chord(display, 120); tap(display, 100); tap(display, 65293) }
+DiretProbe := struct { point: USize = 0; text := "" }
+probe := proc(app: Cmd, pid: I64, display: Dynamic, report: Str, expected: Str) returns DiretProbe {
+    for _ in 0..100 {
+        File.remove(report); tap(display, 65481)
+        for _ in 0..40 { if File.exists(report) || app.poll() { break }; sleep_ms(25) }
+        require(app, pid, File.exists(report), "missing Diret GUI report")
+        value := File.readfile(report); end := value.find("\n"); assert(end >= 0)
+        point := value.substr(0, end.to_usize()).to_usize(); text := value.substr(end.to_usize() + 1, value.len() - end.to_usize() - 1).clone()
+        if text.contains(expected) { return DiretProbe(point = point, text = text) }
+        sleep_ms(50)
+    }
+    require(app, pid, false, format("Diret GUI did not show: ", expected)); return DiretProbe()
+}
+selected_line := func(value: DiretProbe) returns Str {
+    start := text_line_start(value.text, value.point); end := text_line_end(value.text, start)
+    return value.text.substr(start, end - start).clone()
+}
+launch := proc(binary: Str, home: Str, args: ..Str) returns Cmd {
+    app := Cmd.new(binary, ..args); app.env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "/usr/bin:/bin")
+    app.stdout_to("tmp/terminal-gui-app.log").stderr_to_stdout(); return app
+}
+main := proc(args: ..Str) {
+    mut binary := "./bin/tiled"; if args.len() > 0 { binary = args[0].clone() }
+    home := format(get_cwd_str(), "/tmp/diret-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+    root := format(home, "/directory é space"); child := format(root, "/child"); assert(mkdir_p(child) == 0)
+    path := format(root, "/source.txt"); File.writefile(path, "original\n")
+    File.writefile(format(root, "/alpha.txt"), "ALPHA"); File.writefile(format(child, "/inside.txt"), "INSIDE")
+    report := format(home, "/report")
+    font_query := Cmd.new("fc-match", "--format=%{file}", "monospace"); font_query.capture_out(); font_query.run_checked()
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\nimport(\"std/file\")\n",
+        "probe := proc() throws TiledBufferError { h := tiled_current_buffer()?; s := tiled_buffer_selection(h)?; File.writefile(", fixture_quote(report), ", format(s.start.to_str(), \"\\n\", tiled_buffer_text(h)?)) }\n",
+        "init := proc() { mut c := tiled_options(); c.tile_left = false; c.width = 1100; c.height = 700; c.font_size = 20; c.font_path = ", fixture_quote(font_query.out()),
+        "; c.session.name = \"diret\"; tiled_configure(c); tiled_command(\"probe\", \"probe\"); tiled_bind(\"global\", \"F12\", \"probe\") }\n"))
+    app := launch(binary, home, path); pid := app.start(); window := wait_window(app, pid, "Tiled - source.txt")
+    display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str)
+    XSetInputFocus(display, window, 2, 0); XFlush(display)
+    type_keys(display, "Z"); edited := probe(app, pid, display, report, "Zoriginal")
+    diret(display); initial := probe(app, pid, display, report, "Directory: ")
+    assert(initial.text.starts_with("Diret, directly inspired by Emacs' Dired.") && initial.text.contains(root))
+    assert(selected_line(initial) == "d child/")
+    tap(display, 65293); entered := probe(app, pid, display, report, child)
+    assert(selected_line(entered) == "  inside.txt")
+    tap(display, 65293); assert(probe(app, pid, display, report, "INSIDE").text == "INSIDE")
+    mx(display, "diret"); tap(display, 65293); probe(app, pid, display, report, child)
+    send(display, 65505, 1); tap(display, 54); send(display, 65505, 0)
+    parent := probe(app, pid, display, report, "source.txt"); assert(selected_line(parent) == "d child/")
+    tap(display, 110); assert(selected_line(probe(app, pid, display, report, root)) == "  alpha.txt")
+    tap(display, 112); assert(selected_line(probe(app, pid, display, report, root)) == "d child/")
+    tap(display, 65364); tap(display, 65364) // Down to source.txt.
+    tap(display, 65293); assert(probe(app, pid, display, report, "Zoriginal").text == edited.text)
+    diret(display); probe(app, pid, display, report, "source.txt")
+    tap(display, 113); assert(probe(app, pid, display, report, "Zoriginal").text == edited.text)
+    chord(display, 122); assert(probe(app, pid, display, report, "original").text == "original\n")
+    diret(display); before := probe(app, pid, display, report, "source.txt")
+    File.writefile(format(root, "/aaa-new.txt"), "NEW"); tap(display, 103)
+    refreshed := probe(app, pid, display, report, "aaa-new.txt"); assert(selected_line(refreshed) == selected_line(before))
+    type_keys(display, "x"); tap(display, 65288); tap(display, 65289); chord(display, 120); chord(display, 115)
+    assert(probe(app, pid, display, report, "source.txt").text == refreshed.text)
+    // C-x C-f still opens the native picker from a directory buffer.
+    chord(display, 120); chord(display, 102)
+    dialog := wait_window(app, pid, "Open file"); XSetInputFocus(display, dialog, 2, 0); XFlush(display); tap(display, 65307)
+    for _ in 0..100 { if find_window("Open file") == 0 { break }; sleep_ms(25) }
+    require(app, pid, find_window("Open file") == 0, "cancelled picker remained open")
+    XSetInputFocus(display, window, 2, 0); XFlush(display)
+    assert(probe(app, pid, display, report, "source.txt").text == refreshed.text)
+    mx(display, "session-save")
+    checkpoint := format(home, "/.config/tiled/sessions/diret.session")
+    for _ in 0..100 { if File.exists(checkpoint) { break }; sleep_ms(25) }
+    assert(File.exists(checkpoint) && EditorCheckpoint.decode(File.readfile(checkpoint)).version == 7)
+    close_app(app, pid, display, window)
+    again := launch(binary, home); next_pid := again.start()
+    next_window := wait_window(again, next_pid, format("Tiled - *Diret: ", root, "*"))
+    XSetInputFocus(display, next_window, 2, 0); XFlush(display)
+    restored := probe(again, next_pid, display, report, "source.txt")
+    assert(restored.text == refreshed.text && restored.point == refreshed.point)
+    tap(display, 65293); assert(probe(again, next_pid, display, report, "original").text == "original\n")
+    close_app(again, next_pid, display, next_window); XCloseDisplay(display)
+    assert(File.readfile(path) == "original\n")
+    println("PASS: real Diret C-x d/M-x, directory/parent navigation, Enter file visits, unsaved-buffer/undo preservation, refresh anchors, read-only keys, native picker and directory session restoration")
+}

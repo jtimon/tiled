@@ -1,0 +1,128 @@
+mode gui
+import("../src/editor_diret")
+import("../src/editor_buffers")
+import("../src/editor_line_editing")
+import("../src/editor_commands")
+import("../src/command_discovery")
+import("../src/live_editor")
+api := import("../gen/tiled_startup_api")
+
+current := func(editor: EditorState) returns USize { return editor.nodes[editor.focused].view.buffer }
+select_entry := func(mut editor: EditorState, name: Str) {
+    ref mut view: EditorView = editor.nodes[editor.focused].view
+    ref data: DiretData = editor.buffers[view.buffer].diret
+    for entry: DiretEntry in data.entries { if entry.name == name { view.cursor = entry.start; view.clear_mark(); return } }
+    panic("missing Diret entry: ", name)
+}
+selected_name := func(editor: EditorState, index: USize) returns Str {
+    ref view: EditorView = editor.nodes[index].view; ref data: DiretData = editor.buffers[view.buffer].diret
+    selected := data.selected(view.cursor); assert(selected >= 0)
+    return data.entries[selected.to_usize()].name.clone()
+}
+main := proc() {
+    root := format(get_cwd_str(), "/tmp/diret-", process_id().to_str(), " é space")
+    child := format(root, "/child"); assert(mkdir_p(child) == 0)
+    first := format(root, "/one.til"); second := format(root, "/two.txt")
+    odd := "leaf\nname.txt"; invalid := format("byte-", Str.from_byte(255))
+    File.writefile(first, "original"); File.writefile(second, "SECOND")
+    File.writefile(format(root, "/", odd), "ODD"); File.writefile(format(root, "/", invalid), "RAW")
+    File.writefile(format(root, "/.hidden"), "HIDDEN")
+    Cmd.new("ln", "-s", "child", format(root, "/directory-link")).run_checked()
+    Cmd.new("ln", "-s", "missing", format(root, "/broken-link")).run_checked()
+    Cmd.new("mkfifo", format(root, "/pipe")).run_checked()
+
+    mut editor := EditorState.new(realpath_str(first), "original")
+    editor.insert("unsaved "); original := editor.buffers[0].text.clone(); original_undo := editor.buffers[0].undo.nodes.len()
+    mut message := ""
+    assert(editor_diret_open(editor, root, message)); id := current(editor)
+    assert(id != 0 && editor.buffers[id].diret.root == realpath_str(root))
+    assert(editor.buffers[id].diret.entries[0].name == ".." && editor.buffers[id].diret.entries[1].name == "child")
+    assert(editor.buffers[id].diret.entries[2].name == "directory-link")
+    assert(editor.buffers[id].text.contains("leaf\\nname.txt") && editor.buffers[id].text.contains("byte-\\xff"))
+    assert(editor.buffers[id].text.is_valid_utf8())
+    assert(editor_diret_open(editor, format(child, "/.."), message) && current(editor) == id)
+
+    select_entry(editor, "child"); assert(editor_diret_visit(editor, message))
+    assert(editor.buffers[current(editor)].diret.root == realpath_str(child))
+    assert(editor.buffers[current(editor)].text.contains("(empty directory)"))
+    assert(editor_diret_visit(editor, message) && current(editor) == id) // Empty directory selects ../.
+    select_entry(editor, "directory-link"); assert(editor_diret_visit(editor, message))
+    assert(editor.buffers[current(editor)].diret.root == realpath_str(child))
+    assert(editor_diret_open(editor, root, message) && current(editor) == id)
+
+    // Existing unsaved buffers win over another disk read; new files use the
+    // checked regular-file reader, including raw/newline-containing names.
+    select_entry(editor, "one.til"); assert(editor_diret_visit(editor, message) && current(editor) == 0)
+    assert(editor.buffers[0].text == original && editor.buffers[0].dirty)
+    editor.switch_buffer(id); select_entry(editor, "two.txt"); assert(editor_diret_visit(editor, message))
+    assert(editor.buffers[current(editor)].text == "SECOND")
+    editor.switch_buffer(id); select_entry(editor, odd); assert(editor_diret_visit(editor, message))
+    assert(editor.buffers[current(editor)].text == "ODD")
+    editor.switch_buffer(id); select_entry(editor, invalid); assert(editor_diret_visit(editor, message))
+    assert(editor.buffers[current(editor)].text == "RAW")
+    editor.switch_buffer(id); select_entry(editor, "pipe")
+    assert(!editor_diret_visit(editor, message) && current(editor) == id)
+    select_entry(editor, "broken-link"); assert(!editor_diret_visit(editor, message) && current(editor) == id)
+
+    before := editor.buffers[id].text.clone()
+    editor.select_all(); editor.insert("WRONG"); editor.type_text("WRONG"); editor.backspace(); editor.delete_forward()
+    assert(!editor.kill_text("kill-region")); editor.import_clipboard("WRONG")
+    assert(!editor.yank() && !editor.undo_edit() && !editor.redo_edit())
+    assert(editor_line_command(editor, "indent", message) && message.contains("read-only"))
+    assert(editor.buffers[id].text == before && !editor.buffers[id].dirty && editor.buffers[id].undo.nodes.len() == 0)
+    assert(editor.buffers[0].text == original && editor.buffers[0].undo.nodes.len() == original_undo)
+
+    // Refresh preserves distinct selected raw names in live and hidden views.
+    editor.nodes[editor.focused].view.clear_mark(); select_entry(editor, "two.txt")
+    editor.arrange(editor.root(), EditorRect(width = 1000, height = 700)); assert(editor.split(true, 100, 100))
+    views := editor.views(); first_view := views[0].clone(); second_view := views[1].clone()
+    editor.focused = first_view; select_entry(editor, "two.txt")
+    editor.focused = second_view; select_entry(editor, odd); editor.switch_buffer(0)
+    File.writefile(format(root, "/a-new"), "NEW")
+    focus := editor.focused
+    assert(editor_diret_refresh(editor, id, message) && editor.focused == focus)
+    assert(selected_name(editor, first_view) == "two.txt")
+    editor.switch_buffer(id); assert(selected_name(editor, second_view) == odd)
+
+    checkpoint := EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())
+    mut restored := EditorCheckpoint.decode(checkpoint)
+    assert(restored.error.len() == 0 && restored.version == 7)
+    assert(restored.editor.buffers[id].readonly() && restored.editor.buffers[id].diret.snapshot && restored.editor.buffers[id].diret.refresh_needed)
+    assert(editor_diret_refresh(restored.editor, id, message))
+    assert(selected_name(restored.editor, first_view) == "two.txt" && selected_name(restored.editor, second_view) == odd)
+    plain := EditorState.new("", "plain")
+    assert(EditorCheckpoint.decode(EditorCheckpoint.encode(plain, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())).version == 5)
+    mut mixed := restored.editor.clone(); git_id := mixed.add_buffer("", "Git snapshot")
+    { ref mut buffer: EditorBuffer = mixed.buffers[git_id]; buffer.git.root = root.clone() }
+    assert(EditorCheckpoint.decode(EditorCheckpoint.encode(mixed, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())).version == 7)
+
+    // Prompt cancellation and invalid directories preserve the original view.
+    mut prompt := EditorBufferPrompt(); prompt.begin_diret(root)
+    prompt.mini.input = "does-not-exist"; prompt.mini.cursor = prompt.mini.input.len()
+    old := current(editor); assert(prompt.accept(editor).len() == 0 && prompt.mini.active && current(editor) == old)
+    prompt.cancel_with_editor(editor); assert(!prompt.mini.active && current(editor) == old)
+    gone := format(root, "/gone"); assert(mkdir_p(gone) == 0); assert(editor_diret_open(editor, gone, message))
+    gone_id := current(editor); snapshot := editor.buffers[gone_id].text.clone(); File.remove_tree(gone)
+    assert(!editor_diret_refresh(editor, gone_id, message) && editor.buffers[gone_id].text == snapshot && editor.buffers[gone_id].readonly())
+    assert(!editor_diret_open(editor, gone, message) && current(editor) == gone_id)
+
+    commands := EditorCommands.new()
+    bound := commands.keys.sequence_binding("text", false, true, "C-x d")
+    assert(bound >= 0 && commands.keys.bindings[bound.to_usize()].command == "diret")
+    for pair: Str in array(Str, "Enter:diret-visit", "S-6:diret-up", "g:diret-refresh", "n:diret-next", "p:diret-previous", "q:diret-quit") {
+        parts := pair.split(":"); key := commands.keys.sequence_binding("diret", false, true, parts[0])
+        assert(key >= 0 && commands.keys.bindings[key.to_usize()].command == parts[1])
+    }
+    mut discovery := CommandDiscovery(); discovery.begin(commands.keys, "diret", "diret", false, true, true, Vec(Str).new(), false)
+    assert(discovery.available("diret") && discovery.available("diret-visit") && discovery.available("copy"))
+    assert(!discovery.available("save-buffer") && !discovery.available("paste"))
+    // Checked public APIs can read the directory text but cannot replace it.
+    editor.switch_buffer(id); live_editor_adopt(own editor)
+    handle := api.tiled_current_buffer()!; assert(api.tiled_buffer_text(handle)!.contains("Diret"))
+    mut rejected := false
+    api.tiled_buffer_insert(handle, "WRONG")?
+    catch (error: TiledBufferError) { rejected = error.message.contains("read-only") }
+    assert(rejected); live_editor_close()
+    assert(File.readfile(first) == "original" && File.readfile(second) == "SECOND")
+    println("PASS: Diret real directories/files, raw path identities, links/non-regular failures, unsaved-buffer reuse, read-only core/live APIs, per-view refresh, prompt rollback and v7/v5 checkpoints")
+}

@@ -1,0 +1,91 @@
+mode lib
+import("editor_model")
+import("editor_autorevert")
+
+realpath_str := ext_proc(path: Str) returns Str {}
+
+editor_diret_publish := func(mut editor: EditorState, id: USize, own data: DiretData) {
+    ref mut buffer: EditorBuffer = editor.buffers[id]
+    mut replacement := data; text := replacement.render()
+    for index: USize in editor.all_views() {
+        ref mut node: EditorNode = editor.nodes[index]
+        for j in 0..node.history.len() + 1 {
+            ref mut view: EditorView = node.view
+            if j < node.history.len() { view = node.history[j] }
+            if view.buffer != id { continue }
+            selected := buffer.diret.selected(view.cursor); mut next: I64 = -1
+            if selected >= 0 {
+                name := buffer.diret.entries[selected.to_usize()].name.clone()
+                for k in 0..replacement.entries.len() { if replacement.entries[k].name == name { next = k.to_i64(); break } }
+                if next < 0 { next = selected.clone(); if next >= replacement.entries.len().to_i64() { next = replacement.entries.len().to_i64() - 1 } }
+            } else if buffer.diret.snapshot {
+                start := text_line_start(buffer.text, view.cursor); end := text_line_end(buffer.text, start)
+                line := buffer.text.substr(start, end - start)
+                for k in 0..replacement.entries.len() {
+                    ref entry: DiretEntry = replacement.entries[k]
+                    if text.substr(entry.start, entry.end - entry.start) == line { next = k.to_i64(); break }
+                }
+            }
+            if next < 0 { next = 0; if replacement.entries.len() > 1 { next = 1 } }
+            view.cursor = replacement.entries[next.to_usize()].start; view.clear_mark()
+        }
+    }
+    buffer.diret = replacement; buffer.text = text.clone(); buffer.disk_text = text
+    buffer.text_revision++; buffer.dirty = false; buffer.needs_save = false; buffer.recovery_note = ""
+}
+editor_diret_refresh := proc(mut editor: EditorState, id: USize, mut message: Str) returns Bool {
+    mut data := DiretData(root = editor.buffers[id].diret.root.clone())
+    error := data.load()
+    { ref mut buffer: EditorBuffer = editor.buffers[id]; buffer.diret.refresh_needed = false }
+    if error.len() > 0 { message = error.clone(); ref mut buffer: EditorBuffer = editor.buffers[id]; buffer.recovery_note = error; return false }
+    editor_diret_publish(editor, id, own data); message = "Diret refreshed"; return true
+}
+editor_diret_open := proc(mut editor: EditorState, directory: Str, mut message: Str) returns Bool {
+    if directory.len() == 0 || directory.contains(Str.from_byte(0)) { message = "Enter a directory path"; return false }
+    root := realpath_str(directory)
+    if root.len() == 0 { message = format("Cannot resolve directory: ", git_path_display(directory)); return false }
+    mut data := DiretData(root = root.clone()); error := data.load()
+    if error.len() > 0 { message = error; return false }
+    mut id: I64 = -1
+    for index: USize in editor.live_buffers() { if editor.buffers[index].diret.root == root { id = index.to_i64(); break } }
+    if id < 0 { id = editor.add_buffer("", "").to_i64() }
+    editor_diret_publish(editor, id.to_usize(), own data)
+    { ref mut buffer: EditorBuffer = editor.buffers[id.to_usize()]; buffer.label = format("*Diret: ", git_path_display(root), "*") }
+    editor.switch_buffer(id.to_usize())
+    // Newly created views start at the first child, not on the header/parent.
+    ref mut view: EditorView = editor.nodes[editor.focused].view
+    if editor.buffers[id.to_usize()].diret.selected(view.cursor) < 0 {
+        ref entries: Vec(DiretEntry) = editor.buffers[id.to_usize()].diret.entries
+        mut first: USize = 0; if entries.len() > 1 { first = 1 }
+        view.cursor = entries[first].start
+    }
+    message = format("Diret: ", git_path_display(root)); return true
+}
+editor_diret_move := func(mut editor: EditorState, direction: I64) {
+    ref mut view: EditorView = editor.nodes[editor.focused].view
+    ref data: DiretData = editor.buffers[view.buffer].diret
+    if data.entries.len() == 0 { return }
+    mut selected := data.selected(view.cursor)
+    if selected < 0 { selected = 0 } else { selected = selected + direction }
+    if selected < 0 { selected = 0 }; if selected >= data.entries.len().to_i64() { selected = data.entries.len().to_i64() - 1 }
+    view.cursor = data.entries[selected.to_usize()].start; view.clear_mark(); editor.edit_boundary()
+}
+editor_diret_visit := proc(mut editor: EditorState, mut message: Str) returns Bool {
+    ref view: EditorView = editor.nodes[editor.focused].view
+    ref data: DiretData = editor.buffers[view.buffer].diret
+    selected := data.selected(view.cursor)
+    if selected < 0 { message = "Select a Diret entry first; g refreshes saved snapshots"; return false }
+    path := format(data.root, "/", data.entries[selected.to_usize()].name)
+    if File.is_dir(path) { return editor_diret_open(editor, path, message) }
+    resolved := realpath_str(path)
+    if resolved.len() == 0 { message = format("Entry is unavailable; g refreshes: ", git_path_display(path)); return false }
+    for id: USize in editor.live_buffers() {
+        if !editor.buffers[id].readonly() && editor.buffers[id].terminal < 0 && editor.buffers[id].filename == resolved {
+            editor.switch_buffer(id); message = "Selected existing file buffer"; return true
+        }
+    }
+    mut error: I32 = 0; stamp := editor_revert_stamp(resolved, error)
+    mut text := ""; if error == 0 { text = editor_revert_read(resolved, stamp, error) }
+    if error != 0 { message = format("Cannot open entry (error ", error.to_str(), "): ", git_path_display(path)); return false }
+    editor.show_buffer(resolved, text); message = format("Opened ", git_path_display(path)); return true
+}

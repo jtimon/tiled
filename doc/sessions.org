@@ -172,8 +172,11 @@ buffers, text-scale amounts and per-view/history image state; tilminal continues
 to write =tiled-session-2=. Workspaces containing [[file:git.org][Git status/log buffers]] use
 =tiled-session-6=, adding their explicit read-only resource kind and repository
 root through the existing resource fields. Their saved snapshots refresh when
-displayed; child processes and parsed caches are never serialized. It stores
-resource data, not memory layouts or GPU handles. Tiled accepts versions 1–6;
+displayed; child processes and parsed caches are never serialized. Workspaces
+containing [[file:diret.org][Diret directory buffers]] use =tiled-session-7= with the explicit =diret=
+read-only resource kind and directory, also refreshing displayed snapshots.
+Normal workspaces remain version 5 and Git-only workspaces version 6. It stores
+resource data, not memory layouts or GPU handles. Tiled accepts versions 1–7;
 versions 1–4 restore as one frame (versions 1–3 have one layout
 tab; versions 1/2 use default zoom state); unknown versions
 are preserved rather than guessed at. Zoom fields reject malformed/nonfinite

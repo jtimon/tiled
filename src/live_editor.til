@@ -57,7 +57,7 @@ priv live_dispatch := proc(request: Request) returns Reply {
         return Reply(start = view.selection_start(), count = view.selection_end() - view.selection_start(), text = live_state.selected_text())
     }
     if !live_writable { return Reply(error = "Direct buffer edits require a general command; unavailable during init or text transforms") }
-    if live_state.buffers[id].git.root.len() > 0 { return Reply(error = "Git status buffers are read-only") }
+    if live_state.buffers[id].readonly() { return Reply(error = live_state.buffers[id].readonly_message()) }
     if request.operation == api.TILED_BUFFER_CONFIGURE_EDITING {
         policy := BufferEditing(indent_width = request.indent_width, indent_tabs = request.indent_tabs, auto_indent = request.auto_indent)
         error := policy.error(); if error.len() > 0 { return Reply(error = error) }

@@ -42,6 +42,10 @@ compatibility review.
   =find-file=), while retaining C-x C-f. See [[file:../../doc/file-dialogs.org][tinyfiledialogs and its credits]].
   A CLI host will require a terminal-appropriate frontend;
   the underlying file commands should remain shared.
+- =C-x d= runs =diret= (also =M-x diret=): "Diret, directly inspired by Emacs'
+  Dired." This distinct name is deliberate. Initial directory/file navigation,
+  refresh and read-only workspace restoration are implemented; Dired's broader
+  file-management operations are not implied. See [[file:../../doc/diret.org][Diret]].
 - Fresh GUI windows default to the left half of the work area, and fonts use
   an explicit pixel size (28 px by default). These are configurable presentation
   defaults, not a requirement to match Emacs's frame placement or point sizing.

@@ -28,7 +28,7 @@ editor_line_command := func(mut editor: EditorState, command: Str, mut message: 
     if command != "newline" && command != "indent" && command != "dedent" && command != "comment-toggle" { return false }
     ref view: EditorView = editor.nodes[editor.focused].view
     id := view.buffer; ref buffer: EditorBuffer = editor.buffers[id]
-    if buffer.git.root.len() > 0 { message = "Git status buffers are read-only"; return true }
+    if buffer.readonly() { message = buffer.readonly_message(); return true }
     if buffer.terminal >= 0 { message = "Line editing requires a text buffer"; return true }
     policy := buffer.editing.clone(); assert(policy.error().len() == 0)
     if command == "comment-toggle" && file_mode(buffer.filename) != FileMode.Til { message = "Comment toggle requires Til mode"; editor.edit_boundary(); return true }

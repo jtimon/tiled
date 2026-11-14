@@ -4,8 +4,9 @@ import("editor_model")
 import("minibuffer")
 import("editor_search")
 import("session_browser")
+import("editor_diret")
 
-BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine, Search, Sessions, SessionDetails, TabRename, TabSwitch, OtherFrame }
+BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine, Search, Sessions, SessionDetails, TabRename, TabSwitch, OtherFrame, Diret }
 
 editor_buffer_choices := func(editor: EditorState, preferred: USize) returns Vec(MinibufferChoice) {
     mut ids := Vec(USize).new()
@@ -28,6 +29,7 @@ editor_buffer_choices := func(editor: EditorState, preferred: USize) returns Vec
             if !buffer.terminal_running { filename = format("[terminal exited ", buffer.terminal_status.to_str(), "]") }
         }
         if buffer.git.root.len() > 0 { filename = format("[read-only Git status] ", session_display(buffer.git.root)) }
+        if buffer.diret.root.len() > 0 { filename = format("[read-only Diret] ", git_path_display(buffer.diret.root)) }
         choices.push(own MinibufferChoice(id = id, name = editor.buffer_name(id),
             marker = flags, detail = filename))
     }
@@ -41,8 +43,17 @@ EditorBufferPrompt := struct {
     frame_buffer : I64 = -1 // Accepted other-frame request, consumed by the GUI host.
     search := EditorSearch()
     sessions := SessionBrowser()
+    diret_directory := ""
 
 namespace:
+    begin_diret := func(mut self: EditorBufferPrompt, directory: Str) {
+        self.cancel(); self.kind = BufferPromptKind.Diret; self.diret_directory = directory.clone()
+        self.mini.begin("Diret directory: ", Vec(MinibufferChoice).new())
+        self.mini.input = directory.clone()
+        if !self.mini.input.ends_with("/") { self.mini.input = format(self.mini.input, "/") }
+        self.mini.cursor = self.mini.input.len()
+        self.mini.help = "Enter a directory path; RET browse, C-g cancels"
+    }
     browsing_sessions := func(self: EditorBufferPrompt) returns Bool { return self.kind.is(BufferPromptKind.Sessions) || self.kind.is(BufferPromptKind.SessionDetails) }
     begin_sessions := proc(mut self: EditorBufferPrompt, directory: Str, current_path: Str) {
         self.kind = BufferPromptKind.Sessions
@@ -125,6 +136,18 @@ namespace:
     }
 
     accept := proc(mut self: EditorBufferPrompt, mut editor: EditorState) returns Str {
+        if self.kind.is(BufferPromptKind.Diret) {
+            mut path := self.mini.input.clone()
+            if path == "~" || path.starts_with("~/") {
+                home := get_env("HOME")
+                if home.len() == 0 { self.mini.hint = "HOME is unavailable"; return "" }
+                path = format(home, path.substr(1, path.len() - 1))
+            }
+            if !File.is_absolute(path) { path = format(self.diret_directory, "/", path) }
+            mut message := ""
+            if !editor_diret_open(editor, path, message) { self.mini.hint = message; return "" }
+            self.cancel(); return message
+        }
         if self.kind.is(BufferPromptKind.TabRename) {
             editor.rename_tab(self.mini.input)
             self.cancel(); return "Tab renamed"

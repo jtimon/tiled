@@ -89,12 +89,6 @@ editor_git_move := func(mut editor: EditorState, direction: I64) {
     if selected < 0 { selected = 0 }; if selected >= data.rows.len().to_i64() { selected = data.rows.len().to_i64() - 1 }
     view.cursor = data.rows[selected.to_usize()].start; view.clear_mark(); editor.edit_boundary()
 }
-git_readonly_command := func(command: Str) returns Bool {
-    for name: Str in array(Str, "save-buffer", "newline", "indent", "dedent", "comment-toggle", "backspace", "delete", "cut", "kill-region", "kill-line", "kill-word", "backward-kill-word", "paste", "yank", "yank-pop", "undo", "redo", "undo-tree-visualize", "undo-branch-next", "undo-branch-previous") {
-        if command == name { return true }
-    }
-    return false
-}
 EditorGitLog := struct {
     process := Option(Cmd).None
     child: I64 = 0

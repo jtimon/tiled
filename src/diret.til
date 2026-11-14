@@ -1,0 +1,66 @@
+mode lib
+import("session_store")
+import("git_text")
+import("text_style")
+
+DiretEntry := struct { name := ""; directory := false; start: USize = 0; end: USize = 0 }
+DiretData := struct {
+    root := ""
+    entries := Vec(DiretEntry).new()
+    spans := Vec(TextSpan).new()
+    snapshot := false
+    refresh_needed := false
+namespace:
+    parent := func(data: DiretData) returns Str {
+        slash := data.root.rfind("/")
+        if slash <= 0 { return "/" }
+        return data.root.substr(0, slash.to_usize()).clone()
+    }
+    load := proc(mut data: DiretData) returns Str {
+        mut error: I32 = 0
+        packed := workspace_directory(data.root, error)
+        if error != 0 { return format("Cannot list directory (error ", error.to_str(), "): ", git_path_display(data.root)) }
+        mut directories := Set(Str).new(); mut files := Set(Str).new(); mut count: USize = 0
+        for name: Str in packed.split(Str.from_byte(0)) {
+            if name.len() == 0 { continue }
+            count++; if count > 10000 { return "Diret directory exceeds 10000 entries" }
+            if File.is_dir(format(data.root, "/", name)) { directories.add(own name.clone()) }
+            else { files.add(own name.clone()) }
+        }
+        mut entries := Vec(DiretEntry).new()
+        entries.push(own DiretEntry(name = "..", directory = true))
+        for name: Str in directories { entries.push(own DiretEntry(name = name.clone(), directory = true)) }
+        for name: Str in files { entries.push(own DiretEntry(name = name.clone())) }
+        data.entries = entries; data.snapshot = false; data.refresh_needed = false
+        return ""
+    }
+    render := func(mut data: DiretData) returns Str {
+        mut capacity: USize = data.root.len() * 4 + 512
+        for entry: DiretEntry in data.entries { capacity = capacity + entry.name.len() * 4 + 16 }
+        mut text := Str.with_capacity(capacity)
+        heading := "Diret, directly inspired by Emacs' Dired."
+        text.push_str(format(heading, "\nDirectory: ", git_path_display(data.root),
+            "\nDefaults: RET visit   ^ parent   g refresh   n/p or arrows entries   q previous buffer\n\n"))
+        data.spans.clear()
+        data.spans.push(own TextSpan(start = 0, end = heading.len(), face = TextFace.Documentation))
+        for i in 0..data.entries.len() {
+            ref mut entry: DiretEntry = data.entries[i]
+            entry.start = text.len()
+            mut prefix := "  "; mut suffix := ""
+            if entry.directory { prefix = "d "; suffix = "/" }
+            text.push_str(format(prefix, git_path_display(entry.name), suffix))
+            entry.end = text.len()
+            if entry.directory { data.spans.push(own TextSpan(start = entry.start, end = entry.end, face = TextFace.Documentation)) }
+            text.push_str("\n")
+        }
+        if data.entries.len() == 1 { text.push_str("(empty directory)\n") }
+        return text
+    }
+    selected := func(data: DiretData, point: USize) returns I64 {
+        for i in 0..data.entries.len() {
+            ref entry: DiretEntry = data.entries[i]
+            if point >= entry.start && point <= entry.end { return i.to_i64() }
+        }
+        return -1
+    }
+}

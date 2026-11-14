@@ -16,6 +16,16 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- [[file:diret.org][Diret, directly inspired by Emacs' Dired]], adds =C-x d= / =M-x diret=:
+  prompt for a directory, move between entries and press Enter to enter a
+  directory or open a file. ^ visits the parent, g refreshes and q returns.
+  Listings share one read-only buffer per directory, preserve raw path identities
+  and per-view refresh anchors, reuse unsaved file buffers and restore as explicit
+  version-7 directory resources. =C-x C-f= keeps opening the native picker.
+  ASAN Diret/Git/session/keymap/discovery/runtime models and both host builds pass;
+  real Xvfb navigation and relocated applications pass, including Diret restoration
+  after removal of private build/compiler/SDK inputs.
+
 - =C-x C-f= keeps opening the native picker, now named =open-file-dialog= in
   command discovery and bindings. [[file:file-dialogs.org][File-dialog documentation]] credits tinyfiledialogs,
   Guillaume Vareille, Don Heyse and the discovery through Tsoding, and explains
@@ -365,7 +375,7 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 selection/creation/closing/reordering and Ctrl-Shift-B visibility. Tilminal owns
 independent sessions and pumps hidden output; Tiled's frame tabs retain independent
 layouts of shared buffers. Versioned checkpoints retain tabs and read older
-sessions; Tiled writes version 5 (version 6 when Git log resources are present),
+sessions; Tiled writes version 5 (version 6 with Git resources, version 7 with Diret),
 while tilminal continues writing version 2.
 
 Default [[file:sessions.org][workspace persistence]] now restores files, recoverable unsaved text,

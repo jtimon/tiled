@@ -60,7 +60,7 @@ editor_file_path := proc(path: Str) returns Str {
 editor_save_buffer := proc(mut editor: EditorState, id: USize, mut message: Str) returns Bool {
     ref mut buffer : EditorBuffer = editor.buffers[id]
     if buffer.terminal >= 0 { message = "Terminal buffers cannot be saved as text"; return false }
-    if buffer.git.root.len() > 0 { message = "Git status buffers are read-only"; return false }
+    if buffer.readonly() { message = buffer.readonly_message(); return false }
     mut path := buffer.filename.clone()
     if path.len() == 0 {
         path = editor_save_dialog("Save draft as", "draft.txt")
@@ -91,7 +91,9 @@ editor_save_buffer := proc(mut editor: EditorState, id: USize, mut message: Str)
 
 editor_open := proc(mut editor: EditorState) returns Bool {
     ref buffer : EditorBuffer = editor.buffers[editor.nodes[editor.focused].view.buffer]
-    selected := editor_open_dialog("Open file", editor_dialog_directory(buffer.filename))
+    mut directory := editor_dialog_directory(buffer.filename)
+    if buffer.diret.root.len() > 0 { directory = format(buffer.diret.root, "/") }
+    selected := editor_open_dialog("Open file", directory)
     if selected.len() == 0 { return false }
     path := editor_file_path(selected)
     editor.show_buffer(path, File.readfile(path))
@@ -103,6 +105,7 @@ editor_key_owner := func(editor: EditorState, prompting: Bool) returns Str {
     mut context := "text"
     if editor.buffers[current].terminal >= 0 { context = "terminal" }
     else if editor.buffers[current].git.root.len() > 0 { context = "git-log" }
+    else if editor.buffers[current].diret.root.len() > 0 { context = "diret" }
     else if editor.nodes[editor.focused].view.image.showing(editor.buffers[current].filename) { context = "image" }
     else if image_format(editor.buffers[current].filename).len() > 0 { context = "image-source" }
     if prompting { context = "minibuffer" }
@@ -248,6 +251,9 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
                 if buffer.git.root.len() > 0 {
                     text_draw_styled(font, line, line_start, buffer.git.spans, rect.x + gutter - view.scroll_x, y,
                         size, colors, view.selection_start(), view.selection_end(), tab_width)
+                } else if buffer.diret.root.len() > 0 {
+                    text_draw_styled(font, line, line_start, buffer.diret.spans, rect.x + gutter - view.scroll_x, y,
+                        size, colors, view.selection_start(), view.selection_end(), tab_width)
                 } else {
                     text_draw_styled(font, line, line_start, buffer.syntax.spans, rect.x + gutter - view.scroll_x, y,
                         size, colors, view.selection_start(), view.selection_end(), tab_width)
@@ -282,6 +288,11 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     if buffer.git.root.len() > 0 {
         name = format("Git status [read-only] ", buffer.git.branch)
         if buffer.git.snapshot { name = format(name, " [saved snapshot] ", git_display(buffer.git.notice)) }
+    }
+    if buffer.diret.root.len() > 0 {
+        name = format("Diret [read-only] ", git_path_display(buffer.diret.root))
+        if buffer.diret.snapshot { name = format(name, " [saved snapshot]") }
+        if buffer.recovery_note.len() > 0 { name = format(name, " [", buffer.recovery_note, "]") }
     }
     position := format("Ln ", (cursor_row + 1).to_str(), " Col ", (grapheme_count(buffer.text, start, view.cursor) + 1).to_str())
     if buffer.text_scale.amount != 0 { name = format(name, " [", size.to_str(), "px]") }
@@ -481,6 +492,10 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
             if status_timer <= 0 { status_msg = "" }
         }
         if ui.git.tick(editor, status_msg) { status_timer = 5000 }
+        {
+            id := editor.nodes[editor.focused].view.buffer
+            if editor.buffers[id].diret.refresh_needed { editor_diret_refresh(editor, id, status_msg); status_timer = 5000 }
+        }
         geometry := ui.surface.geometry(); width := geometry.width; height := geometry.height
         glfwSetWindowSizeLimits(ui.surface.window, 400, min_view_h + footer_h, -1, -1)
         mut top : I32 = 0; if editor.tab_bar_visible() { top = line_h + 8 }
@@ -598,7 +613,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     wheel_command = config.commands.keys.bindings[found.to_usize()].command.clone()
                     owner := format(node.session_id.to_str(), ":", buffer.session_id.to_str(), ":", key.to_str(), ":", mods.to_str(), ":", wheel_command)
                     mut count: I64 = 0; wheel_scroll_rows = 0
-                    if (context == "text" || context == "image-source" || context == "git-log") && (wheel_command == "scroll-up" || wheel_command == "scroll-down") {
+                    if (context == "text" || context == "image-source" || context == "git-log" || context == "diret") && (wheel_command == "scroll-up" || wheel_command == "scroll-down") {
                         if dy == 0 { wheel_steps.owner = ""; key = window_next_event(mods, action); continue }
                         size := buffer.text_scale.pixels(font_size.cast(I64)); slot := text_fonts.ensure(font_path, size)
                         content_h := text_line_height(text_fonts.slots[slot].text.font, size)
@@ -638,6 +653,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
             if image_view { context = "image"; selected = false }
             else if terminal < 0 && image_format(editor.buffers[current].filename).len() > 0 { context = "image-source" }
             else if editor.buffers[current].git.root.len() > 0 { context = "git-log" }
+            else if editor.buffers[current].diret.root.len() > 0 { context = "diret" }
             if prompting { context = "minibuffer"; selected = false }
             if prompt.search.active { context = "isearch" }
             if prompt.browsing_sessions() { context = "sessions" }
@@ -686,7 +702,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     else if exit_prompt.mini.active { exit_prompt.mini.insert(typed) }
                     else if prompt.mini.active { prompt.mini.insert(typed); prompt.search_changed(editor) }
                     else if !image_view {
-                        if editor.buffers[current].git.root.len() > 0 { status_msg = "Git status buffers are read-only"; status_timer = 2000 }
+                        if editor.buffers[current].readonly() { status_msg = editor.buffers[current].readonly_message(); status_timer = 2000 }
                         else { editor.type_text(typed) }
                     }
                 }
@@ -757,10 +773,29 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                         else if exit_prompt.mini.active { exit_prompt.mini.key(mapped, command_mods.band(1) != 0) }
                         else { prompt.mini.key(mapped, command_mods.band(1) != 0); prompt.search_changed(editor) }
                     }
+                } else if command == "diret" {
+                    mut directory := editor_dialog_directory(editor.buffers[current].filename)
+                    if editor.buffers[current].diret.root.len() > 0 { directory = editor.buffers[current].diret.root.clone() }
+                    else if editor.buffers[current].git.root.len() > 0 { directory = editor.buffers[current].git.root.clone() }
+                    else if terminal >= 0 { directory = terminals.slots[terminal.to_usize()].terminal.session.directory() }
+                    prompt.begin_diret(directory)
+                } else if command == "diret-visit" || command == "diret-up" || command == "diret-refresh" || command == "diret-next" || command == "diret-previous" || command == "diret-quit" {
+                    if editor.buffers[current].diret.root.len() == 0 { status_msg = "This command requires a Diret buffer" }
+                    else if command == "diret-visit" { editor_diret_visit(editor, status_msg) }
+                    else if command == "diret-up" { editor_diret_open(editor, editor.buffers[current].diret.parent(), status_msg) }
+                    else if command == "diret-refresh" { editor_diret_refresh(editor, current, status_msg) }
+                    else if command == "diret-quit" {
+                        previous := editor.other_buffer(editor.focused)
+                        if previous == current { editor.new_draft() } else { editor.switch_buffer(previous) }
+                    } else {
+                        mut direction: I64 = 1; if command == "diret-previous" { direction = -1 }
+                        editor_diret_move(editor, direction)
+                    }
                 } else if command == "git-status" || command == "git-log" {
                     if editor.buffers[current].git.root.len() > 0 { ui.git.refresh(editor) }
                     else {
                         mut directory := editor.buffers[current].filename.clone()
+                        if editor.buffers[current].diret.root.len() > 0 { directory = editor.buffers[current].diret.root.clone() }
                         if terminal >= 0 { directory = terminals.slots[terminal.to_usize()].terminal.session.directory() }
                         if directory.len() == 0 { directory = get_cwd_str() }
                         ui.git.open(editor, git_source_directory(directory))
@@ -776,8 +811,8 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                         mut direction: I64 = 1; if command == "git-previous" { direction = -1 }
                         editor_git_move(editor, direction)
                     }
-                } else if editor.buffers[current].git.root.len() > 0 && git_readonly_command(command) {
-                    status_msg = "Git status buffers are read-only"
+                } else if editor.buffers[current].readonly() && editor_readonly_command(command) {
+                    status_msg = editor.buffers[current].readonly_message()
                 } else if command == "reload-config" {
                     if editor_reload_configuration(loader, config, guests, editor, text_font, text_fonts, terminals, font_path, status_msg) {
                         font_size = config.font_size; font = text_font.font.clone()
