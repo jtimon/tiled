@@ -30,17 +30,18 @@ modified, deleted, renamed/copied and type-changed files. Renames/copies retain
 both names, and dirty submodule entries explain their content/commit changes.
 Ignored files are omitted; untracked directories are listed by individual files.
 This reports Git's index and files on disk, not unsaved editor-only changes.
-Refresh never saves those edits. Diff inspection, staging and committing remain
-later milestones in #25.
+Refresh never saves those edits. Inline staged/unstaged diff inspection, staging
+and committing remain later milestones in #25; [[file:git-commits.org][historical commit details]] are available.
 
 [[file:diff.org][The general diff tool]] now provides a Cmd-backed file comparison and reusable
-unified-hunk representation. Per-file/hunk Git inspection will consume that shared
-layer; staged/unstaged inline patch queries and rendering remain follow-on work.
+unified-hunk representation. Commit-detail buffers now consume that shared layer;
+staged/unstaged inline patch queries and rendering remain follow-on work.
 
 Tab toggles the section containing point; Shift-Tab shows all if any section is
 collapsed, otherwise collapses all. Expanded headings remain bare; collapsed
 headings show an ellipsis. [[file:folding.org][Shared folding]] supplies the visibility mechanics; Git supplies its
-section boundaries and stable identities. Diffs/hunks remain later work in #25.
+section boundaries and stable identities. Log Enter opens a separate commit view
+with nested file/hunk folding; status groups still have no inline file patches.
 
 The repository is discovered from the current file's directory, the live cwd
 of a terminal buffer, or the editor's launch cwd for an unnamed draft. Git
@@ -52,7 +53,7 @@ tree; linked worktrees retain distinct roots and HEADs.
 | Key | Named command | Action |
 |-----+---------------+--------|
 | g | git-refresh | Reread status, HEAD and recent commits |
-| Enter | git-visit-file | Visit the working-tree file at point, reusing its existing buffer |
+| Enter | git-visit | Visit the working-tree file or open the selected commit's details |
 | Tab | fold-toggle | Collapse/expand the section containing point |
 | Shift-Tab | fold-cycle-all | Show all if any section is collapsed; otherwise collapse all |
 | n / Down | git-next | Next visible section heading or file/commit entry |
@@ -91,7 +92,8 @@ snapshot. An existing file buffer wins over a disk read, preserving unsaved text
 and undo; this also permits revisiting a deleted file whose buffer is still open.
 Otherwise the shared checked file reader opens a regular file. Missing/deleted/
 unreadable/non-regular files report a notice without replacing the status view
-or creating a file. Headers/commit rows request selection of a status file.
+or creating a file. Commit rows instead open [[file:git-commits.org][read-only commit details]]; headers
+request selection of a file/commit entry. =git-visit-file= explicitly visits only files.
 Diret shares this file-visit implementation; displayed path escapes are never
 parsed back into filenames.
 
@@ -120,10 +122,10 @@ working tree or start Git is reported without replacing the source buffer.
 Refresh failures retain prior entries with a diagnostic; a new/unborn branch
 shows that HEAD has no commit. There is no Git-specific persistent disk cache.
 
-Workspaces containing Git buffers use checkpoint version 6 (version 7 if
-[[file:diret.org][Diret buffers]] are also present) to retain their
+Workspaces containing status/log buffers use checkpoint version 6 (version 7
+with [[file:diret.org][Diret]], version 8 with [[file:git-commits.org][commit details]]) to retain their
 explicit read-only resource kind and working-tree root. Ordinary workspaces
-continue to use version 5. Versions 1–6 remain readable. Restored Git views show
+continue to use version 5. Versions 1–8 are readable. Restored Git views show
 their saved snapshot and refresh when displayed. File rows are recovered by
 section/display text and commits by abbreviated object ID. Process handles,
 request generations and parsed status/log/style caches are runtime-only. The

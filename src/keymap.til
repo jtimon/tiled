@@ -129,7 +129,7 @@ namespace:
     }
     binding_error := func(k: Keymaps, map: Str, keys: Str, command: Str = "", repeat: Bool = false, remove: Bool = false) returns Str {
         if map != "global" && map != "text" && map != "text-selection" && map != "terminal" &&
-            map != "terminal-selection" && map != "terminal-primary" && map != "minibuffer" && map != "isearch" && map != "sessions" && map != "git-log" && map != "diret" && map != "image" && map != "image-source" && map != "zoom-adjust" && map != "prefix" {
+            map != "terminal-selection" && map != "terminal-primary" && map != "minibuffer" && map != "isearch" && map != "sessions" && map != "git-log" && map != "git-commit" && map != "diret" && map != "image" && map != "image-source" && map != "zoom-adjust" && map != "prefix" {
             return format("unknown keymap: ", map)
         }
         if !remove && !k.known(command) { return format("unknown command: ", command) }
@@ -202,7 +202,7 @@ namespace:
         if found == -1 && context == "terminal" && primary { found = k.lookup("terminal-primary", sequence) }
         if found == -1 { found = k.lookup(context, sequence) }
         if found == -1 && context == "image-source" { found = k.lookup("text", sequence) }
-        if found == -1 && (context == "git-log" || context == "diret") { found = k.lookup("text", sequence) }
+        if found == -1 && (context == "git-log" || context == "git-commit" || context == "diret") { found = k.lookup("text", sequence) }
         if found == -1 { found = k.lookup("global", sequence) }
         return found
     }
@@ -272,7 +272,7 @@ namespace:
         }
         if action != 1 && action != 2 { return KeyDispatch(kind = 3) }
         if key >= 340 && key <= 347 { return KeyDispatch(kind = 3) }
-        if s.adjusting && (context == "text" || context == "image-source" || context == "image" || context == "git-log" || context == "diret") {
+        if s.adjusting && (context == "text" || context == "image-source" || context == "image" || context == "git-log" || context == "git-commit" || context == "diret") {
             repeat := maps.lookup("zoom-adjust", KeyStroke(key = key, mods = mods.band(15)).tag())
             if repeat >= 0 {
                 ref binding : KeyBinding = maps.bindings[repeat.to_usize()]

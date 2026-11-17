@@ -85,6 +85,7 @@ editor_open := proc(mut editor: EditorState) returns Bool {
     ref buffer : EditorBuffer = editor.buffers[editor.nodes[editor.focused].view.buffer]
     mut directory := editor_dialog_directory(buffer.filename)
     if buffer.diret.root.len() > 0 { directory = format(buffer.diret.root, "/") }
+    if buffer.commit.root.len() > 0 { directory = format(buffer.commit.root, "/") }
     selected := editor_open_dialog("Open file", directory)
     if selected.len() == 0 { return false }
     path := editor_file_path(selected)
@@ -97,6 +98,7 @@ editor_key_owner := func(editor: EditorState, prompting: Bool) returns Str {
     mut context := "text"
     if editor.buffers[current].terminal >= 0 { context = "terminal" }
     else if editor.buffers[current].git.root.len() > 0 { context = "git-log" }
+    else if editor.buffers[current].commit.root.len() > 0 { context = "git-commit" }
     else if editor.buffers[current].diret.root.len() > 0 { context = "diret" }
     else if editor.nodes[editor.focused].view.image.showing(editor.buffers[current].filename) { context = "image" }
     else if image_format(editor.buffers[current].filename).len() > 0 { context = "image-source" }
@@ -243,6 +245,9 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
                 if buffer.git.root.len() > 0 {
                     text_draw_styled(font, line, line_start, buffer.git.spans, rect.x + gutter - view.scroll_x, y,
                         size, colors, view.selection_start(), view.selection_end(), tab_width)
+                } else if buffer.commit.root.len() > 0 {
+                    text_draw_styled(font, line, line_start, buffer.commit.spans, rect.x + gutter - view.scroll_x, y,
+                        size, colors, view.selection_start(), view.selection_end(), tab_width)
                 } else if buffer.diret.root.len() > 0 {
                     text_draw_styled(font, line, line_start, buffer.diret.spans, rect.x + gutter - view.scroll_x, y,
                         size, colors, view.selection_start(), view.selection_end(), tab_width)
@@ -290,6 +295,11 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     if buffer.diret.root.len() > 0 {
         name = format("Diret [read-only] ", git_path_display(buffer.diret.root))
         if buffer.diret.snapshot { name = format(name, " [saved snapshot]") }
+        if buffer.recovery_note.len() > 0 { name = format(name, " [", buffer.recovery_note, "]") }
+    }
+    if buffer.commit.root.len() > 0 {
+        name = format("Commit [read-only] ", buffer.commit.oid.substr(0, 12))
+        if buffer.commit.snapshot { name = format(name, " [saved snapshot]") }
         if buffer.recovery_note.len() > 0 { name = format(name, " [", buffer.recovery_note, "]") }
     }
     position := format("Ln ", (buffer.lines.row(view.cursor) + 1).to_str(), " Col ", (grapheme_count(buffer.text, start, view.cursor) + 1).to_str())
@@ -490,6 +500,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
             if status_timer <= 0 { status_msg = "" }
         }
         if ui.git.tick(editor, status_msg) { status_timer = 5000 }
+        if ui.commit.tick(editor, status_msg) { status_timer = 5000 }
         {
             id := editor.nodes[editor.focused].view.buffer
             if editor.buffers[id].diret.refresh_needed { editor_diret_refresh(editor, id, status_msg); status_timer = 5000 }
@@ -611,7 +622,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     wheel_command = config.commands.keys.bindings[found.to_usize()].command.clone()
                     owner := format(node.session_id.to_str(), ":", buffer.session_id.to_str(), ":", key.to_str(), ":", mods.to_str(), ":", wheel_command)
                     mut count: I64 = 0; wheel_scroll_rows = 0
-                    if (context == "text" || context == "image-source" || context == "git-log" || context == "diret") && (wheel_command == "scroll-up" || wheel_command == "scroll-down") {
+                    if (context == "text" || context == "image-source" || context == "git-log" || context == "git-commit" || context == "diret") && (wheel_command == "scroll-up" || wheel_command == "scroll-down") {
                         if dy == 0 { wheel_steps.owner = ""; key = window_next_event(mods, action); continue }
                         size := buffer.text_scale.pixels(font_size.cast(I64)); slot := text_fonts.ensure(font_path, size)
                         content_h := text_line_height(text_fonts.slots[slot].text.font, size)
@@ -651,6 +662,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
             if image_view { context = "image"; selected = false }
             else if terminal < 0 && image_format(editor.buffers[current].filename).len() > 0 { context = "image-source" }
             else if editor.buffers[current].git.root.len() > 0 { context = "git-log" }
+            else if editor.buffers[current].commit.root.len() > 0 { context = "git-commit" }
             else if editor.buffers[current].diret.root.len() > 0 { context = "diret" }
             if prompting { context = "minibuffer"; selected = false }
             if prompt.search.active { context = "isearch" }
@@ -724,6 +736,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     discovery.begin(config.commands.keys, owner, context, selected, primary, true, config.commands.user_names(), command == "describe-key", guests.context_names(false), guests.context_names(true))
                 } else if command == "cancel" {
                     if ui.git.process.is_some() { ui.git.fail(editor, "request cancelled", status_msg) }
+                    if ui.commit.process.is_some() { ui.commit.fail(editor, "request cancelled", status_msg) }
                     if !prompt.browsing_sessions() {
                         editor.nodes[editor.focused].view.clear_mark()
                         editor.nodes[editor.focused].view.terminal_viewport.selection.clear()
@@ -775,6 +788,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     mut directory := editor_dialog_directory(editor.buffers[current].filename)
                     if editor.buffers[current].diret.root.len() > 0 { directory = editor.buffers[current].diret.root.clone() }
                     else if editor.buffers[current].git.root.len() > 0 { directory = editor.buffers[current].git.root.clone() }
+                    else if editor.buffers[current].commit.root.len() > 0 { directory = editor.buffers[current].commit.root.clone() }
                     else if terminal >= 0 { directory = terminals.slots[terminal.to_usize()].terminal.session.directory() }
                     prompt.begin_diret(directory)
                 } else if command == "diret-visit" || command == "diret-up" || command == "diret-refresh" || command == "diret-next" || command == "diret-previous" || command == "diret-quit" {
@@ -794,21 +808,40 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     else {
                         mut directory := editor.buffers[current].filename.clone()
                         if editor.buffers[current].diret.root.len() > 0 { directory = editor.buffers[current].diret.root.clone() }
+                        if editor.buffers[current].commit.root.len() > 0 { directory = editor.buffers[current].commit.root.clone() }
                         if terminal >= 0 { directory = terminals.slots[terminal.to_usize()].terminal.session.directory() }
                         if directory.len() == 0 { directory = get_cwd_str() }
                         ui.git.open(editor, git_source_directory(directory))
                     }
                     status_msg = "Reading Git status..."
-                } else if command == "git-refresh" || command == "git-next" || command == "git-previous" || command == "git-quit" || command == "git-visit-file" {
+                } else if command == "git-refresh" || command == "git-next" || command == "git-previous" || command == "git-quit" || command == "git-visit" || command == "git-visit-file" {
                     if editor.buffers[current].git.root.len() == 0 { status_msg = "This command requires a Git status buffer" }
                     else if command == "git-refresh" { ui.git.refresh(editor); status_msg = "Reading Git status..." }
-                    else if command == "git-visit-file" { editor_git_visit(editor, status_msg) }
+                    else if command == "git-visit" || command == "git-visit-file" {
+                        ref data: GitLogData = editor.buffers[current].git
+                        row := data.row_selected(editor.nodes[editor.focused].view.cursor)
+                        if command == "git-visit" && row >= 0 && data.rows[row.to_usize()].section == 0 {
+                            oid := data.rows[row.to_usize()].key.strip_prefix("0:").clone(); root := data.root.clone()
+                            ui.commit.open(editor, root, oid, status_msg)
+                        } else { editor_git_visit(editor, status_msg) }
+                    }
                     else if command == "git-quit" {
                         previous := editor.other_buffer(editor.focused)
                         if previous == current { editor.new_draft() } else { editor.switch_buffer(previous) }
                     } else {
                         mut direction: I64 = 1; if command == "git-previous" { direction = -1 }
                         editor_git_move(editor, direction)
+                    }
+                } else if command == "git-commit-refresh" || command == "git-commit-next" || command == "git-commit-previous" || command == "git-commit-quit" || command == "git-commit-visit-file" {
+                    if editor.buffers[current].commit.root.len() == 0 { status_msg = "This command requires a commit buffer" }
+                    else if command == "git-commit-refresh" { ui.commit.refresh(editor, current); status_msg = "Reading commit..." }
+                    else if command == "git-commit-visit-file" { editor_commit_visit(editor, status_msg) }
+                    else if command == "git-commit-quit" {
+                        previous := editor.other_buffer(editor.focused)
+                        if previous == current { editor.new_draft() } else { editor.switch_buffer(previous) }
+                    } else {
+                        mut direction: I64 = 1; if command == "git-commit-previous" { direction = -1 }
+                        editor_commit_move(editor, direction)
                     }
                 } else if editor_fold_command(editor, command, status_msg) {
                 } else if editor.buffers[current].readonly() && editor_readonly_command(command) {
@@ -1038,6 +1071,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
         }
         if delete_frame {
             if ui.git.process.is_some() { ui.git.fail(editor, "request cancelled: frame closed", ui.status) }
+            if ui.commit.process.is_some() { ui.commit.fail(editor, "request cancelled: frame closed", ui.status) }
             frame_ui[frame_id].surface.close(); assert(editor.close_frame(frame_id))
             select_frame = editor.selected_frame.to_i64()
         }
@@ -1097,7 +1131,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
         }
     }
     terminals.close()
-    for i in 0..frame_ui.len() { ref mut saved: EditorFrameUI = frame_ui[i]; saved.git.cancel() }
+    for i in 0..frame_ui.len() { ref mut saved: EditorFrameUI = frame_ui[i]; saved.git.cancel(); saved.commit.cancel() }
     images.close()
     live_editor_close()
     text_font.close()

@@ -85,7 +85,11 @@ namespace:
                 baseline = text.clone(); dirty = false
             }
             if buffer.diret.root.len() > 0 {
-                version = 7; kind = "diret"; directory = buffer.diret.root.clone()
+                if version < 7 { version = 7 }; kind = "diret"; directory = buffer.diret.root.clone()
+                baseline = text.clone(); dirty = false
+            }
+            if buffer.commit.root.len() > 0 {
+                version = 8; kind = "git-commit"; directory = buffer.commit.root.clone()
                 baseline = text.clone(); dirty = false
             }
             for id : USize in discarded { if id == index { text = baseline.clone(); dirty = false } }
@@ -94,6 +98,7 @@ namespace:
             w.put(label)
             w.put(directory)
             w.number(buffer.text_scale.amount)
+            if kind == "git-commit" { w.put(buffer.commit.oid) }
         }
         mut order := Vec(USize).new()
         for frame_id : USize in editor.live_frames() { for id : USize in editor.frame_tab_order(frame_id) { order.push(own id.clone()) } }
@@ -208,7 +213,7 @@ namespace:
             if r.error.len() > 0 { break }
             kind := r.take(); filename := r.take(); text := r.take(); baseline := r.take(); dirty := r.number(1) == 1; label := r.take(); directory := r.take()
             if r.error.len() > 0 { break }
-            if kind != "text" && kind != "terminal-output" && !(r.version >= 6 && kind == "git-log") && !(r.version >= 7 && kind == "diret") { r.error = "unknown resource kind" }
+            if kind != "text" && kind != "terminal-output" && !(r.version >= 6 && kind == "git-log") && !(r.version >= 7 && kind == "diret") && !(r.version >= 8 && kind == "git-commit") { r.error = "unknown resource kind" }
             if filename.contains(Str.from_byte(0)) || directory.contains(Str.from_byte(0)) { r.error = "invalid filename/directory" }
             mut buffer := EditorBuffer(session_id = id, filename = filename.clone(), text = text, disk_text = baseline, dirty = dirty, syntax = BufferSyntax.for_file(filename),
                 label = label, restored_terminal = kind == "terminal-output", saved_directory = directory.clone())
@@ -221,6 +226,11 @@ namespace:
             if kind == "diret" {
                 if !File.is_absolute(directory) || filename.len() > 0 || dirty || buffer.text != buffer.disk_text || !buffer.text.is_valid_utf8() { r.error = "invalid Diret resource" }
                 buffer.diret = DiretData(root = directory.clone(), refresh_needed = true, snapshot = true)
+            }
+            if kind == "git-commit" {
+                oid := r.take()
+                if !git_object_id(oid) || !File.is_absolute(directory) || !directory.is_valid_utf8() || filename.len() > 0 || dirty || buffer.text != buffer.disk_text || !buffer.text.is_valid_utf8() { r.error = "invalid commit resource" }
+                buffer.commit = GitCommitData(root = directory.clone(), oid = oid, snapshot = true, refresh_needed = true)
             }
             out.editor.buffers.push(own buffer)
         }

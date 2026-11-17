@@ -1,0 +1,93 @@
+* Git commit details
+
+[[file:git.org][Git status/log]] | [[file:diff.org][General diff representation]] | [[file:folding.org][Folding]] | [[file:sessions.org][Sessions]]
+
+** Opening and navigating
+
+Press Enter on a commit row in =git-status= / =git-log= to open its commit-detail
+buffer. The status view's Enter command is now =git-visit=: file rows retain
+working-tree file visits, and commit rows open details. The explicit
+=git-visit-file= command remains available for status files.
+
+The detail view shows the full object ID, repository, author/committer identities
+and dates, parents, complete message, changed files and their patches. Added
+lines use the theme's green keyword color; removed lines use its error/red color.
+Section/file headings use the existing yellow accent and hunk headers the type
+accent. The buffer is read-only through keys, save/undo, text transforms and
+checked live-buffer APIs.
+
+| Key | Command | Action |
+|-----+---------+--------|
+| Tab | fold-toggle | Toggle message, changes, file or hunk at point |
+| Shift-Tab | fold-cycle-all | Show all if any range is closed; otherwise hide all |
+| n / Down | git-commit-next | Next visible section/file/hunk heading |
+| p / Up | git-commit-previous | Previous visible heading |
+| Enter | git-commit-visit-file | Visit that file's working-tree buffer |
+| g | git-commit-refresh | Reread this same commit |
+| q / Escape | git-commit-quit | Return to the previous buffer |
+| C-g | cancel | Cancel an in-flight request or ordinary prompt/selection |
+
+There is one reusable detail buffer per repository/worktree root and full commit
+ID. q retains it for reuse; =kill-buffer= removes it. Its text/fold state is
+shared across views, with independent cursor/scroll state. Refresh preserves
+matching file/hunk fold identities and points; folding adds no text undo edits.
+Metadata and patches are loaded asynchronously, without changing another pane's
+keyboard focus. Superseded requests, killed targets, timeouts and shutdown release
+owned children. Reopening an already loaded commit selects its existing buffer.
+
+Enter in a file/hunk/patch body visits the working-tree filename, reusing unsaved
+buffers through the shared checked reader. It does not open an editable historical
+blob or apply the patch. A deleted/historical path without a current buffer/file
+produces a notice. Source coordinates remain in the parsed patch for later
+revision-aware navigation.
+
+** Comparison and parsing
+
+Root commits compare against an empty tree. Other commits compare against their
+first parent, explicitly stated in the view; merge views therefore show a
+two-way first-parent patch and list all parent IDs. Empty commits show their
+message/metadata and a no-file-changes notice. Binary and mode-only changes retain
+their Git notices/metadata without invented textual hunks. Renames retain both
+raw source and destination names.
+Type changes can contain adjacent deletion/addition patch blocks for one raw
+file record; the viewer groups those blocks under the same file heading.
+
+=src/git_commit.til= pairs NUL-framed raw file records with their patches from
+the same Git command. It never obtains authoritative paths by parsing quoted
+display headers. Each file uses #78's =UnifiedDiff= parser and line coordinates;
+no second comparison algorithm or hunk parser is introduced. Raw paths remain
+identities while display escapes controls/invalid bytes. Runtime fold keys frame
+path lengths and distinguish files from hunks, including unusual filenames.
+
+The owner in =src/editor_git_commit.til= first requests bounded NUL-framed
+metadata, then a =git diff= (or root =diff-tree=) raw/unified patch. Queries disable
+pagers, signature/notes display, external diff/textconv and lazy object fetching.
+Git's output prefixes, indicators, path quoting and submodule presentation are
+explicit. Inputs are validated object IDs passed as argv, never shell strings.
+Metadata and combined patch output are accepted up to 1 MiB each; changed files,
+patch lines and hunks are bounded. As with Cmd capture elsewhere, accepted-output
+limits follow completion and are not a live bound on its temporary spool size.
+
+** Restoration and verification
+
+Workspaces containing commit-detail buffers use checkpoint version 8 with an
+explicit =git-commit= resource kind, repository root, full object ID and read-only
+text snapshot. Decode performs no Git query. The focused restored view reloads
+its commit; failure retains a read-only snapshot with a notice. Parsed patches,
+fold visibility and request owners are runtime-only. Versions 1–7 remain readable;
+ordinary/status/Diret workspaces retain versions 5/6/7 and tilminal remains 2.
+
+#+begin_src sh
+./make.til
+til run --asan -o tmp/git_commit_parse -c tmp/git_commit_parse.c test/git_commit_parse.til
+til run --asan -o tmp/git_commit -c tmp/git_commit.c test/git_commit.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/git_commit_gui -c tmp/git_commit_gui.c test/git_commit_gui.til
+#+end_src
+
+Checks cover metadata framing, raw/odd paths, root/empty/merge/rename/binary/mode
+cases, multiple hunks, malformed-output atomicity, fold-key collisions, readonly
+APIs, focus/reuse, refresh generations, cancellation/timeout, killed/stale targets
+and v8 snapshots. The real GUI checks log Enter, addition/removal pixels, nested
+fold navigation, working-buffer/undo preservation, q and restart restoration.
+=test/install_gui.til= repeats the commit driver against the relocated app after
+private build/compiler/SDK removal. Logs are under =tmp/commit_view_*=.

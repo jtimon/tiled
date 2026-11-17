@@ -51,7 +51,7 @@ namespace:
         for file: GitStatusFile in log.status.files { capacity = capacity + file.path.len() * 8 + file.original.len() * 8 + 256 }
         mut text := Str.with_capacity(capacity)
         text.push_str(format("Repository: ", git_display(log.root), "\nHead: ", git_display(head),
-            "\nDefaults: Enter visit file   Tab fold   Shift-Tab all   g refresh   n/p or arrows sections/entries   q previous buffer\n", git_display(log.notice), "\n\n"))
+            "\nDefaults: Enter visit file/commit   Tab fold   Shift-Tab all   g refresh   n/p or arrows sections/entries   q previous buffer\n", git_display(log.notice), "\n\n"))
         log.starts.clear(); log.spans.clear(); log.rows.clear(); log.folds.clear()
         log.status.append(GIT_UNMERGED, text, log.rows, log.spans, log.folds)
         log.status.append(GIT_UNTRACKED, text, log.rows, log.spans, log.folds)

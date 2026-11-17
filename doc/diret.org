@@ -63,7 +63,8 @@ refresh keeps the previous listing and displays a notice. Generated text is
 read-only through normal editing/saving, undo, selected-text transforms and
 checked live-buffer writes. Listing publication creates no document undo edits.
 
-Workspaces containing Diret buffers use checkpoint version 7, storing their
+Workspaces containing Diret buffers use checkpoint version 7 (version 8 with
+[[file:git-commits.org][commit details]]), storing their
 explicit =diret= resource kind, directory and read-only text snapshot. Decoding
 does not traverse the filesystem. A focused restored buffer refreshes its
 entries; failed reads keep the snapshot read-only, and g retries. Parsed entry

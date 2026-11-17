@@ -1,0 +1,103 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+import("../src/editor_session")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(90) }
+chord := proc(display: Dynamic, key: UPtr, modifier: UPtr = 65507) { send(display, modifier, 1); tap(display, key); send(display, modifier, 0); sleep_ms(90) }
+mx := proc(display: Dynamic, command: Str) { chord(display, 120, 65513); type_text(display, command); sleep_ms(150) }
+CommitProbe := struct { point: USize = 0; text := "" }
+probe := proc(app: Cmd, pid: I64, display: Dynamic, report: Str, expected: Str) returns CommitProbe {
+    for _ in 0..150 {
+        File.remove(report); tap(display, 65481)
+        for _ in 0..40 { if File.exists(report) || app.poll() { break }; sleep_ms(25) }
+        require(app, pid, File.exists(report), "missing commit GUI report")
+        value := File.readfile(report); end := value.find("\n"); assert(end >= 0)
+        point := value.substr(0, end.to_usize()).to_usize(); text := value.substr(end.to_usize() + 1, value.len() - end.to_usize() - 1).clone()
+        if text.contains(expected) && !text.contains("Loading commit diff...") && !text.contains("Refreshing...") { return CommitProbe(point = point, text = text) }
+        sleep_ms(50)
+    }
+    require(app, pid, false, format("commit GUI did not show: ", expected)); return CommitProbe()
+}
+git := proc(root: Str, home: Str, args: ..Str) returns Str {
+    command := Cmd.new("git", "-C", root, "-c", "user.name=Commit GUI fixture", "-c", "user.email=commit-gui@example.invalid", ..args)
+    command.env("HOME", home).env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", format(home, "/no-config")).capture()
+    if command.run() != 0 { panic(command.render(), "\n", command.err()) }; return command.out()
+}
+launch := proc(binary: Str, home: Str, args: ..Str) returns Cmd {
+    app := Cmd.new(binary, ..args); app.cwd(home).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "/usr/bin:/bin")
+    app.env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", format(home, "/no-config"))
+    app.stdout_to(format(get_cwd_str(), "/tmp/terminal-gui-app.log")).stderr_to_stdout(); return app
+}
+color_count := proc(display: Dynamic, window: UPtr, row: I32, color: UPtr) returns I64 {
+    ref image: Dynamic = XGetImage(display, window, 40, row * 26 + 8, 850, 26, 0xFFFFFF, 2)
+    assert(!is_null(image)); mut count: I64 = 0
+    for y: I32 in 0..26 { for x: I32 in 0..850 { if XGetPixel(image, x, y).band(0xFFFFFF) == color { count++ } } }
+    XDestroyImage(image); return count
+}
+open_commit := proc(app: Cmd, pid: I64, display: Dynamic, report: Str) returns CommitProbe {
+    mx(display, "git-status"); status := probe(app, pid, display, report, "Details title")
+    at := status.text.find("Details title").to_usize()
+    mx(display, "goto-line"); type_text(display, (text_row(status.text, at) + 1).to_str())
+    probe(app, pid, display, report, "Recent commits") // Separate the two physical Enter presses.
+    tap(display, 65293); return probe(app, pid, display, report, "+new first")
+}
+main := proc(args: ..Str) {
+    mut binary := format(get_cwd_str(), "/bin/tiled"); if args.len() > 0 { binary = args[0].clone() }
+    if !File.is_absolute(binary) { binary = format(get_cwd_str(), "/", binary) }
+    home := format(get_cwd_str(), "/tmp/commit-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+    root := format(home, "/repo é space"); assert(mkdir_p(root) == 0); git(root, home, "init", "-b", "main")
+    first := format(root, "/first.txt"); second := format(root, "/second.txt")
+    File.writefile(first, "old first\nunchanged\n"); File.writefile(second, "old second\n")
+    git(root, home, "add", "--all"); git(root, home, "commit", "-m", "Base commit")
+    File.writefile(first, "new first\nunchanged\n"); File.writefile(second, "new second\n")
+    git(root, home, "commit", "-am", "Details title", "-m", "Body message\n\nMore message é")
+    oid := git_output_line(git(root, home, "rev-parse", "HEAD")); report := format(home, "/report"); rejected := format(home, "/rejected")
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\nimport(\"std/file\")\n",
+        "probe := proc() throws TiledBufferError { h := tiled_current_buffer()?; s := tiled_buffer_selection(h)?; File.writefile(", fixture_quote(report), ", format(s.start.to_str(), \"\\n\", tiled_buffer_text(h)?)) }\n",
+        "attempt := proc() throws TiledBufferError { tiled_buffer_insert(tiled_current_buffer()?, \"WRONG\")?; catch (e: TiledBufferError) { File.writefile(", fixture_quote(rejected), ", e.message) } }\n",
+        "init := proc() { mut c := tiled_options(); c.tile_left = false; c.width = 1100; c.height = 900; c.font_size = 20; c.font_path = ", fixture_quote(query.out()),
+        "; c.session.name = \"commit\"; tiled_configure(c); tiled_command(\"probe\", \"probe\"); tiled_bind(\"global\", \"F12\", \"probe\"); tiled_command(\"attempt\", \"attempt\"); tiled_bind(\"global\", \"F11\", \"attempt\") }\n"))
+    app := launch(binary, home, first); pid := app.start(); window := wait_window(app, pid, "Tiled - first.txt")
+    display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str)
+    XSetInputFocus(display, window, 2, 0); XFlush(display); type_keys(display, "Z"); edited := probe(app, pid, display, report, "Znew first")
+    initial := open_commit(app, pid, display, report)
+    assert(initial.text.starts_with(format("Commit: ", oid, "\n")) && initial.text.contains("Commit GUI fixture <commit-gui@example.invalid>") && initial.text.contains("More message é"))
+    assert(initial.text.contains("Changes (2)") && initial.text.contains("-old first") && initial.text.contains("+new second"))
+    added := initial.text.find("\n+new first\n").to_usize() + 1; removed := initial.text.find("\n-old first\n").to_usize() + 1
+    assert(color_count(display, window, text_row(initial.text, added), 0xb5bd68) > 5)
+    assert(color_count(display, window, text_row(initial.text, removed), 0xcc6666) > 5)
+    mx(display, "fold-hide-all"); tap(display, 110); message_heading := probe(app, pid, display, report, "+new first")
+    assert(message_heading.point == initial.text.find("Commit message\n").to_usize())
+    tap(display, 110); changes := probe(app, pid, display, report, "+new first"); assert(changes.point == initial.text.find("Changes (2)\n").to_usize())
+    tap(display, 110); assert(probe(app, pid, display, report, "+new first").point == changes.point)
+    send(display, 65505, 1); tap(display, 65289); send(display, 65505, 0)
+    file_heading := initial.text.find("\nmodified          first.txt\n").to_usize() + 1
+    other_heading := initial.text.find("\nmodified          second.txt\n").to_usize() + 1
+    mx(display, "goto-line"); type_text(display, (text_row(initial.text, file_heading) + 1).to_str()); probe(app, pid, display, report, "+new first")
+    tap(display, 65289); tap(display, 110); assert(probe(app, pid, display, report, "+new first").point == other_heading)
+    tap(display, 112); tap(display, 65289) // Reopen the first file and its hunks.
+    type_keys(display, "x"); tap(display, 65288); chord(display, 120); chord(display, 115)
+    assert(probe(app, pid, display, report, "+new first").text == initial.text)
+    tap(display, 65480); for _ in 0..100 { if File.exists(rejected) { break }; sleep_ms(25) }
+    assert(File.exists(rejected) && File.readfile(rejected).contains("read-only"))
+    tap(display, 65293); assert(probe(app, pid, display, report, "Znew first").text == edited.text)
+    chord(display, 122); assert(probe(app, pid, display, report, "new first").text == "new first\nunchanged\n")
+    reopened := open_commit(app, pid, display, report); assert(reopened.text == initial.text)
+    tap(display, 113); assert(probe(app, pid, display, report, "Recent commits").text.starts_with("Repository: "))
+    tap(display, 65293); before_close := probe(app, pid, display, report, "+new first") // Reuse the selected commit.
+    mx(display, "session-save"); checkpoint := format(home, "/.config/tiled/sessions/commit.session")
+    for _ in 0..100 { if File.exists(checkpoint) { break }; sleep_ms(25) }
+    saved := EditorCheckpoint.decode(File.readfile(checkpoint)); assert(saved.error.len() == 0 && saved.version == 8)
+    mut commit_count: I64 = 0; for buffer: EditorBuffer in saved.editor.buffers { if buffer.commit.oid == oid { commit_count++ } }
+    assert(commit_count == 1)
+    close_app(app, pid, display, window)
+    again := launch(binary, home); next_pid := again.start(); next_window := wait_window(again, next_pid, format("Tiled - *Commit: ", oid.substr(0, 12), "*"))
+    XSetInputFocus(display, next_window, 2, 0); XFlush(display)
+    restored := probe(again, next_pid, display, report, "+new first"); assert(restored.text == before_close.text && restored.point == before_close.point)
+    type_keys(display, "x"); assert(probe(again, next_pid, display, report, "+new first").text == restored.text)
+    close_app(again, next_pid, display, next_window); XCloseDisplay(display)
+    assert(File.readfile(first) == "new first\nunchanged\n")
+    println("PASS: log Enter opens reusable commit metadata/message/patch buffer, colored additions/removals, nested file folding, working-buffer reuse, read-only keys/API, return and v8 restoration")
+}

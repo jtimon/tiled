@@ -6,6 +6,7 @@ editor_zoom_context := func(editor: EditorState, index: USize) returns Str {
     ref buffer : EditorBuffer = editor.buffers[view.buffer]
     if buffer.terminal >= 0 { return "terminal" }
     if buffer.git.root.len() > 0 { return "git-log" }
+    if buffer.commit.root.len() > 0 { return "git-commit" }
     if buffer.diret.root.len() > 0 { return "diret" }
     if view.image.showing(buffer.filename) { return "image" }
     if image_format(buffer.filename).len() > 0 { return "image-source" }

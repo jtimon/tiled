@@ -1,0 +1,40 @@
+mode cli
+import("../src/git_commit")
+
+main := proc() {
+    z := Str.from_byte(0); oid := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; parent := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    mut data := GitCommitData(root = "/repo", oid = oid.clone())
+    metadata := format(oid, z, parent, z, "Author é", z, "a@example.invalid", z, "2026-11-17T00:00:00+00:00", z,
+        "Committer", z, "c@example.invalid", z, "2026-11-17T00:00:01+00:00", z, "Subject\n\nBody\n", z, "\n")
+    assert(data.parse_metadata(metadata).len() == 0 && data.parents.len() == 1 && data.message == "Subject\n\nBody\n")
+    assert(data.parse_metadata(metadata.replace(oid, parent)).len() > 0 && data.message == "Subject\n\nBody\n")
+    assert(data.parse_metadata(metadata.replace("Body", Str.from_byte(255))).len() > 0)
+    raw := format(":000000 100644 ", parent, " ", oid, " A", z, "odd\nfile", z,
+        ":100644 100755 ", oid, " ", oid, " M", z, "mode.txt", z, z)
+    patches := format("diff --git a/odd b/odd\nnew file mode 100644\n--- /dev/null\n+++ b/odd\n@@ -0,0 +1,2 @@\n+diff --git is source text\n+é界\n",
+        "diff --git a/mode.txt b/mode.txt\nold mode 100644\nnew mode 100755\n")
+    output := format(raw, patches)
+    assert(data.parse_patch(output).len() == 0 && data.files.len() == 2)
+    assert(data.files[0].path == "odd\nfile" && data.files[0].patch.hunks.len() == 1 && data.files[1].patch.hunks.len() == 0)
+    rendered := data.render(); assert(rendered.is_valid_utf8() && rendered.contains("odd\\nfile") && rendered.contains("+é界"))
+    mut folds := TextFolds(); folds.replace(data.folds, rendered)
+    assert(folds.ranges.len() == 5)
+    // A filename resembling another file's hunk key must not collide with it.
+    collision := output.replace(format("mode.txt", z), format("odd\nfile:hunk:@@ -0,0 +1,2 @@", z))
+    assert(data.parse_patch(collision).len() == 0)
+    collision_text := data.render(); folds.replace(data.folds, collision_text)
+    assert(folds.ranges.len() == 5)
+    for bad: Str in array(Str, "diff --git a/x b/x\n", output.replace("100644", "badmode"), output.replace(" A", " Z"),
+        output.strip_suffix("new mode 100755\n").replace("diff --git a/mode.txt b/mode.txt\nold mode 100644\n", ""),
+        format(output, "diff --git a/extra b/extra\n"), output.replace("+é界\n", ""), raw) {
+        assert(data.parse_patch(bad).len() > 0 && data.files.len() == 2 && data.files[0].path == "odd\nfile")
+    }
+    type_change := format(":100644 120000 ", parent, " ", oid, " T", z, "kind", z, z,
+        "diff --git a/kind b/kind\ndeleted file mode 100644\n--- a/kind\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n",
+        "diff --git a/kind b/kind\nnew file mode 120000\n--- /dev/null\n+++ b/kind\n@@ -0,0 +1 @@\n+target\n")
+    mut typed := GitCommitData(root = "/repo", oid = oid.clone())
+    assert(typed.parse_patch(type_change).len() == 0 && typed.files.len() == 1 && typed.files[0].patch.hunks.len() == 2)
+    type_text := typed.render(); folds.replace(typed.folds, type_text)
+    assert(data.parse_patch("").len() == 0 && data.files.len() == 0)
+    println("PASS: commit identity/framing, NUL raw paths, per-file unified patches, mode-only changes, nested render ranges and atomic malformed-output rejection")
+}

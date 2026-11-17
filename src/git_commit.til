@@ -1,0 +1,171 @@
+mode lib
+import("git_status")
+import("unified_diff")
+
+GitCommitFile := struct {
+    path := ""; original := ""; change := ""
+    patch := UnifiedDiff()
+    heading: USize = 0; end: USize = 0
+}
+git_commit_change := func(change: Str) returns Str {
+    if change.len() == 0 { return "changed" }
+    return match change.get(0).clone() {
+    case 'A': "new file" case 'D': "deleted" case 'M': "modified"
+    case 'R': "renamed" case 'C': "copied" case 'T': "type changed" case: "changed"
+    }
+}
+GitCommitData := struct {
+    root := ""; oid := ""
+    parents := Vec(Str).new()
+    author := ""; author_email := ""; authored := ""
+    committer := ""; committer_email := ""; committed := ""; message := ""
+    files := Vec(GitCommitFile).new()
+    spans := Vec(TextSpan).new(); folds := Vec(TextFold).new()
+    notice := ""; snapshot := false; refresh_needed := false; generation: I64 = 0
+namespace:
+    parse_metadata := func(mut data: GitCommitData, output: Str) returns Str {
+        if output.len() > DIFF_MAX_BYTES { return "Commit metadata exceeds 1 MiB" }
+        if !output.is_valid_utf8() { return "Commit metadata is not valid UTF-8" }
+        fields := output.strip_suffix("\n").split(Str.from_byte(0))
+        if fields.len() != 10 || fields[9].len() != 0 { return "Malformed commit metadata framing" }
+        if fields[0] != data.oid || !git_object_id(fields[0]) { return "Commit metadata identity mismatch" }
+        mut parents := Vec(Str).new()
+        if fields[1].len() > 0 {
+            for parent: Str in fields[1].split(" ") {
+                if !git_object_id(parent) { return "Invalid commit parent identity" }; parents.push(own parent.clone())
+            }
+        }
+        data.parents = parents; data.author = fields[2].clone(); data.author_email = fields[3].clone(); data.authored = fields[4].clone()
+        data.committer = fields[5].clone(); data.committer_email = fields[6].clone(); data.committed = fields[7].clone(); data.message = fields[8].clone()
+        return ""
+    }
+    // --raw -z --patch gives authoritative raw path records followed by patches
+    // in the same order. Never recover a filename by scraping a patch header.
+    parse_patch := func(mut data: GitCommitData, output: Str) returns Str {
+        if output.len() > DIFF_MAX_BYTES { return "Commit patch exceeds 1 MiB" }
+        if output.len() == 0 { data.files.clear(); return "" }
+        mut at: USize = 0; mut files := Vec(GitCommitFile).new(); mut paths := Set(Str).new()
+        while at < output.len() && output.get(at) == ':' {
+            if files.len() >= 10000 { return "Commit exceeds 10000 changed files" }
+            mut end := at; while end < output.len() && output.get(end) != 0 { end++ }
+            if end == output.len() { return "Unterminated raw commit record" }
+            fields := output.substr(at, end - at).split(" "); at = end + 1
+            if fields.len() != 5 || fields[0].len() != 7 || !fields[0].starts_with(":") ||
+                !git_status_mode(fields[0].substr(1, 6)) || !git_status_mode(fields[1]) ||
+                !git_object_id(fields[2]) || !git_object_id(fields[3]) { return "Invalid raw commit metadata" }
+            change := fields[4].clone()
+            if change.len() == 0 || "AMDRCT".find(change.substr(0, 1)) < 0 { return "Unsupported raw commit change" }
+            rename := change.starts_with("R") || change.starts_with("C")
+            if !rename && change.len() != 1 { return "Invalid raw commit status" }
+            if rename {
+                if change.len() < 2 || change.len() > 4 { return "Invalid raw commit similarity" }
+                mut score: I64 = 0
+                for i in 1..change.len() { c := change.get(i).clone(); if c < '0' || c > '9' { return "Invalid raw commit similarity" }; score = score * 10 + c.cast(I64) - 48 }
+                if score > 100 { return "Invalid raw commit similarity" }
+            }
+            mut path := ""; mut original := ""
+            mut count: I64 = 1; if rename { count = 2 }
+            for i in 0..count {
+                end = at; while end < output.len() && output.get(end) != 0 { end++ }
+                if end == output.len() || end == at { return "Missing raw commit path" }
+                path = output.substr(at, end - at).clone(); at = end + 1
+                if rename && i == 0 { original = path.clone() }
+            }
+            if paths.has(path) { return "Duplicate commit path" }; paths.add(own path.clone())
+            files.push(own GitCommitFile(path = path, original = original, change = change))
+        }
+        if files.len() == 0 || at >= output.len() || output.get(at) != 0 { return "Missing raw/patch separator" }
+        at++; mut file: I64 = -1; mut start := at; mut end := at; mut header := ""; mut blocks: I64 = 0
+        mut line_count: USize = 0; mut hunk_count: USize = 0
+        while at < output.len() {
+            end = at; while end < output.len() && output.get(end) != '\n' { end++ }
+            line := output.substr(at, end - at)
+            if line.starts_with("diff --git ") {
+                // A type change can be one raw T record but adjacent deletion
+                // and addition blocks with the same escaped header. Identity
+                // still comes from the raw path, not from decoding that header.
+                if file >= 0 && files[file.to_usize()].change == "T" && blocks == 1 && line == header {
+                    blocks = 2
+                } else {
+                    if file >= 0 {
+                        ref mut previous: GitCommitFile = files[file.to_usize()]
+                        error := previous.patch.parse(output.substr(start, at - start)); if error.len() > 0 { return error }
+                        line_count = line_count + previous.patch.lines.len(); hunk_count = hunk_count + previous.patch.hunks.len()
+                    }
+                    file++; if file >= files.len().to_i64() { return "More commit patches than raw file records" }
+                    start = at.clone(); header = line.clone(); blocks = 1
+                }
+            } else if file < 0 && line.len() > 0 { return "Unexpected text before commit patches" }
+            at = end; if at < output.len() { at++ }
+        }
+        if file + 1 != files.len().to_i64() { return "Commit raw/patch file counts differ" }
+        ref mut last: GitCommitFile = files[file.to_usize()]
+        error := last.patch.parse(output.substr(start, output.len() - start)); if error.len() > 0 { return error }
+        line_count = line_count + last.patch.lines.len(); hunk_count = hunk_count + last.patch.hunks.len()
+        if line_count > DIFF_MAX_LINES || hunk_count > 4096 { return "Commit patch exceeds line/hunk limits" }
+        data.files = files; return ""
+    }
+    render := func(mut data: GitCommitData) returns Str {
+        mut capacity: USize = 4096 + data.root.len() * 4 + data.message.len() * 4
+        for file: GitCommitFile in data.files { capacity = capacity + file.patch.raw.len() * 4 + file.path.len() * 8 + 256 }
+        mut text := Str.with_capacity(capacity)
+        text.push_str(format("Commit: ", data.oid, "\nRepository: ", git_path_display(data.root),
+            "\nAuthor: ", git_display(data.author), " <", git_display(data.author_email), ">\nAuthor date: ", git_display(data.authored),
+            "\nCommitter: ", git_display(data.committer), " <", git_display(data.committer_email), ">\nCommit date: ", git_display(data.committed), "\nParents: ", join(data.parents, " ")))
+        if data.parents.len() == 0 { text.push_str("(root commit)") }
+        text.push_str("\nComparison: ")
+        if data.parents.len() == 0 { text.push_str("empty tree") }
+        else { text.push_str(format("first parent ", data.parents[0])) }
+        text.push_str("\nDefaults: Tab fold   Shift-Tab all   n/p or arrows sections   g refresh   q previous buffer\n")
+        if data.notice.len() > 0 { text.push_str(format(git_display(data.notice), "\n")) }; text.push_str("\n")
+        data.spans.clear(); data.folds.clear()
+        heading := text.len(); text.push_str("Commit message\n"); body := text.len()
+        for line: Str in data.message.strip_suffix("\n").split("\n") { text.push_str(diff_display_line(line)); text.push_str("\n") }
+        text.push_str("\n")
+        data.spans.push(own TextSpan(start = heading, end = body - 1, face = TextFace.Heading))
+        data.folds.push(own TextFold(key = "message", heading = heading, body = body, end = text.len()))
+        if data.files.len() == 0 { if data.notice.len() == 0 { text.push_str("No file changes.\n") }; return text }
+        group := data.folds.len(); heading_start := text.len(); text.push_str(format("Changes (", data.files.len().to_str(), ")\n")); group_body := text.len()
+        data.spans.push(own TextSpan(start = heading_start, end = group_body - 1, face = TextFace.Heading))
+        data.folds.push(own TextFold(key = "changes", heading = heading_start, body = group_body, end = group_body))
+        for i in 0..data.files.len() {
+            ref mut file: GitCommitFile = data.files[i]
+            identity := format(file.path.len().to_str(), ":", file.path)
+            key := format("file:", identity); file.heading = text.len(); label := git_commit_change(file.change)
+            text.push_str(label); for _ in label.len()..18 { text.push_str(" ") }
+            if file.original.len() > 0 { text.push_str(format(git_path_display(file.original), " -> ")) }
+            text.push_str(git_path_display(file.path)); text.push_str("\n")
+            file_body := text.len(); file_fold := data.folds.len()
+            data.spans.push(own TextSpan(start = file.heading, end = file_body - 1, face = TextFace.Heading))
+            data.folds.push(own TextFold(key = key.clone(), heading = file.heading, body = file_body, end = file_body))
+            mut hunk_at: I64 = -1
+            for line: DiffLine in file.patch.lines {
+                start := text.len()
+                if hunk_at >= 0 && line.hunk < 0 { ref mut previous: TextFold = data.folds[hunk_at.to_usize()]; previous.end = start.clone(); hunk_at = -1 }
+                text.push_str(diff_display_line(line.text)); text.push_str("\n")
+                mut face := TextFace.Comment
+                switch line.kind {
+                case .Hunk:
+                    if hunk_at >= 0 { ref mut previous: TextFold = data.folds[hunk_at.to_usize()]; previous.end = start.clone() }
+                    hunk_at = data.folds.len().to_i64()
+                    data.folds.push(own TextFold(key = format("hunk:", identity, ":", line.hunk.to_str(), ":", line.text), heading = start.clone(), body = text.len(), end = text.len()))
+                    face = TextFace.Documentation
+                case .Added: face = TextFace.Added
+                case .Removed: face = TextFace.Removed
+                case .Context: face = TextFace.Plain
+                case:
+                }
+                data.spans.push(own TextSpan(start = start, end = text.len() - 1, face = face))
+            }
+            if hunk_at >= 0 { ref mut hunk: TextFold = data.folds[hunk_at.to_usize()]; hunk.end = text.len() }
+            text.push_str("\n"); file.end = text.len()
+            { ref mut fold: TextFold = data.folds[file_fold]; fold.end = file.end }
+        }
+        { ref mut fold: TextFold = data.folds[group]; fold.end = text.len() }
+        return text
+    }
+    file_at := func(data: GitCommitData, point: USize) returns I64 {
+        for i in 0..data.files.len() { if point >= data.files[i].heading && point < data.files[i].end { return i.to_i64() } }
+        return -1
+    }
+}

@@ -1,0 +1,182 @@
+mode lib
+import("editor_model")
+import("editor_folding")
+import("editor_files")
+import("std/sys")
+import("command_process")
+
+priv commit_process_ref := func(process: Option(Cmd)) returns ref Cmd {
+    switch process { case .Some(command): return command; case: panic("missing commit subprocess") }
+}
+priv commit_buffer_index := func(editor: EditorState, identity: I64) returns I64 {
+    for id: USize in editor.live_buffers() { if editor.buffers[id].session_id == identity { return id.to_i64() } }
+    return -1
+}
+editor_commit_publish := func(mut editor: EditorState, id: USize, own data: GitCommitData) {
+    ref mut buffer: EditorBuffer = editor.buffers[id]
+    anchors := editor_fold_anchors(editor, id)
+    mut replacement := data; text := replacement.render()
+    for index: USize in editor.all_views() {
+        ref mut node: EditorNode = editor.nodes[index]
+        for j in 0..node.history.len() + 1 {
+            ref mut view: EditorView = node.view; if j < node.history.len() { view = node.history[j] }
+            if view.buffer != id { continue }
+            old := buffer.folds.at(view.cursor); mut point := view.cursor
+            if old >= 0 {
+                ref range: TextFold = buffer.folds.ranges[old.to_usize()]
+                for next: TextFold in replacement.folds {
+                    if next.key != range.key { continue }
+                    point = next.heading + view.cursor - range.heading
+                    if point >= next.end { point = next.heading.clone() }; break
+                }
+            }
+            if point > text.len() { point = text.len() }
+            view.cursor = grapheme_floor(text, point); view.clear_mark()
+        }
+    }
+    buffer.commit = replacement; buffer.text = text.clone(); buffer.disk_text = text
+    buffer.text_revision++; buffer.dirty = false; buffer.needs_save = false; buffer.recovery_note = ""
+    buffer.folds.replace(buffer.commit.folds, buffer.text)
+    editor_fold_finish(editor, id, anchors)
+}
+editor_commit_move := func(mut editor: EditorState, direction: I64) {
+    ref mut view: EditorView = editor.nodes[editor.focused].view
+    ref folds: TextFolds = editor.buffers[view.buffer].folds
+    mut points := Vec(USize).new()
+    for range: TextFold in folds.ranges { if folds.hidden(range.heading) < 0 { points.push(own range.heading.clone()) } }
+    if points.len() == 0 { return }
+    mut selected: I64 = -1
+    for i in 0..points.len() { if points[i] > view.cursor { break }; selected = i.to_i64() }
+    if selected < 0 { selected = 0 } else { selected = selected + direction }
+    if selected < 0 { selected = 0 }; if selected >= points.len().to_i64() { selected = points.len().to_i64() - 1 }
+    view.cursor = points[selected.to_usize()].clone(); view.clear_mark(); editor.edit_boundary()
+}
+editor_commit_visit := proc(mut editor: EditorState, mut message: Str) returns Bool {
+    ref view: EditorView = editor.nodes[editor.focused].view
+    ref data: GitCommitData = editor.buffers[view.buffer].commit
+    file := data.file_at(view.cursor)
+    if file < 0 { message = "Select a changed file or hunk to visit its working-tree file"; return false }
+    mut separator := "/"; if data.root.ends_with("/") { separator = "" }
+    return editor_visit_file(editor, format(data.root, separator, data.files[file.to_usize()].path), message)
+}
+EditorGitCommit := struct {
+    process := Option(Cmd).None
+    child: I64 = 0; started: I64 = 0; phase: I64 = 0
+    target_id: I64 = 0; node: USize = 0; node_id: I64 = 0; source_id: I64 = 0
+    data := GitCommitData()
+namespace:
+    priv clone := func(_self: EditorGitCommit) returns EditorGitCommit { panic("commit process owners cannot be cloned") }
+    cancel := func(mut self: EditorGitCommit) {
+        if self.child > 0 { assert(command_process_stop(self.child) == 0); self.child = 0 }
+        self.process = Option(Cmd).None; self.phase = 0
+    }
+    delete := func(own self: EditorGitCommit, call_free: Bool = true) {
+        if self.child > 0 { assert(command_process_stop(self.child) == 0) }
+        own self.process.delete(false); own self.data.delete(false)
+        if call_free { free(own self) }
+    }
+    start := proc(mut self: EditorGitCommit, phase: I64) {
+        assert(self.process.is_none())
+        command := Cmd.new("git", "--no-pager", "--no-optional-locks", "-C", self.data.root, "-c", "i18n.logOutputEncoding=UTF-8", "-c", "core.quotePath=true", "-c", "diff.suppressBlankEmpty=false")
+        command.env("GIT_TERMINAL_PROMPT", "0").env("GIT_NO_LAZY_FETCH", "1").env("LC_ALL", "C").capture()
+        if phase == 1 {
+            command.args("show", "--no-patch", "--no-show-signature", "--no-notes", "--no-color", "--no-decorate",
+                "--format=tformat:%H%x00%P%x00%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%B%x00", self.data.oid, "--")
+        } else {
+            assert(phase == 2)
+            if self.data.parents.len() == 0 { command.args("diff-tree", "--root", "-r", "--no-commit-id") }
+            else { command.arg("diff") }
+            command.args("--raw", "-z", "--patch", "--full-index", "--abbrev=64", "--find-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--unified=3", "--submodule=short", "--src-prefix=a/", "--dst-prefix=b/",
+                "--output-indicator-new=+", "--output-indicator-old=-", "--output-indicator-context= ")
+            if self.data.parents.len() > 0 { command.arg(self.data.parents[0]) }
+            command.args(self.data.oid, "--")
+        }
+        self.phase = phase.clone(); self.started = clock_ms(); self.child = command.start()
+        if self.child < 0 { self.child = 0 }
+        self.process = Option(Cmd).Some(own command)
+    }
+    refresh := proc(mut self: EditorGitCommit, mut editor: EditorState, id: USize) {
+        self.cancel(); assert(editor.buffers[id].commit.root.len() > 0)
+        self.target_id = editor.buffers[id].session_id
+        { ref mut data: GitCommitData = editor.buffers[id].commit; data.generation++; data.refresh_needed = false; self.data = data.clone() }
+        self.start(1)
+    }
+    open := proc(mut self: EditorGitCommit, mut editor: EditorState, root: Str, oid: Str, mut message: Str) {
+        self.cancel()
+        if !git_object_id(oid) || root.len() == 0 { message = "Invalid commit identity"; return }
+        for id: USize in editor.live_buffers() {
+            ref data: GitCommitData = editor.buffers[id].commit
+            if data.root == root && data.oid == oid {
+                editor.switch_buffer(id)
+                if data.snapshot || data.refresh_needed || data.notice.len() > 0 { self.refresh(editor, id) }
+                message = "Selected commit buffer"; return
+            }
+        }
+        self.target_id = 0; self.node = editor.focused; self.node_id = editor.nodes[self.node].session_id
+        self.source_id = editor.buffers[editor.nodes[self.node].view.buffer].session_id
+        self.data = GitCommitData(root = root.clone(), oid = oid.clone(), generation = 1)
+        self.start(1); message = "Reading commit..."
+    }
+    fail := func(mut self: EditorGitCommit, mut editor: EditorState, error: Str, mut message: Str) {
+        self.cancel(); message = format("Commit: ", git_display(error))
+        target := commit_buffer_index(editor, self.target_id)
+        if target < 0 || editor.buffers[target.to_usize()].commit.generation != self.data.generation { return }
+        ref mut buffer: EditorBuffer = editor.buffers[target.to_usize()]
+        buffer.commit.refresh_needed = false
+        if buffer.commit.snapshot { buffer.recovery_note = message.clone() }
+        else { mut retained := buffer.commit.clone(); retained.notice = message.clone(); editor_commit_publish(editor, target.to_usize(), own retained) }
+    }
+    tick := proc(mut self: EditorGitCommit, mut editor: EditorState, mut message: Str) returns Bool {
+        if self.process.is_none() {
+            id := editor.nodes[editor.focused].view.buffer
+            if editor.buffers[id].commit.refresh_needed { self.refresh(editor, id) }
+            return false
+        }
+        if self.target_id > 0 {
+            target := commit_buffer_index(editor, self.target_id)
+            if target < 0 || editor.buffers[target.to_usize()].commit.generation != self.data.generation { self.cancel(); return false }
+        } else {
+            if self.node >= editor.nodes.len() { self.cancel(); return false }
+            ref node: EditorNode = editor.nodes[self.node]
+            if !node.alive || node.first >= 0 || node.session_id != self.node_id || editor.buffers[node.view.buffer].session_id != self.source_id { self.cancel(); return false }
+        }
+        if clock_ms() - self.started > 10000 { self.fail(editor, "request timed out", message); return true }
+        ref command: Cmd = commit_process_ref(self.process)
+        if !command.poll() { return false }
+        self.child = 0; status := command.status(); output := command.out(); error := command.err(); phase := self.phase
+        self.process = Option(Cmd).None
+        if status != 0 { self.fail(editor, format("git exited ", status.to_str(), ": ", error), message); return true }
+        if phase == 1 {
+            parse_error := self.data.parse_metadata(output)
+            if parse_error.len() > 0 { self.fail(editor, parse_error, message); return true }
+            if self.target_id == 0 {
+                mut id: I64 = -1
+                for index: USize in editor.live_buffers() {
+                    ref data: GitCommitData = editor.buffers[index].commit
+                    if data.root == self.data.root && data.oid == self.data.oid { id = index.to_i64(); break }
+                }
+                if id >= 0 {
+                    ref mut existing: GitCommitData = editor.buffers[id.to_usize()].commit
+                    if !existing.snapshot && existing.notice.len() == 0 {
+                        editor.select_buffer(self.node, id.to_usize()); self.phase = 0; message = "Selected commit buffer"; return true
+                    }
+                    existing.generation++; self.data.generation = existing.generation
+                } else {
+                    id = editor.add_buffer("", "").to_i64()
+                    ref mut buffer: EditorBuffer = editor.buffers[id.to_usize()]; buffer.label = format("*Commit: ", self.data.oid.substr(0, 12), "*")
+                }
+                self.target_id = editor.buffers[id.to_usize()].session_id
+                self.data.notice = "Loading commit diff..."; editor_commit_publish(editor, id.to_usize(), own self.data.clone())
+                editor.select_buffer(self.node, id.to_usize())
+            }
+            self.start(2)
+        } else {
+            parse_error := self.data.parse_patch(output)
+            if parse_error.len() > 0 { self.fail(editor, parse_error, message); return true }
+            target := commit_buffer_index(editor, self.target_id); assert(target >= 0)
+            self.data.notice = ""; self.data.snapshot = false; self.data.refresh_needed = false
+            editor_commit_publish(editor, target.to_usize(), own self.data.clone()); self.phase = 0; message = "Commit loaded"
+        }
+        return true
+    }
+}

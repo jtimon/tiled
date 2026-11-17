@@ -9,9 +9,9 @@ stays visible; its body disappears from the display. Expanded headings are bare;
 collapsed headings show an ellipsis. Empty sections remain omitted entirely.
 
 Shift-Tab cycles all sections: if any section is collapsed, show all; otherwise
-collapse all. This first provider has a flat set of status/recent-commit sections.
-File diffs and hunks are later Git-mode work, not extra hidden content available
-by expanding a file row today.
+collapse all. Status uses flat groups; [[file:git-commits.org][commit details]] now supply real nested
+message/changes/file/hunk sections using the same core. Inline staged/unstaged
+file patches remain later work, not hidden content available in status rows today.
 
 | Named command | Action |
 |---------------+--------|
@@ -20,7 +20,7 @@ by expanding a file row today.
 | fold-show-all / fold-hide-all | Show/hide all section bodies |
 | fold-cycle-all | Cycle all sections between expanded and collapsed |
 
-Tab and Shift-Tab are local =git-log= bindings. Ordinary text Tab still indents,
+Tab and Shift-Tab are local =git-log= / =git-commit= bindings. Ordinary text Tab still indents,
 minibuffer Tab still completes, terminal Tab reaches the child, and Ctrl-Tab
 retains layout-tab navigation. Commands appear in Git's M-x/describe-key context
 and can be rebound through the normal configuration API.
@@ -60,9 +60,9 @@ moves to the collapsed heading. A disappeared section loses its visibility state
 and starts expanded if it later reappears.
 
 Fold state and range/display caches are runtime-only. Checkpoints retain full
-read-only Git text and ordinary view positions, using the existing version 6
-(version 7 with Diret). Restored Git sections start expanded after refresh;
-there is no new session format or serialized hidden-text representation.
+read-only Git text and ordinary view positions, using version 6 for status/log,
+7 with Diret and 8 with commit details. Restored Git sections start expanded after
+refresh; versions identify resource kinds, not a serialized hidden-text representation.
 
 ** Reusable implementation and remaining work
 

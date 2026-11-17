@@ -29,14 +29,21 @@ namespace:
         for name : Str in array(Str, "beginning-of-buffer", "end-of-buffer", "select-all", "goto-line") { c.keys.declare(name) }
         for name: Str in array(Str, "indent", "dedent", "comment-toggle") { c.keys.declare(name) }
         for name: Str in array(Str, "scroll-up", "scroll-down", "scroll-bar-mode") { c.keys.declare(name) }
-        for name: Str in array(Str, "git-status", "git-log", "git-refresh", "git-next", "git-previous", "git-quit", "git-visit-file") { c.keys.declare(name) }
-        c.bind("git-log", "Enter", "git-visit-file")
+        for name: Str in array(Str, "git-status", "git-log", "git-refresh", "git-next", "git-previous", "git-quit", "git-visit", "git-visit-file") { c.keys.declare(name) }
+        c.bind("git-log", "Enter", "git-visit")
         c.bind("git-log", "g", "git-refresh")
         c.bind("git-log", "n", "git-next", true); c.bind("git-log", "p", "git-previous", true)
         c.bind("git-log", "Down", "git-next", true); c.bind("git-log", "Up", "git-previous", true)
         c.bind("git-log", "q", "git-quit"); c.bind("git-log", "Escape", "git-quit")
         for name: Str in array(Str, "fold-toggle", "fold-show", "fold-hide", "fold-show-all", "fold-hide-all", "fold-cycle-all") { c.keys.declare(name) }
         c.bind("git-log", "Tab", "fold-toggle"); c.bind("git-log", "S-Tab", "fold-cycle-all")
+        for name: Str in array(Str, "git-commit-refresh", "git-commit-next", "git-commit-previous", "git-commit-quit", "git-commit-visit-file") { c.keys.declare(name) }
+        c.bind("git-commit", "g", "git-commit-refresh")
+        c.bind("git-commit", "n", "git-commit-next", true); c.bind("git-commit", "p", "git-commit-previous", true)
+        c.bind("git-commit", "Down", "git-commit-next", true); c.bind("git-commit", "Up", "git-commit-previous", true)
+        c.bind("git-commit", "q", "git-commit-quit"); c.bind("git-commit", "Escape", "git-commit-quit")
+        c.bind("git-commit", "Enter", "git-commit-visit-file")
+        c.bind("git-commit", "Tab", "fold-toggle"); c.bind("git-commit", "S-Tab", "fold-cycle-all")
         for name: Str in array(Str, "diret", "diret-visit", "diret-up", "diret-refresh", "diret-next", "diret-previous", "diret-quit") { c.keys.declare(name) }
         c.bind("diret", "Enter", "diret-visit")
         c.bind("diret", "^", "diret-up"); c.bind("diret", "S-6", "diret-up")

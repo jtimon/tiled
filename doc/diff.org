@@ -29,9 +29,10 @@ and environment are unchanged. The child uses =LC_ALL=C= for predictable notices
 Directories are rejected; missing/unreadable files and a missing diff executable
 produce recoverable results. Comparing does not write the input files.
 
-An interactive Tiled Diff-mode-style view and inline staged/unstaged Git previews
-are the next consumers, tracked in [[file:../issues/open/78.org][#78]] and [[file:../issues/open/25.org][#25]]. The first slice does not
-register an interactive M-x diff command or introduce a checkpoint resource kind.
+[[file:git-commits.org][Commit details]] are the first GUI consumer of the unified representation, with
+Git supplying raw path records and two-way patches. An interactive two-file
+Diff-mode-style command and inline staged/unstaged previews remain in [[file:../issues/open/78.org][#78]] / [[file:../issues/open/25.org][#25]].
+The standalone file-comparison frontend does not register an M-x diff command.
 
 ** Shared API and ownership
 

@@ -25,15 +25,16 @@ namespace:
         if name == "forward-key" { return false } // No originating key in M-x.
         for custom : Str in d.custom { if custom == name { return true } }
         for command : Str in d.text_commands { if command == name { return (d.context == "text" || d.context == "image-source") && d.selected } }
-        for command : Str in d.general_commands { if command == name { return d.context == "text" || d.context == "image-source" || d.context == "git-log" || d.context == "diret" } }
+        for command : Str in d.general_commands { if command == name { return d.context == "text" || d.context == "image-source" || d.context == "git-log" || d.context == "git-commit" || d.context == "diret" } }
         if name == "execute-command" || name == "describe-key" || name == "cancel" || name == "ignore" || name == "quit" { return true }
         if d.context == "isearch" { return name == "isearch-forward" || name == "isearch-backward" || name == "accept" || command_key(name) != 0 }
         if d.context == "sessions" { return name == "list-sessions" || name == "refresh-sessions" || name == "accept" || command_key(name) != 0 }
         if d.context == "minibuffer" { return name == "accept" || command_key(name) != 0 }
-        if zoom_direction(name) != 2 { return d.editor_host && (d.context == "text" || d.context == "image-source" || d.context == "image" || d.context == "git-log" || d.context == "diret") }
+        if zoom_direction(name) != 2 { return d.editor_host && (d.context == "text" || d.context == "image-source" || d.context == "image" || d.context == "git-log" || d.context == "git-commit" || d.context == "diret") }
         if d.editor_host && (name == "git-status" || name == "git-log") { return true }
-        if name == "git-refresh" || name == "git-next" || name == "git-previous" || name == "git-quit" || name == "git-visit-file" { return d.editor_host && d.context == "git-log" }
-        if name == "fold-toggle" || name == "fold-show" || name == "fold-hide" || name == "fold-show-all" || name == "fold-hide-all" || name == "fold-cycle-all" { return d.editor_host && d.context == "git-log" }
+        if name == "git-refresh" || name == "git-next" || name == "git-previous" || name == "git-quit" || name == "git-visit" || name == "git-visit-file" { return d.editor_host && d.context == "git-log" }
+        if name == "git-commit-refresh" || name == "git-commit-next" || name == "git-commit-previous" || name == "git-commit-quit" || name == "git-commit-visit-file" { return d.editor_host && d.context == "git-commit" }
+        if name == "fold-toggle" || name == "fold-show" || name == "fold-hide" || name == "fold-show-all" || name == "fold-hide-all" || name == "fold-cycle-all" { return d.editor_host && (d.context == "git-log" || d.context == "git-commit") }
         if d.editor_host && name == "diret" { return true }
         if name == "diret-visit" || name == "diret-up" || name == "diret-refresh" || name == "diret-next" || name == "diret-previous" || name == "diret-quit" { return d.editor_host && d.context == "diret" }
         for tab : Str in array(Str, "new-tab", "close-tab", "next-tab", "previous-tab", "move-tab-left", "move-tab-right", "toggle-tabs", "show-tabs", "hide-tabs") {
@@ -41,7 +42,7 @@ namespace:
         }
         if name == "session-save" || name == "reload-config" { return true }
         if d.context != "image" && name == "copy" { return true }
-        if d.context != "image" && d.context != "git-log" && d.context != "diret" && name == "paste" { return true }
+        if d.context != "image" && d.context != "git-log" && d.context != "git-commit" && d.context != "diret" && name == "paste" { return true }
         if d.editor_host {
             for frame : Str in array(Str, "switch-to-buffer-other-frame", "make-frame-command", "delete-frame", "other-frame") { if frame == name { return true } }
             for tab : Str in array(Str, "tab-bar-mode", "tab-new", "tab-close", "tab-next", "tab-previous", "tab-duplicate", "tab-close-other", "tab-recent", "tab-last", "tab-rename", "tab-switch", "new-draft") { if tab == name { return true } }
@@ -58,7 +59,7 @@ namespace:
         if d.context == "image" {
             return name.starts_with("image-") || name == "save-buffer" || name == "auto-revert-mode"
         }
-        if d.context == "git-log" || d.context == "diret" {
+        if d.context == "git-log" || d.context == "git-commit" || d.context == "diret" {
             for read: Str in array(Str, "set-mark", "left", "right", "up", "down", "home", "end", "beginning-of-buffer", "end-of-buffer", "select-all", "goto-line", "forward-word", "backward-word", "forward-paragraph", "backward-paragraph", "isearch-forward", "isearch-backward", "scroll-up", "scroll-down") { if name == read { return true } }
             return false
         }

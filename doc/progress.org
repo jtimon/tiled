@@ -16,6 +16,14 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- Log Enter opens [[file:git-commits.org][a reusable read-only commit buffer]] with author/committer,
+  dates/parents, full message and colored file patches. Message/files/hunks use
+  shared nested folding; q returns, g reloads and Enter in a file visits its
+  working-tree buffer. Root commits compare with empty; merges use first parent.
+  Version-8 checkpoints retain commit identity/read-only snapshots; other resource
+  versions stay 5/6/7. ASAN raw-parser/process/model and existing regression checks,
+  real GUI fold/color/visit/restore and both relocated applications pass.
+
 - [[file:diff.org][The general diff tool]] starts with Cmd invoking external diff, a reusable
   unified-hunk/line-coordinate parser and =examples/diff.til=. Identical,
   differences, binary/error results and child cleanup are explicit. ASAN parser/

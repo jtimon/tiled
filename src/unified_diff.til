@@ -75,6 +75,7 @@ namespace:
                 if fields.len() < 4 || fields[0] != "@@" || fields[3] != "@@" { return "Malformed unified hunk header" }
                 old := diff_range(fields[1], "-"); replacement := diff_range(fields[2], "+")
                 if !old.valid || !replacement.valid { return "Invalid unified hunk range" }
+                if old.count == 0 && replacement.count == 0 { return "Empty unified hunk" }
                 if next.hunks.len() >= 4096 { return "Diff output exceeds 4096 hunks" }
                 current = next.hunks.len().to_i64(); old_left = old.count; new_left = replacement.count
                 old_line = old.start; new_line = replacement.start

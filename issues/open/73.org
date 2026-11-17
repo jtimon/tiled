@@ -34,6 +34,12 @@ See [[file:../../doc/folding.org][the implemented behavior and code boundaries]]
 providers and richer mode-specific nested cycling remain follow-on work; this
 issue stays WIP. [[file:74.org][#74]] remains the ongoing Org-mode umbrella.
 
+Commit details now exercise real nested message/changes/file/hunk ranges in the
+GUI, reusing #78's unified parser and raw file identities. File/hunk fold keys
+distinguish their types and frame path lengths to avoid unusual-name collisions.
+Real root/empty/merge/binary/rename, shared read-only/snapshot, colored GUI folding
+and relocated commit-view checks pass; see [[file:../../doc/git-commits.org][the commit-view behavior]].
+
 Verification (installed Til ae1daf9eb, Linux x64):
 - Both hosts build. ASAN text_folding/git_folding checks cover nesting, Unicode,
   logical/display mapping, independent split/history points, search rollback,

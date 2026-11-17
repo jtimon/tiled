@@ -26,6 +26,12 @@ documented separately in doc/diff.org; runtime spaced paths pass.
 
 This issue remains WIP for the interactive diff view and integration below.
 
+Commit details are now the first GUI consumer of the shared UnifiedDiff model:
+Git supplies raw paths/patches, and the view folds files/hunks without another
+parser. Root/empty/merge/binary/rename/model and real GUI/relocated checks pass;
+see [[file:../../doc/git-commits.org][commit details]]. General two-file GUI comparison and inline status previews
+remain follow-on consumers.
+
 - A host-independent asynchronous Cmd adapter for two-file unified comparisons.
   Treat exit 0 as identical, 1 as differences, and other statuses as errors.
 - Structured unified hunks/line positions, binary-file reporting and recoverable

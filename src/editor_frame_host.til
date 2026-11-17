@@ -1,5 +1,6 @@
 mode lib
 import("editor_git_log")
+import("editor_git_commit")
 import("editor_model")
 import("window_input")
 import("editor_buffers")
@@ -117,6 +118,7 @@ EditorFrameUI := struct {
     wheel := WheelSteps()
     scroll_drag := ScrollDrag()
     git := EditorGitLog()
+    commit := EditorGitCommit()
 namespace:
     // Vec's generated operations typecheck a clone member even though this
     // owning pool only transfers elements. Copying native owners is invalid.

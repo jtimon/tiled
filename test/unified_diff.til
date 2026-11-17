@@ -23,7 +23,7 @@ main := proc() {
     assert(diff_display_line("é界\t\\code") == "é界\t\\code")
     retained := patch.raw.clone()
     for bad: Str in array(Str, "garbage\n", "\\ No newline at end of file\n", "@@@ -1 +1 @@@\n",
-        "@@ -1 +1 @\n-a\n+b\n", "@@ -0 +1 @@\n+b\n", "@@ -2147483648 +1 @@\n-a\n+b\n",
+        "@@ -1 +1 @\n-a\n+b\n", "@@ -0 +1 @@\n+b\n", "@@ -0,0 +0,0 @@\n", "@@ -2147483648 +1 @@\n-a\n+b\n",
         "@@ -1,2 +1 @@\n-a\n+b\n", "@@ -1 +1 @@\nmissing prefix\n", "@@ -1 +1 @@\n+new\n+extra\n",
         "@@ -1 +1 @@\n old\n extra\n", "@@ -1 +1 @@\n\\ No newline at end of file\n-a\n+b\n",
         "@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n\\ No newline at end of file\n") {

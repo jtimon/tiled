@@ -12,6 +12,7 @@ import("editing_policy")
 import("text_scroll")
 import("text_folding")
 import("git_log")
+import("git_commit")
 import("diret")
 
 // Buffers own text or reference host-owned terminals. Leaves own views;
@@ -28,6 +29,7 @@ EditorBuffer := struct {
     folds := TextFolds() // Shared, runtime-only visibility; never document text.
     visible := TextVisibleLines()
     git := GitLogData() // A nonempty root identifies a read-only Git log buffer.
+    commit := GitCommitData()
     diret := DiretData() // A nonempty root identifies a read-only directory buffer.
     dirty := false
     disk_text := ""
@@ -55,9 +57,10 @@ namespace:
         buffer.lines.update(buffer.text, buffer.text_revision)
         buffer.visible.update(buffer.lines, buffer.folds)
     }
-    readonly := func(buffer: EditorBuffer) returns Bool { return buffer.git.root.len() > 0 || buffer.diret.root.len() > 0 }
+    readonly := func(buffer: EditorBuffer) returns Bool { return buffer.git.root.len() > 0 || buffer.diret.root.len() > 0 || buffer.commit.root.len() > 0 }
     readonly_message := func(buffer: EditorBuffer) returns Str {
         if buffer.diret.root.len() > 0 { return "Diret buffers are read-only" }
+        if buffer.commit.root.len() > 0 { return "Commit buffers are read-only" }
         return "Git status buffers are read-only"
     }
 }
