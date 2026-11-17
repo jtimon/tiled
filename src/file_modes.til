@@ -1,10 +1,13 @@
 mode lib
 import("til_mode")
+import("org_mode")
 
-FileMode := enum { Plain, Til }
+FileMode := enum { Plain, Til, Org }
 file_mode := func(filename: Str, terminal: Bool = false) returns FileMode {
     if terminal || filename.len() < 4 { return FileMode.Plain }
     n := filename.len()
+    if filename.get(n - 4) == '.' && (filename.get(n - 3) == 'o' || filename.get(n - 3) == 'O') &&
+        (filename.get(n - 2) == 'r' || filename.get(n - 2) == 'R') && (filename.get(n - 1) == 'g' || filename.get(n - 1) == 'G') { return FileMode.Org }
     if filename.get(n - 4) == '.' && (filename.get(n - 3) == 't' || filename.get(n - 3) == 'T') &&
         (filename.get(n - 2) == 'i' || filename.get(n - 2) == 'I') && (filename.get(n - 1) == 'l' || filename.get(n - 1) == 'L') { return FileMode.Til }
     return FileMode.Plain
@@ -14,17 +17,19 @@ BufferSyntax := struct {
     revision: I64 = -1
     scans: I64 = 0
     spans := Vec(TextSpan).new()
+    org := OrgDocument()
 namespace:
     for_file := func(filename: Str) returns BufferSyntax { return BufferSyntax(mode = file_mode(filename)) }
     select := func(mut syntax: BufferSyntax, filename: Str, terminal: Bool = false) {
         mode := file_mode(filename, terminal)
-        if syntax.mode != mode { syntax.mode = mode; syntax.revision = -1; syntax.spans.clear() }
+        if syntax.mode != mode { syntax.mode = mode; syntax.revision = -1; syntax.spans.clear(); syntax.org = OrgDocument() }
     }
     update := func(mut syntax: BufferSyntax, filename: Str, text: Str, revision: I64, terminal: Bool = false) {
         syntax.select(filename, terminal)
         if syntax.revision == revision { return }
         syntax.spans.clear()
         if syntax.mode == FileMode.Til { syntax.spans = til_mode_spans(text); syntax.scans++ }
+        if syntax.mode == FileMode.Org { syntax.org = OrgDocument.parse(text); syntax.spans = syntax.org.spans.clone(); syntax.scans++ }
         syntax.revision = revision.clone()
     }
 }

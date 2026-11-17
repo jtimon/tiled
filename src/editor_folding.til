@@ -29,12 +29,14 @@ editor_fold_finish := func(mut editor: EditorState, id: USize, anchors: Vec(Edit
     }
 }
 editor_fold_reveal := func(mut editor: EditorState, id: USize, start: USize, end: USize) {
+    editor.buffers[id].update_lines()
     if !editor.buffers[id].folds.any_closed() { return }
     anchors := editor_fold_anchors(editor, id)
     editor.buffers[id].folds.reveal(start, end)
     editor_fold_finish(editor, id, anchors)
 }
 editor_fold_restore := func(mut editor: EditorState, id: USize, keys: Set(Str)) {
+    editor.buffers[id].update_lines()
     if editor.buffers[id].folds.ranges.len() == 0 { return }
     anchors := editor_fold_anchors(editor, id)
     editor.buffers[id].folds.restore(keys)
@@ -43,6 +45,7 @@ editor_fold_restore := func(mut editor: EditorState, id: USize, keys: Set(Str)) 
 editor_fold_command := func(mut editor: EditorState, command: Str, mut message: Str) returns Bool {
     if command != "fold-toggle" && command != "fold-show" && command != "fold-hide" && command != "fold-show-all" && command != "fold-hide-all" && command != "fold-cycle-all" { return false }
     id := editor.nodes[editor.focused].view.buffer
+    editor.buffers[id].update_lines()
     ref mut folds: TextFolds = editor.buffers[id].folds
     if folds.ranges.len() == 0 { message = "No foldable sections here"; return true }
     at := folds.at(editor.nodes[editor.focused].view.cursor)

@@ -115,6 +115,7 @@ Implementation layout:
 | src/file_modes.til                 | Text-buffer mode selection and lexer dispatch        |
 | src/text_style.til                 | Semantic face/span values, without GPU ownership     |
 | src/til_mode.til                   | The first pure Til lexical highlighter               |
+| src/org_mode.til                   | Org headings, file links and nested outline ranges    |
 
 The scanner has one source, not native and interpreted copies. It is initially
 called directly by the compiled host and tested both compiled and interpreted.
@@ -256,6 +257,7 @@ are not evidence that keyword/type inference or another future feature works.
 Use the authoritative buffer filename, not the label, a directory component,
 current view or a content heuristic. The association is ASCII-case-insensitive
 =.til= on the basename (including =.TIL=/=.TiL=); =file.til.bak= is plain text.
+The same rule selects [[file:org.org][Org mode]] for =.org= / =.ORG= / mixed-case suffixes.
 The fallback text mode is plain. Unnamed drafts stay plain until named/saved.
 Terminal buffers and image presentation do not enter Til mode; editable source
 views use normal text-mode selection.
@@ -263,13 +265,14 @@ views use normal text-mode selection.
 Choose/recompute on file open, filename-changing successful save and restored
 buffer construction. The first association table is built-in; a later configurable
 association API must reselect modes on accepted changes. Store the derived
-identity on the buffer and show a Til label in its mode line. Split panes, layout
+identity on the buffer and show a Til/Org label in its mode line. Split panes, layout
 tabs and frames sharing that buffer share mode and lexical spans. Points, marks,
 scroll, zoom and image presentation retain their existing scopes.
 
 Automatic association does not require serializing a new major-mode/cache object
 in checkpoints: derive it from current filename/rules on restore. Manual mode
-selection and local mode keymaps/hooks remain later extensions. Buffer-local
+selection and general mode hooks remain later extensions; Org already has a
+local =org= keymap over the ordinary text maps. Buffer-local
 indentation/newline policy and Til line-comment editing are now implemented in
 [[file:../issues/fixed/66.org][#66]]; see [[file:editing.org][editing]]. They are separate from lexical colors/cache state.
 

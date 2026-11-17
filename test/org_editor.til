@@ -1,0 +1,107 @@
+mode gui
+import("../src/editor_org")
+import("../src/editor_search")
+import("../src/editor_scroll")
+import("../src/editor_session")
+import("../src/editor_commands")
+import("../src/command_discovery")
+import("../src/editor_zoom")
+
+get_cwd_str := ext_proc() returns Str {}
+point := func(mut editor: EditorState, at: USize) { ref mut view: EditorView = editor.nodes[editor.focused].view; view.cursor = at.clone(); view.clear_mark() }
+run := proc(mut editor: EditorState, name: Str) {
+    mut message := ""; assert(editor_org_command(editor, name, message))
+}
+main := proc() {
+    root := format(get_cwd_str(), "/tmp/org-editor-", process_id().to_str(), " é space")
+    assert(mkdir_p(format(root, "/open")) == 0)
+    target := format(root, "/open/a é.org"); File.writefile(target, "* Issue\nDisk contents\n")
+    filename := format(root, "/summary.org")
+    source := "* Category\n** Medium\n*** [[./open/a é.org][#label]] Title\n*** Leaf\n* Other\nbody\n[[file:./open/a é.org]]\n[[./missing.org][missing]]\n[[https://example.invalid][web]]\n[[broken][label]\n"
+    File.writefile(filename, source)
+    mut editor := EditorState.new(filename, source); mut message := ""
+    editor.arrange(editor.root(), EditorRect(width = 1000, height = 700))
+    editor.buffers[0].update_lines()
+    assert(editor_zoom_context(editor, editor.focused) == "org")
+    assert(editor.buffers[0].folds.ranges.len() == 3 && editor.buffers[0].syntax.org.headings.len() == 5)
+    scans := editor.buffers[0].syntax.scans
+    before := editor.buffers[0].text_revision; undo := editor.buffers[0].undo.nodes.len()
+    run(editor, "org-cycle"); assert(editor.buffers[0].folds.ranges[0].closed)
+    run(editor, "org-next-visible-heading"); assert(editor.nodes[editor.focused].view.cursor == source.find("* Other").to_usize())
+    run(editor, "org-previous-visible-heading"); assert(editor.nodes[editor.focused].view.cursor == 0)
+    editor_fold_command(editor, "fold-cycle-all", message)
+    run(editor, "org-next-visible-heading"); assert(editor.nodes[editor.focused].view.cursor == source.find("** Medium").to_usize())
+    run(editor, "org-next-visible-heading"); run(editor, "outline-up-heading")
+    assert(editor.nodes[editor.focused].view.cursor == source.find("** Medium").to_usize())
+    point(editor, source.find("*** Leaf").to_usize()); run(editor, "org-cycle")
+    assert(editor.buffers[0].text == source && editor.buffers[0].text_revision == before && editor.buffers[0].undo.nodes.len() == undo && !editor.buffers[0].dirty)
+    assert(editor.buffers[0].syntax.scans == scans)
+
+    // Splits/history share visibility, and search restores the initial outline.
+    assert(editor.split(true, 100, 100)); views := editor.views(); first := views[0].clone(); second := views[1].clone()
+    editor.focused = second; point(editor, source.find("#label").to_usize())
+    editor.focused = first; point(editor, 0); run(editor, "org-cycle")
+    assert(editor.nodes[second].view.cursor == 0)
+    mut search := EditorSearch(); search.begin(editor, false); search.update(editor, "#label")
+    assert(search.found && editor.buffers[0].folds.hidden(editor.nodes[first].view.cursor) < 0)
+    search.cancel(editor); assert(editor.buffers[0].folds.ranges[0].closed && editor.nodes[first].view.cursor == 0)
+    geometry := editor_scroll_geometry(editor, first, 20, 20, true)
+    assert(geometry.total_rows < editor.buffers[0].lines.starts.len().to_i64())
+    editor_fold_command(editor, "fold-show-all", message)
+
+    // Relative source directory differs from the process cwd; labels are not paths.
+    point(editor, source.find("#label").to_usize()); assert(editor_org_visit(editor, message))
+    opened := editor.nodes[first].view.buffer; assert(opened != 0 && editor.buffers[opened].filename == target)
+    editor.insert("unsaved "); edited := editor.buffers[opened].text.clone(); edits := editor.buffers[opened].undo.nodes.len()
+    editor.switch_buffer(0); saved_point := editor.nodes[first].view.cursor
+    point(editor, source.find("* Other").to_usize()); run(editor, "org-cycle")
+    point(editor, saved_point); count := editor.live_buffers().len()
+    File.remove(target); assert(editor_org_visit(editor, message))
+    assert(editor.nodes[first].view.buffer == opened && editor.live_buffers().len() == count && editor.buffers[opened].text == edited && editor.buffers[opened].undo.nodes.len() == edits)
+    editor.switch_buffer(0)
+    assert(editor.nodes[first].view.cursor == saved_point && editor.buffers[0].folds.ranges[2].closed)
+    editor_fold_command(editor, "fold-show-all", message)
+    point(editor, source.find("file:./").to_usize()); assert(editor_org_visit(editor, message))
+    assert(editor.nodes[first].view.buffer == opened && editor.buffers[opened].text == edited)
+    editor.switch_buffer(0)
+    for needle: Str in array(Str, "missing]]", "web]]", "broken") {
+        point(editor, source.find(needle).to_usize()); assert(!editor_org_visit(editor, message))
+        assert(message.len() > 0 && editor.nodes[first].view.buffer == 0 && editor.buffers[0].text == source)
+    }
+    // Edit/undo invalidate and rebuild the outline, expanding it rather than
+    // retaining stale ranges. Ordinary body Tab still indents and is undoable.
+    point(editor, source.find("body").to_usize()); run(editor, "org-cycle")
+    assert(editor.buffers[0].text.contains("    body") && editor.buffers[0].dirty)
+    editor.buffers[0].update_lines(); assert(!editor.buffers[0].folds.any_closed())
+    assert(editor.undo_edit() && editor.buffers[0].text == source)
+    point(editor, 0); editor.insert("* New\n")
+    editor.buffers[0].update_lines(); assert(editor.buffers[0].syntax.org.headings.len() == 6)
+    assert(editor.undo_edit()); editor.buffers[0].update_lines(); assert(editor.buffers[0].syntax.org.headings.len() == 5)
+    assert(editor.redo_edit()); editor.buffers[0].update_lines(); assert(editor.buffers[0].syntax.org.headings.len() == 6)
+    assert(editor.undo_edit()); editor.buffers[0].update_lines(); assert(editor.buffers[0].text == source && editor.buffers[0].syntax.org.headings.len() == 5)
+    editor.select_all(); assert(editor.selected_text() == source)
+    checkpoint := EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())
+    mut restored := EditorCheckpoint.decode(checkpoint)
+    assert(restored.error.len() == 0 && restored.version == 5)
+    restored.editor.buffers[0].update_lines(); assert(restored.editor.buffers[0].syntax.org.headings.len() == 5 && !restored.editor.buffers[0].folds.any_closed())
+    editor_fold_command(editor, "fold-hide-all", message)
+    editor.revert_file_buffer(0, format("* Reloaded\n", source)); editor.buffers[0].update_lines()
+    assert(editor.buffers[0].syntax.org.headings.len() == 6 && !editor.buffers[0].folds.any_closed() && !editor.buffers[0].dirty)
+    { ref mut renamed: EditorBuffer = editor.buffers[0]; renamed.filename = "renamed.txt"; renamed.update_lines(); assert(renamed.folds.ranges.len() == 0) }
+
+    commands := EditorCommands.new()
+    for pair: Str in array(Str, "Tab:org-cycle", "S-Tab:fold-cycle-all", "C-c C-n:org-next-visible-heading", "C-c C-p:org-previous-visible-heading", "C-c C-u:outline-up-heading", "C-c C-o:org-open-at-point", "C-x C-f:open-file-dialog", "C-x:cut", "WheelDown:scroll-up", "C-x C-=:zoom-in") {
+        parts := pair.split(":"); bound := commands.keys.sequence_binding("org", parts[0] == "C-x", true, parts[0])
+        if bound < 0 { panic("missing Org binding: ", pair) }
+        assert(commands.keys.bindings[bound.to_usize()].command == parts[1])
+    }
+    mut discovery := CommandDiscovery(); discovery.begin(commands.keys, "org", "org", true, true, true, Vec(Str).new(), false)
+    assert(discovery.available("org-open-at-point") && discovery.available("fold-toggle") && discovery.available("indent") && discovery.available("zoom-in"))
+    discovery.context = "text"; assert(!discovery.available("org-open-at-point"))
+    for invalid: Str in array(Str, format("[[./open/a", Str.from_byte(0), "é.org]]"), "[[./open/]]", "[[file:./open/a.org::heading]]", "[[id:internal-id]]") {
+        mut rejected := EditorState.new(filename, invalid)
+        assert(!editor_org_visit(rejected, message) && message.len() > 0)
+        assert(rejected.live_buffers().len() == 1 && rejected.buffers[0].text == invalid && !rejected.buffers[0].dirty)
+    }
+    println("PASS: Org contextual commands, visible heading/parent navigation, nested shared folds/search, relative links and deleted live-buffer reuse, errors, editable outline rebuild/undo and checkpoints")
+}

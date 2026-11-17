@@ -30,9 +30,19 @@ uses stable provider identities and the buffer's latest fold state, including a
 Tab change made while the Git query was pending. Disappeared sections lose their
 state and reopen expanded if they return.
 
-See [[file:../../doc/folding.org][the implemented behavior and code boundaries]]. Real Org/outline and code
-providers and richer mode-specific nested cycling remain follow-on work; this
+See [[file:../../doc/folding.org][the implemented behavior and code boundaries]]. A real Org/outline provider
+now shares this core; code providers and richer mode-specific cycling remain follow-on work; this
 issue stays WIP. [[file:74.org][#74]] remains the ongoing Org-mode umbrella.
+
+Org supplies nested nonempty heading/body ranges, contextual heading Tab and
+global Shift-Tab. Visible heading/parent navigation, search rollback and shared
+split/history point normalization use the same visibility model. Editable text,
+undo/redo and auto-revert invalidate ranges and rebuild expanded rather than
+retain stale offsets; runtime buffer navigation preserves folds. Both hosts,
+ASAN Org/parser/editor and existing fold/keymap/edit/session regressions pass.
+Real Xvfb checks exercise Tiled's and Til's generated issue summaries read-only,
+with pixels/keyboard folds, heading/link commands and return-point/visibility
+preservation. See [[file:../../doc/org.org][Org behavior]]; logs =tmp/org_*.log=.
 
 Commit details now exercise real nested message/changes/file/hunk ranges in the
 GUI, reusing #78's unified parser and raw file identities. File/hunk fold keys

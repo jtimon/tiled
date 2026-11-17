@@ -44,6 +44,12 @@ namespace:
         c.bind("git-commit", "q", "git-commit-quit"); c.bind("git-commit", "Escape", "git-commit-quit")
         c.bind("git-commit", "Enter", "git-commit-visit-file")
         c.bind("git-commit", "Tab", "fold-toggle"); c.bind("git-commit", "S-Tab", "fold-cycle-all")
+        for name: Str in array(Str, "org-cycle", "org-next-visible-heading", "org-previous-visible-heading", "outline-up-heading", "org-open-at-point") { c.keys.declare(name) }
+        c.bind("org", "Tab", "org-cycle", true); c.bind("org", "S-Tab", "fold-cycle-all")
+        c.bind("org", "C-c C-n", "org-next-visible-heading")
+        c.bind("org", "C-c C-p", "org-previous-visible-heading")
+        c.bind("org", "C-c C-u", "outline-up-heading")
+        c.bind("org", "C-c C-o", "org-open-at-point")
         for name: Str in array(Str, "diret", "diret-visit", "diret-up", "diret-refresh", "diret-next", "diret-previous", "diret-quit") { c.keys.declare(name) }
         c.bind("diret", "Enter", "diret-visit")
         c.bind("diret", "^", "diret-up"); c.bind("diret", "S-6", "diret-up")

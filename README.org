@@ -59,6 +59,11 @@ Shift-Tab cycles all. Use g to refresh, n/p or arrows for visible headings/entri
 Enter to visit a file or open [[file:doc/git-commits.org][a commit's metadata/message/foldable patch]], and q
 to return. See [[file:doc/git.org][Git mode]] and [[file:doc/folding.org][shared folding]].
 
+Org files now have [[file:doc/org.org][heading navigation, folding and local file links]]. Try
+[[file:issues/summary.org][the issue summary]]: Tab folds a heading, Shift-Tab cycles all, C-c C-n/C-p
+visit visible headings, C-c C-u visits the parent and C-c C-o follows a file link
+at point. Ordinary text editing and full-text saving remain available.
+
 =C-x C-f= runs =open-file-dialog=, the native file picker provided through Til by
 Guillaume Vareille's tinyfiledialogs. See [[file:doc/file-dialogs.org][file dialogs and credits]].
 =C-x d= or =M-x diret= opens [[file:doc/diret.org][Diret, directly inspired by Emacs' Dired]]:
@@ -96,5 +101,6 @@ runtime/SDK and separate host configuration. See [[file:doc/install.org][install
 - [[file:doc/git-commits.org][Read-only commit details with file/hunk folding]]
 - [[file:doc/diff.org][General Cmd-backed diff tool and unified hunks]]
 - [[file:doc/folding.org][Section folding, visibility and contextual Tab]]
+- [[file:doc/org.org][Org headings, folding and relative file links]]
 - [[file:doc/tilvm.org][TilVm startup, text-command and shared-library integration]]
 - [[file:doc/live-buffers.org][Live buffer API and general guest commands]]

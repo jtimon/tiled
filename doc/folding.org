@@ -20,7 +20,8 @@ file patches remain later work, not hidden content available in status rows toda
 | fold-show-all / fold-hide-all | Show/hide all section bodies |
 | fold-cycle-all | Cycle all sections between expanded and collapsed |
 
-Tab and Shift-Tab are local =git-log= / =git-commit= bindings. Ordinary text Tab still indents,
+Tab and Shift-Tab are local =git-log= / =git-commit= bindings. [[file:org.org][Org mode]] also uses
+the core for heading Tab and outline-wide Shift-Tab. Ordinary text Tab still indents,
 minibuffer Tab still completes, terminal Tab reaches the child, and Ctrl-Tab
 retains layout-tab navigation. Commands appear in Git's M-x/describe-key context
 and can be rebound through the normal configuration API.
@@ -73,10 +74,12 @@ use an identity mapping with no extra per-line row storage.
 =src/editor_folding.til= handles commands and view/history anchoring. Git supplies
 the section ranges; the core contains no Git query or repository policy.
 
-The range model supports nesting and is tested independently of Git. Real
-outline/Org and code providers, and richer mode-specific subtree cycling, remain
-in [[file:../issues/open/73.org][#73]] and [[file:../issues/open/74.org][the ongoing Org-mode issue]]. Editable providers must recompute ranges after
-text edits; the current model invalidates ranges rather than using stale offsets.
+The range model supports nesting and is tested independently of Git. Org now
+supplies real editable heading subtrees through the same core. Text edits/undo
+invalidate its old ranges and rebuild the outline expanded; switching buffers
+preserves visibility. Code providers, retaining edited heading identities and
+richer mode-specific subtree cycling remain in [[file:../issues/open/73.org][#73]] and
+[[file:../issues/open/74.org][the ongoing Org-mode issue]].
 
 ** Verification
 

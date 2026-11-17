@@ -1,0 +1,80 @@
+mode lib
+import("editor_files")
+import("editor_folding")
+import("editor_line_editing")
+import("std/sys")
+
+// Resolve local file links from their source document, never from the link's
+// label. Neither malformed nor unsupported targets launch external commands.
+editor_org_visit := proc(mut editor: EditorState, mut message: Str) returns Bool {
+    ref view: EditorView = editor.nodes[editor.focused].view
+    ref mut buffer: EditorBuffer = editor.buffers[view.buffer]; buffer.update_lines()
+    at := buffer.syntax.org.link_at(view.cursor)
+    if at < 0 { message = "No complete Org link at point"; return false }
+    mut target := buffer.syntax.org.links[at.to_usize()].target.clone()
+    explicit_file := target.starts_with("file:")
+    if explicit_file { target = target.strip_prefix("file:").clone() }
+    colon := target.find(":"); slash := target.find("/")
+    if target.len() == 0 || target.starts_with("#") || target.contains("::") || target.contains("://") ||
+        (!explicit_file && !File.is_absolute(target) && colon >= 0 && (slash < 0 || colon < slash)) {
+        message = "This Org link is not a supported local file target"; return false
+    }
+    for i in 0..target.len() {
+        if target.get(i) == 0 || target.get(i) == '\n' || target.get(i) == '\r' { message = "Malformed Org file target"; return false }
+    }
+    if target.starts_with("~/") {
+        home := get_env("HOME")
+        if home.len() == 0 { message = "Cannot expand Org file target: HOME is unset"; return false }
+        target = format(home, "/", target.strip_prefix("~/"))
+    }
+    if !File.is_absolute(target) {
+        mut directory := "."; separator := buffer.filename.rfind("/")
+        if separator >= 0 { directory = buffer.filename.substr(0, (separator + 1).to_usize()).clone() }
+        target = format(directory, "/", target)
+    }
+    // Canonicalize the parent independently so a deleted file can still match
+    // its live canonical buffer (including ./ and ../ spellings in the link).
+    separator := target.rfind("/")
+    if separator >= 0 && !target.ends_with("/") {
+        parent := realpath_str(target.substr(0, (separator + 1).to_usize()))
+        if parent.len() > 0 { target = format(parent, "/", target.substr((separator + 1).to_usize(), target.len() - (separator + 1).to_usize())) }
+    }
+    editor.edit_boundary()
+    return editor_visit_file(editor, target, message)
+}
+editor_org_command := proc(mut editor: EditorState, command: Str, mut message: Str) returns Bool {
+    if command != "org-cycle" && command != "org-next-visible-heading" && command != "org-previous-visible-heading" && command != "outline-up-heading" && command != "org-open-at-point" { return false }
+    ref view: EditorView = editor.nodes[editor.focused].view
+    id := view.buffer; ref mut buffer: EditorBuffer = editor.buffers[id]
+    if !buffer.org_mode() { message = "This command requires an Org buffer"; return true }
+    buffer.update_lines()
+    if command == "org-open-at-point" { editor_org_visit(editor, message); return true }
+    ref doc: OrgDocument = buffer.syntax.org
+    current := doc.heading_at(view.cursor)
+    if command == "org-cycle" {
+        if current >= 0 && !view.selected() && doc.headings[current.to_usize()].start == text_line_start(buffer.text, view.cursor) {
+            ref heading: OrgHeading = doc.headings[current.to_usize()]
+            if heading.body >= heading.end { editor.edit_boundary(); message = "Heading has no foldable body"; return true }
+            return editor_fold_command(editor, "fold-toggle", message)
+        }
+        return editor_line_command(editor, "indent", message)
+    }
+    mut target: I64 = -1
+    if command == "outline-up-heading" {
+        if current >= 0 { target = doc.headings[current.to_usize()].parent.clone() }
+    } else {
+        for i in 0..doc.headings.len() {
+            point := doc.headings[i].start.clone()
+            if buffer.folds.hidden(point) >= 0 { continue }
+            if command == "org-next-visible-heading" && point > view.cursor { target = i.to_i64(); break }
+            if command == "org-previous-visible-heading" && point < view.cursor { target = i.to_i64() }
+        }
+    }
+    editor.edit_boundary()
+    if target < 0 { message = "No matching Org heading"; return true }
+    point := doc.headings[target.to_usize()].start.clone()
+    editor_fold_reveal(editor, id, point, point + 1)
+    ref mut moved: EditorView = editor.nodes[editor.focused].view
+    moved.cursor = point; moved.clear_mark(); moved.scroll_x = 0
+    return true
+}

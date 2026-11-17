@@ -1,0 +1,85 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+import("../src/org_mode")
+import("../src/editor_model")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(90) }
+chord := proc(display: Dynamic, key: UPtr, modifier: UPtr = 65507) { send(display, modifier, 1); tap(display, key); send(display, modifier, 0); sleep_ms(90) }
+org := proc(display: Dynamic, key: UPtr) { chord(display, 99); chord(display, key) }
+mx := proc(display: Dynamic, command: Str) { chord(display, 120, 65513); type_text(display, command); sleep_ms(150) }
+OrgProbe := struct { point: USize = 0; text := "" }
+probe := proc(app: Cmd, pid: I64, display: Dynamic, report: Str) returns OrgProbe {
+    File.remove(report); tap(display, 65481)
+    for _ in 0..100 { if File.exists(report) || app.poll() { break }; sleep_ms(25) }
+    require(app, pid, File.exists(report), "missing Org GUI report")
+    value := File.readfile(report); end := value.find("\n"); assert(end >= 0)
+    return OrgProbe(point = value.substr(0, end.to_usize()).to_usize(), text = value.substr(end.to_usize() + 1, value.len() - end.to_usize() - 1).clone())
+}
+color_count := proc(display: Dynamic, window: UPtr, row: I32, color: UPtr) returns I64 {
+    ref image: Dynamic = XGetImage(display, window, 40, row * 26 + 8, 850, 26, 0xFFFFFF, 2)
+    assert(!is_null(image)); mut count: I64 = 0
+    for y: I32 in 0..26 { for x: I32 in 0..850 { if XGetPixel(image, x, y).band(0xFFFFFF) == color { count++ } } }
+    XDestroyImage(image); return count
+}
+goto := proc(display: Dynamic, source: Str, point: USize) {
+    mx(display, "goto-line"); type_text(display, (text_row(source, point) + 1).to_str()); sleep_ms(150)
+}
+main := proc(args: ..Str) {
+    root := get_cwd_str(); mut binary := format(root, "/bin/tiled")
+    if args.len() > 0 { binary = args[0].clone() }
+    if !File.is_absolute(binary) { binary = format(root, "/", binary) }
+    mut reference := format(root, "/issues/summary.org")
+    if args.len() > 1 { reference = args[1].clone() }
+    if !File.is_absolute(reference) { reference = format(root, "/", reference) }
+    source := File.readfile(reference); stamp := file_mtime(reference); doc := OrgDocument.parse(source)
+    assert(doc.headings.len() > 0 && doc.links.len() > 0)
+    mut roots := Vec(USize).new()
+    for heading: OrgHeading in doc.headings { if heading.parent < 0 { roots.push(own heading.start.clone()) } }
+    assert(roots.len() > 0 && roots[0] == 0)
+    ref link: OrgLink = doc.links[0]
+    separator := reference.rfind("/"); assert(separator >= 0)
+    target := format(reference.substr(0, (separator + 1).to_usize()), link.target)
+    target_source := File.readfile(target); target_stamp := file_mtime(target)
+    home := format(root, "/tmp/org-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+    report := format(home, "/report")
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\nimport(\"std/file\")\n",
+        "probe := proc() throws TiledBufferError { h := tiled_current_buffer()?; s := tiled_buffer_selection(h)?; File.writefile(", fixture_quote(report), ", format(s.start.to_str(), \"\\n\", tiled_buffer_text(h)?)) }\n",
+        "init := proc() { mut c := tiled_options(); c.tile_left = false; c.width = 1100; c.height = 900; c.font_size = 20; c.font_path = ", fixture_quote(query.out()),
+        "; c.session.enabled = false; c.session.restore = false; tiled_configure(c); tiled_command(\"probe\", \"probe\"); tiled_bind(\"global\", \"F12\", \"probe\") }\n"))
+    app := Cmd.new(binary, reference); app.cwd(home).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "/usr/bin:/bin")
+    app.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout()
+    pid := app.start(); window := wait_window(app, pid, "Tiled - summary.org")
+    display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str)
+    XSetInputFocus(display, window, 2, 0); XFlush(display)
+    initial := probe(app, pid, display, report); assert(initial.text == source && initial.point == 0)
+    assert(color_count(display, window, 0, 0xf0c674) > 5)
+    link_row := text_row(source, link.start)
+    assert(color_count(display, window, link_row, 0x81a2be) > 5)
+    tap(display, 65289); assert(probe(app, pid, display, report).text == source)
+    assert(color_count(display, window, link_row, 0x81a2be) == 0)
+    mut next_root: USize = 0; if roots.len() > 1 { next_root = roots[1].clone() }
+    org(display, 110); assert(probe(app, pid, display, report).point == next_root)
+    org(display, 112); assert(probe(app, pid, display, report).point == 0)
+    send(display, 65505, 1); tap(display, 65289); send(display, 65505, 0)
+    org(display, 110); assert(probe(app, pid, display, report).point == doc.headings[1].start)
+    org(display, 117); assert(probe(app, pid, display, report).point == 0)
+    mx(display, "fold-hide-all")
+    goto(display, source, link.start) // Goto reveals this entry; other categories stay collapsed.
+    line_start := text_line_start(source, link.start)
+    for _ in 0..link.start - line_start { tap(display, 65363) }
+    assert(probe(app, pid, display, report).point == link.start)
+    org(display, 111); opened := probe(app, pid, display, report); assert(opened.text == target_source)
+    mx(display, "switch-buffer"); type_text(display, "summary.org"); sleep_ms(150)
+    returned := probe(app, pid, display, report); assert(returned.text == source && returned.point == link.start)
+    if roots.len() > 1 {
+        goto(display, source, roots[1]); org(display, 110)
+        mut expected := roots[1].clone(); if roots.len() > 2 { expected = roots[2].clone() }
+        assert(probe(app, pid, display, report).point == expected)
+    }
+    close_app(app, pid, display, window); XCloseDisplay(display)
+    assert(File.readfile(reference) == source && file_mtime(reference) == stamp)
+    assert(File.readfile(target) == target_source && file_mtime(target) == target_stamp)
+    println("PASS: real generated Org summary, heading/link colors, Tab/Shift-Tab pixels, C-c heading/parent/link sequences, source-relative visit from unrelated cwd and return with point/folds; reference files unchanged: ", reference)
+}

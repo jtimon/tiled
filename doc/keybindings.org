@@ -149,6 +149,9 @@ runtime adoption here applies to command registrations and bindings.
 *** Contexts and precedence
 
 - Text: =text-selection= (when nonempty), then =text=, then =global=.
+- Org: =text-selection= (when nonempty), =org=, =text=, then =global=.
+  Tab folds a heading or indents ordinary text; Shift-Tab cycles the outline.
+  C-c prefixes heading/parent navigation and local file-link visits. See [[file:org.org][Org mode]].
 - Images: =image= then =global=; ordinary typing and text editing are inactive.
   Source views use =text-selection= when selected, =image-source=, =text=,
   then =global=. =F7= or =C-c C-c= toggles presentation in these image contexts.
@@ -277,6 +280,13 @@ unsaved edits; commit rows open [[file:git-commits.org][read-only commit details
 =git-commit= keymap, local g/n/p/q/Enter commands and the same Tab/Shift-Tab folding.
 Copy/search/zoom/scroll and workspace navigation remain available;
 generated status text cannot be edited or saved as a document.
+
+[[file:org.org][Org mode]] provides =org-cycle= (Tab), =org-next-visible-heading= (C-c C-n),
+=org-previous-visible-heading= (C-c C-p), =outline-up-heading= (C-c C-u), and
+=org-open-at-point= (C-c C-o). Shift-Tab invokes =fold-cycle-all=; the other named
+fold commands are also available. Local file targets resolve from their document's
+directory and reuse live buffers. Body/region Tab retains indentation; leaf
+headings without bodies are not changed by Tab.
 
 [[file:diret.org][Diret, directly inspired by Emacs' Dired]], starts with =C-x d= or =M-x diret=.
 Its local =diret= keymap binds Enter to =diret-visit=, ^ to =diret-up=,

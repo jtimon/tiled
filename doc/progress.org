@@ -16,6 +16,15 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- [[file:org.org][The first Org slice]] recognizes headings and local bracket links, with
+  C-c next/previous/parent navigation, contextual Tab folds, global Shift-Tab and
+  C-c C-o source-relative file visits. It reuses shared visibility and checked
+  buffer visits, preserving unsaved buffers and return point/folds. Text edits/
+  undo rebuild expanded; structural editing and richer Org workflows remain in
+  ongoing [[file:../issues/open/74.org][#74]]. Both hosts, ASAN/interpreted parser/editor regressions and real
+  Xvfb checks against Tiled's and Til's generated summaries pass without changing
+  either reference file.
+
 - Log Enter opens [[file:git-commits.org][a reusable read-only commit buffer]] with author/committer,
   dates/parents, full message and colored file patches. Message/files/hunks use
   shared nested folding; q returns, g reloads and Enter in a file visits its

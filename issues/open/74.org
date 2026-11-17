@@ -1,6 +1,6 @@
 # priority: medium
 # category: features
-** OPEN #74 Develop Org-mode support incrementally (ongoing)
+** WIP #74 Develop Org-mode support incrementally (ongoing)
 
 *** Purpose and ongoing scope
 
@@ -16,6 +16,24 @@ text editing; richer workflows can grow from that foundation when needed.
 
 *** First milestones: outline editing
 
+Implemented first slice: filename-selected Org mode, heading/link highlighting,
+visible next/previous/parent heading commands, contextual Tab/shared nested folds,
+global Shift-Tab and C-c C-o local file-link visits. Source-relative targets reuse
+live buffers and keep point/folds/unsaved edits on return. Text edits and undo
+rebuild the outline expanded; richer cycling, stable edited heading identities,
+structural editing and the broader roadmap below remain. This umbrella stays WIP.
+See [[file:../../doc/org.org][the implemented contract and verification commands]].
+
+Verification (installed Til ca8c7b1a3, Linux x64): both hosts build; compiled ASAN
+and interpreted parser checks pass. ASAN editor checks cover nested/shared folds,
+search rollback, leaf/body Tab, edits/undo, version-5 snapshots, missing/malformed/
+unsupported links and deleted unsaved-buffer reuse. Real Xvfb checks pass against
+both generated summaries from an unrelated cwd/private HOME, checking colors,
+Tab/Shift-Tab, C-c navigation/link sequences and return with point/folds intact;
+reference bytes/mtimes are unchanged. Existing Git folding/commit, keymaps,
+command discovery, editing, scrolling, buffers and session regressions pass.
+Logs: =tmp/org_*.log=.
+
 The maintainer's primary acceptance reference is Tiled's own generated
 =issues/summary.org=. Til's =~/code/jt/til/issues/summary.org= has the same format
 and is a useful secondary cross-check when available. Their shape is deliberately
@@ -29,7 +47,7 @@ Org implementation, including folding AND links, without project/file special ca
   fold content. Visibility changes preserve the generated text byte for byte.
 - Follow bracketed relative file links using an Emacs-style open-at-point
   command/binding (=C-c C-o=), reusing an existing buffer when available. Resolve
-   =./open/74.org= against the source document's containing directory, not Tiled's
+  =./open/74.org= against the source document's containing directory, not Tiled's
   launch cwd. Preserve the link's label and target as distinct parsed data.
 - Opening issue files and returning via ordinary buffer navigation must preserve
   summary position/folds and unsaved edits. Missing/malformed targets report a

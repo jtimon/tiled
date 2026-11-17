@@ -95,9 +95,9 @@ text_draw := proc(font: Font, text: Str, x: I32, y: I32, size: I32, color: Color
 }
 theme_gui_color := func(value: ThemeRgb) returns Color { return Color(r = value.r, g = value.g, b = value.b, a = value.a) }
 theme_ink := func(theme: ResolvedTheme, name: Str) returns Color { return theme_gui_color(theme.color(name)) }
-StyledTextColors := struct { plain: Color; comment: Color; documentation: Color; string: Color; heading: Color; added: Color; removed: Color }
+StyledTextColors := struct { plain: Color; comment: Color; documentation: Color; string: Color; heading: Color; added: Color; removed: Color; link: Color }
 styled_text_colors := func(theme: ResolvedTheme) returns StyledTextColors {
-    return StyledTextColors(plain = theme_ink(theme, "foreground"), comment = theme_ink(theme, "comment"), documentation = theme_ink(theme, "type"), string = theme_ink(theme, "string"), heading = theme_ink(theme, "constant"), added = theme_ink(theme, "keyword"), removed = theme_ink(theme, "error"))
+    return StyledTextColors(plain = theme_ink(theme, "foreground"), comment = theme_ink(theme, "comment"), documentation = theme_ink(theme, "type"), string = theme_ink(theme, "string"), heading = theme_ink(theme, "constant"), added = theme_ink(theme, "keyword"), removed = theme_ink(theme, "error"), link = theme_ink(theme, "type"))
 }
 text_draw_styled := proc(font: Font, text: Str, origin: USize, spans: Vec(TextSpan), x: I32, y: I32, size: I32,
     colors: StyledTextColors, selected_start: USize = 0, selected_end: USize = 0, tab_width: I32 = 4) returns F32 {
@@ -117,6 +117,7 @@ text_draw_styled := proc(font: Font, text: Str, origin: USize, spans: Vec(TextSp
             case .Documentation: color = colors.documentation
             case .String: color = colors.string
             case .Heading: color = colors.heading
+            case .Link: color = colors.link
             case .Added: color = colors.added
             case .Removed: color = colors.removed
             case:

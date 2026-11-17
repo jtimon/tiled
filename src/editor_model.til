@@ -28,6 +28,7 @@ EditorBuffer := struct {
     lines := TextLineIndex()
     folds := TextFolds() // Shared, runtime-only visibility; never document text.
     visible := TextVisibleLines()
+    org_revision: I64 = -1
     git := GitLogData() // A nonempty root identifies a read-only Git log buffer.
     commit := GitCommitData()
     diret := DiretData() // A nonempty root identifies a read-only directory buffer.
@@ -54,9 +55,19 @@ EditorBuffer := struct {
     terminal_status : I64 = 0
 namespace:
     update_lines := func(mut buffer: EditorBuffer) {
+        if buffer.org_mode() {
+            if buffer.org_revision != buffer.text_revision || buffer.syntax.mode != FileMode.Org {
+                buffer.syntax.update(buffer.filename, buffer.text, buffer.text_revision)
+                buffer.folds.replace(buffer.syntax.org.fold_ranges(), buffer.text)
+                buffer.org_revision = buffer.text_revision.clone()
+            }
+        } else if buffer.org_revision >= 0 {
+            buffer.folds.clear(); buffer.org_revision = -1
+        }
         buffer.lines.update(buffer.text, buffer.text_revision)
         buffer.visible.update(buffer.lines, buffer.folds)
     }
+    org_mode := func(buffer: EditorBuffer) returns Bool { return !buffer.readonly() && file_mode(buffer.filename, buffer.terminal >= 0) == FileMode.Org }
     readonly := func(buffer: EditorBuffer) returns Bool { return buffer.git.root.len() > 0 || buffer.diret.root.len() > 0 || buffer.commit.root.len() > 0 }
     readonly_message := func(buffer: EditorBuffer) returns Str {
         if buffer.diret.root.len() > 0 { return "Diret buffers are read-only" }

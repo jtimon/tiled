@@ -1,0 +1,124 @@
+mode lib
+import("text_style")
+import("text_folding")
+
+OrgHeading := struct { start: USize = 0; body: USize = 0; end: USize = 0; level: USize = 0; parent: I64 = -1 }
+OrgLink := struct { start: USize = 0; end: USize = 0; target := ""; label := "" }
+
+priv org_keyword := func(line: Str, keyword: Str) returns Bool {
+    if line.len() < keyword.len() { return false }
+    for i in 0..keyword.len() {
+        mut byte := line.get(i).cast(I32)
+        if byte >= 65 && byte <= 90 { byte = byte + 32 }
+        if byte != keyword.get(i).cast(I32) { return false }
+    }
+    return line.len() == keyword.len() || line.get(keyword.len()) == ' ' || line.get(keyword.len()) == '\t'
+}
+priv org_link_escape := func(text: Str, at: USize, end: USize) returns Bool {
+    if text.get(at) != '\\' || at + 1 >= end { return false }
+    ref next: I8 = text.get(at + 1)
+    return next == '[' || next == ']' || next == '\\'
+}
+priv org_link_text := func(text: Str, start: USize, end: USize) returns Str {
+    mut result := Str.with_capacity(end - start); mut at := start
+    while at < end {
+        if org_link_escape(text, at, end) { at++ }
+        result.push_str(text.substr(at, 1)); at++
+    }
+    return result
+}
+
+// Byte offsets into unchanged source. Incomplete links/blocks are normal during
+// editing. Bracket links are deliberately single-line in this first slice.
+OrgDocument := struct {
+    headings := Vec(OrgHeading).new()
+    links := Vec(OrgLink).new()
+    spans := Vec(TextSpan).new()
+namespace:
+    parse := func(text: Str) returns OrgDocument {
+        mut doc := OrgDocument(); mut stack := Vec(USize).new()
+        mut start: USize = 0; mut block := ""
+        while start < text.len() {
+            mut end := start
+            while end < text.len() && text.get(end) != '\n' { end++ }
+            mut body := end; if body < text.len() { body++ }
+            mut content_end := end
+            if content_end > start && text.get(content_end - 1) == '\r' { content_end-- }
+            line := text.substr(start, content_end - start); trimmed := line.trim()
+            if block.len() > 0 {
+                if org_keyword(trimmed, format("#+end_", block)) { block = "" }
+                start = body; continue
+            }
+            for kind: Str in array(Str, "src", "example", "export", "comment") {
+                if org_keyword(trimmed, format("#+begin_", kind)) { block = kind.clone(); break }
+            }
+            if block.len() > 0 { start = body; continue }
+            mut level: USize = 0
+            while level < line.len() && line.get(level) == '*' { level++ }
+            heading := level > 0 && level < line.len() && (line.get(level) == ' ' || line.get(level) == '\t')
+            if heading {
+                while stack.len() > 0 {
+                    index := stack[stack.len() - 1].clone()
+                    if doc.headings[index].level < level { break }
+                    ref mut old: OrgHeading = doc.headings[index]; old.end = start.clone()
+                    stack.remove_at(stack.len() - 1)!
+                }
+                mut parent: I64 = -1
+                if stack.len() > 0 { parent = stack[stack.len() - 1].to_i64() }
+                stack.push(own doc.headings.len())
+                doc.headings.push(own OrgHeading(start = start.clone(), body = body.clone(), end = text.len(), level = level, parent = parent))
+            }
+            mut at := start; mut styled := start
+            while at + 1 < content_end {
+                if org_link_escape(text, at, content_end) { at = at + 2; continue }
+                if text.get(at) != '[' || text.get(at + 1) != '[' { at++; continue }
+                target_start := at + 2; mut target_end := target_start
+                while target_end < content_end {
+                    if org_link_escape(text, target_end, content_end) { target_end = target_end + 2; continue }
+                    if text.get(target_end) == ']' || text.get(target_end) == '[' { break }
+                    target_end++
+                }
+                if target_end == target_start || target_end + 1 >= content_end || text.get(target_end) != ']' { at++; continue }
+                mut finish := target_end + 2; mut label_start := target_start; mut label_end := target_end
+                if text.get(target_end + 1) == '[' {
+                    label_start = target_end + 2; label_end = label_start.clone()
+                    while label_end < content_end {
+                        if org_link_escape(text, label_end, content_end) { label_end = label_end + 2; continue }
+                        if text.get(label_end) == ']' || text.get(label_end) == '[' { break }
+                        label_end++
+                    }
+                    if label_end + 1 >= content_end || text.get(label_end) != ']' || text.get(label_end + 1) != ']' { at++; continue }
+                    finish = label_end + 2
+                } else if text.get(target_end + 1) != ']' { at++; continue }
+                if heading && styled < at { doc.spans.push(own TextSpan(start = styled, end = at.clone(), face = TextFace.Heading)) }
+                doc.spans.push(own TextSpan(start = at.clone(), end = finish.clone(), face = TextFace.Link))
+                doc.links.push(own OrgLink(start = at.clone(), end = finish.clone(), target = org_link_text(text, target_start, target_end), label = org_link_text(text, label_start, label_end)))
+                at = finish.clone(); styled = finish
+            }
+            if heading && styled < content_end { doc.spans.push(own TextSpan(start = styled, end = content_end, face = TextFace.Heading)) }
+            start = body
+        }
+        return doc
+    }
+    fold_ranges := func(doc: OrgDocument) returns Vec(TextFold) {
+        mut ranges := Vec(TextFold).new()
+        for heading: OrgHeading in doc.headings {
+            if heading.body < heading.end {
+                ranges.push(own TextFold(key = format("org:", heading.start.to_str()), heading = heading.start, body = heading.body, end = heading.end))
+            }
+        }
+        return ranges
+    }
+    heading_at := func(doc: OrgDocument, point: USize) returns I64 {
+        mut found: I64 = -1
+        for i in 0..doc.headings.len() {
+            if doc.headings[i].start > point { break }
+            found = i.to_i64()
+        }
+        return found
+    }
+    link_at := func(doc: OrgDocument, point: USize) returns I64 {
+        for i in 0..doc.links.len() { if point >= doc.links[i].start && point < doc.links[i].end { return i.to_i64() } }
+        return -1
+    }
+}

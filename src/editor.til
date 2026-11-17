@@ -24,6 +24,7 @@ import("editor_frame_host")
 import("editor_line_editing")
 import("editor_scroll_view")
 import("font_paths")
+import("editor_org")
 
 link_c("editor_save.c")
 editor_write_file := ext_proc(path: I8, text: I8, shallow length: UPtr) returns shallow I32 {}
@@ -95,13 +96,7 @@ editor_open := proc(mut editor: EditorState) returns Bool {
 
 editor_key_owner := func(editor: EditorState, prompting: Bool) returns Str {
     current := editor.nodes[editor.focused].view.buffer
-    mut context := "text"
-    if editor.buffers[current].terminal >= 0 { context = "terminal" }
-    else if editor.buffers[current].git.root.len() > 0 { context = "git-log" }
-    else if editor.buffers[current].commit.root.len() > 0 { context = "git-commit" }
-    else if editor.buffers[current].diret.root.len() > 0 { context = "diret" }
-    else if editor.nodes[editor.focused].view.image.showing(editor.buffers[current].filename) { context = "image" }
-    else if image_format(editor.buffers[current].filename).len() > 0 { context = "image-source" }
+    mut context := editor_zoom_context(editor, editor.focused)
     if prompting { context = "minibuffer" }
     return format(editor.focused.to_str(), ":", current.to_str(), ":", context)
 }
@@ -288,6 +283,7 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     if buffer.auto_revert_note.len() > 0 { name = format(name, " [", buffer.auto_revert_note, "]") }
     if buffer.dirty { name = format(name, " *") }
     if buffer.syntax.mode == FileMode.Til { name = format(name, " [Til]") }
+    if buffer.org_mode() { name = format(name, " [Org]") }
     if buffer.git.root.len() > 0 {
         name = format("Git status [read-only] ", buffer.git.branch)
         if buffer.git.snapshot { name = format(name, " [saved snapshot] ", git_display(buffer.git.notice)) }
@@ -622,7 +618,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     wheel_command = config.commands.keys.bindings[found.to_usize()].command.clone()
                     owner := format(node.session_id.to_str(), ":", buffer.session_id.to_str(), ":", key.to_str(), ":", mods.to_str(), ":", wheel_command)
                     mut count: I64 = 0; wheel_scroll_rows = 0
-                    if (context == "text" || context == "image-source" || context == "git-log" || context == "git-commit" || context == "diret") && (wheel_command == "scroll-up" || wheel_command == "scroll-down") {
+                    if (context == "text" || context == "image-source" || context == "git-log" || context == "git-commit" || context == "diret" || context == "org") && (wheel_command == "scroll-up" || wheel_command == "scroll-down") {
                         if dy == 0 { wheel_steps.owner = ""; key = window_next_event(mods, action); continue }
                         size := buffer.text_scale.pixels(font_size.cast(I64)); slot := text_fonts.ensure(font_path, size)
                         content_h := text_line_height(text_fonts.slots[slot].text.font, size)
@@ -664,6 +660,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
             else if editor.buffers[current].git.root.len() > 0 { context = "git-log" }
             else if editor.buffers[current].commit.root.len() > 0 { context = "git-commit" }
             else if editor.buffers[current].diret.root.len() > 0 { context = "diret" }
+            else if editor.buffers[current].org_mode() { context = "org" }
             if prompting { context = "minibuffer"; selected = false }
             if prompt.search.active { context = "isearch" }
             if prompt.browsing_sessions() { context = "sessions" }
@@ -843,6 +840,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                         mut direction: I64 = 1; if command == "git-commit-previous" { direction = -1 }
                         editor_commit_move(editor, direction)
                     }
+                } else if editor_org_command(editor, command, status_msg) {
                 } else if editor_fold_command(editor, command, status_msg) {
                 } else if editor.buffers[current].readonly() && editor_readonly_command(command) {
                     status_msg = editor.buffers[current].readonly_message()

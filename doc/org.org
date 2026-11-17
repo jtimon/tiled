@@ -1,0 +1,90 @@
+* Org mode: the first outline and file-link slice
+
+[[file:../README.org][Tiled]] | [[file:folding.org][Shared folding]] | [[file:keybindings.org][Keymaps]] | [[file:../issues/open/74.org][Ongoing Org roadmap]]
+
+Open [[file:../issues/summary.org][Tiled's generated issue summary]] to try the first slice. Files ending in
+=.org= (ASCII-case-insensitive) select Org mode and show =[Org]= in the mode line.
+Til's issue summary uses the same format and works through the same implementation.
+Neither file is a special case or a runtime dependency.
+
+** Headings and navigation
+
+Headings begin at column zero with one or more stars followed by a space or tab.
+Their levels define parents/subtrees, including skipped levels and empty titles.
+Headings use the theme's =constant= accent; bracket links use =type= through their
+own semantic Link face. Unicode, CRLF and missing final newlines retain their bytes.
+Heading-like text and links inside src/example/comment/export blocks are ignored;
+block delimiters are case-insensitive, and an unfinished block protects the rest
+of the document while editing.
+
+| Key | Named command | Action |
+|-----+---------------+--------|
+| Tab | org-cycle | Toggle the heading's subtree/body at point |
+| Shift-Tab | fold-cycle-all | Show all if any closed; otherwise hide all |
+| C-c C-n | org-next-visible-heading | Next visible heading |
+| C-c C-p | org-previous-visible-heading | Previous visible heading |
+| C-c C-u | outline-up-heading | Parent of the current heading |
+| C-c C-o | org-open-at-point | Visit the local file link at point |
+
+A leaf with no body has nothing to fold; Tab leaves its text alone. Away from
+a heading, or with a nonempty selection, Tab retains ordinary line indentation.
+Enter and other normal editing keys retain their text behavior. The =org= map
+inherits =text-selection= when selected, then =org=, =text= and =global=;
+Org's C-c prefix takes precedence over ordinary text's single-stroke C-c copy.
+M-w and C-S-c still copy. All commands/bindings are discoverable and configurable.
+
+Navigation skips hidden headings. Folding shares #73's visible-row mapping,
+search reveal/cancel, point normalization and scroll geometry. Visibility is
+buffer-local across splits/history; point and scroll remain per view. Folding
+does not edit text, set dirty state or add undo entries. Full-text copy/save and
+checkpoints include hidden text. Buffer switching preserves point and folds.
+
+Text edits, undo/redo and auto-revert clear stale ranges; the next layout/command
+rebuilds the outline expanded. Fold/parser caches are runtime-only: restored
+documents start expanded, without a new checkpoint version. Retaining fold
+identities across edits and Emacs Org's richer overview/contents/subtree cycling
+are later increments, rather than claims of full Org compatibility.
+
+** Local file links
+
+Supported bracket forms are single-line =[[target][label]]= and =[[target]]=.
+Target and label are separate parsed values; changing a label never changes the
+file identity. Backslash-escaped brackets/backslashes are decoded in link data,
+without rewriting source. Links remain visibly written in their original syntax.
+
+Place point inside a complete link and press C-c C-o. Plain relative paths and
+=file:= paths resolve from the source document's directory, not the launch cwd.
+Absolute paths and =~/= paths are supported. Existing live buffers are reused,
+including unsaved/deleted files when their canonical parent is still available;
+their undo histories remain intact. Return with ordinary =switch-buffer= / C-x b.
+
+Missing/nonregular files, malformed links and unsupported targets produce a
+recoverable notice in the source view. This slice visits existing local files;
+URLs, internal IDs/anchors, =::search= suffixes, multiline links, complete inline
+markup parsing, task/agenda/table/export/Babel features and structural subtree
+editing remain in [[file:../issues/open/74.org][#74]].
+
+** Implementation and verification
+
+=src/org_mode.til= is the shared pure byte-oriented heading/link/span parser.
+=src/file_modes.til= caches it by buffer revision, =EditorBuffer.update_lines=
+installs its nested ranges into =TextFolds=, and =src/editor_org.til= handles
+contextual commands and checked file visits through =editor_visit_file=.
+The compiled hosts and interpreted parser use the same source.
+
+#+begin_src sh
+./make.til
+til run --asan -o tmp/org_mode -c tmp/org_mode.c test/org_mode.til
+til interpret test/org_mode.til
+til run --asan -o tmp/org_editor -c tmp/org_editor.c test/org_editor.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/org_gui -c tmp/org_gui.c test/org_gui.til
+#+end_src
+
+The parser test always checks Tiled's real summary read-only, without fixed issue
+numbers/counts, and accepts optional additional summary paths. The GUI driver
+accepts an optional Tiled binary followed by an optional summary path. It uses a
+private HOME/unrelated cwd, verifies heading/link pixels and real Tab/Shift-Tab
+and C-c sequences, follows an issue link, returns with point/folds preserved and
+checks both reference files' bytes/mtimes. The editor test covers shared folds,
+search rollback, leaf/body Tab, editable outline invalidation/undo, checkpoints,
+link errors and reuse of unsaved/deleted buffers.

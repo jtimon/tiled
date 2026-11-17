@@ -26,10 +26,12 @@ compatibility review.
 
 *** Current keyboard/UI choices
 
-- Emacs copy/cut/yank bindings coexist with CUA-style shortcuts: C-c copies,
+- Emacs copy/cut/yank bindings coexist with CUA-style shortcuts: ordinary text C-c copies,
   C-v pastes, and C-x cuts a nonempty text selection but otherwise starts the
   normal C-x prefix. Thus plain C-v is not Emacs's page-forward command in
   text buffers. The selection-specific C-x binding can be removed in Til.
+  Org now uses its Emacs-style C-c prefix for heading/link commands; M-w and
+  C-S-c remain copy bindings there. See [[file:../../doc/org.org][the first Org slice and temporary limitations]].
 - C-s/C-r now perform incremental literal search (#28); C-x C-s saves.
   C-o still opens a file rather than Emacs's open-line. M-s/M-o remain
   convenience save/open aliases, and C-x C-f runs open-file-dialog. These defaults

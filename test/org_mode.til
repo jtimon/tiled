@@ -1,0 +1,59 @@
+mode cli
+import("../src/file_modes")
+import("std/file")
+import("std/sys")
+
+summary := proc(path: Str) {
+    source := File.readfile(path); stamp := file_mtime(path)
+    doc := OrgDocument.parse(source)
+    assert(doc.headings.len() > 0 && doc.links.len() > 0)
+    mut folds := TextFolds(); folds.replace(doc.fold_ranges(), source); folds.all(true)
+    mut categories: I64 = 0; mut entries: I64 = 0
+    for heading: OrgHeading in doc.headings {
+        assert(heading.level >= 1 && heading.level <= 3)
+        if heading.level == 1 { categories++; assert(heading.parent < 0) }
+        if heading.level == 3 { entries++; assert(heading.parent >= 0 && doc.headings[heading.parent.to_usize()].level == 2) }
+    }
+    assert(categories > 0 && entries == doc.links.len().to_i64())
+    for link: OrgLink in doc.links {
+        assert(link.target.starts_with("./open/") && link.label.starts_with("#"))
+        assert(doc.link_at(link.start) >= 0 && doc.link_at(link.end - 1) >= 0)
+    }
+    assert(File.readfile(path) == source && file_mtime(path) == stamp)
+    println("PASS: read-only generated Org summary: ", path)
+}
+main := proc(args: ..Str) {
+    assert(file_mode("issues/summary.OrG") == FileMode.Org && file_mode("x.org.bak") == FileMode.Plain && file_mode("x.org", true) == FileMode.Plain)
+    source := "preamble\r\n* Root é\r\nbody\r\n*** Skipped\r\n[[./open/a.org][label differs]]\r\n** \r\n* Last"
+    doc := OrgDocument.parse(source)
+    assert(doc.headings.len() == 4 && doc.links.len() == 1)
+    assert(doc.headings[0].parent == -1 && doc.headings[1].parent == 0 && doc.headings[2].parent == 0 && doc.headings[3].parent == -1)
+    assert(doc.headings[1].end == doc.headings[2].start && doc.headings[0].end == doc.headings[3].start)
+    assert(doc.headings[3].body == source.len() && doc.headings[3].end == source.len())
+    assert(doc.links[0].target == "./open/a.org" && doc.links[0].label == "label differs")
+    mut styled_link := false
+    for span: TextSpan in doc.spans { if span.start == doc.links[0].start { assert(span.face == TextFace.Link); styled_link = true } }
+    assert(styled_link)
+    mut folds := TextFolds(); folds.replace(doc.fold_ranges(), source)
+    assert(folds.ranges.len() == 2)
+    folds.set(0, true); assert(folds.hidden(doc.links[0].start) == 0)
+    mut previous: USize = 0
+    for span: TextSpan in doc.spans { assert(span.start >= previous && span.end > span.start && span.end <= source.len()); previous = span.end.clone() }
+    blocks := "* Visible\n  #+BEGIN_SRC til\n** Not a heading\n[[./not-a-link]]\n#+end_src\n#+begin_example\n* Also hidden syntax\n#+end_example\n** Child\n#+begin_comment\n* Comment\n#+end_comment\n#+begin_export html\n* Export\n#+end_export\n* End\n"
+    protected := OrgDocument.parse(blocks); assert(protected.headings.len() == 3 && protected.links.len() == 0)
+    assert(OrgDocument.parse("#+begin_src til\n* Incomplete block\n").headings.len() == 0)
+    assert(OrgDocument.parse(" * indented\n**not a heading\n*\n* \n").headings.len() == 1)
+    links := OrgDocument.parse("[[file:./a b.org]] and [[./a\\]b.org][Unicode é]]; \\[[./escaped]]\n[[broken][label]\n[[\n[[x][]]\n")
+    assert(links.links.len() == 3 && links.links[0].target == "file:./a b.org" && links.links[0].label == "file:./a b.org")
+    assert(links.links[1].target == "./a]b.org" && links.links[1].label == "Unicode é" && links.links[2].label == "")
+    malformed := OrgDocument.parse(format("* ", Str.from_byte(255), "\n[[a", Str.from_byte(0), "]]"))
+    assert(malformed.headings.len() == 1 && malformed.links.len() == 1)
+    mut syntax := BufferSyntax.for_file("x.org")
+    syntax.update("x.org", source, 0); syntax.update("x.org", source, 0)
+    assert(syntax.scans == 1 && syntax.org.headings.len() == 4 && syntax.spans.len() > 0)
+    syntax.update("x.org", "* New\nbody", 1); assert(syntax.scans == 2 && syntax.org.headings.len() == 1)
+    syntax.update("x.txt", source, 1); assert(syntax.org.headings.len() == 0 && syntax.spans.len() == 0)
+    summary("issues/summary.org")
+    for path: Str in args { summary(path) }
+    println("PASS: Org headings/parents, skipped levels/empty titles/CRLF/EOF, block shielding, bracket targets/labels/escapes, nested folds and syntax caching")
+}

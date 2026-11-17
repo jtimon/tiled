@@ -10,6 +10,7 @@ editor_zoom_context := func(editor: EditorState, index: USize) returns Str {
     if buffer.diret.root.len() > 0 { return "diret" }
     if view.image.showing(buffer.filename) { return "image" }
     if image_format(buffer.filename).len() > 0 { return "image-source" }
+    if buffer.org_mode() { return "org" }
     return "text"
 }
 editor_pointer_view := func(editor: EditorState, x: F32, y: F32, ui_line_h: I32) returns I64 {
