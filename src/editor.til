@@ -251,8 +251,8 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
                         size, colors, view.selection_start(), view.selection_end(), tab_width)
                 }
                 fold := buffer.folds.heading_at(line_start)
-                if fold >= 0 {
-                    mut indicator := " [-]"; if buffer.folds.ranges[fold.to_usize()].closed { indicator = " [+]" }
+                if fold >= 0 && buffer.folds.ranges[fold.to_usize()].closed {
+                    indicator := " ..."
                     x := rect.x + gutter - view.scroll_x + editor_text_width(font, line, size, tab_width)
                     editor_draw_text(font, indicator, x, y, size, theme_ink(palette, "comment"))
                 }
@@ -799,9 +799,10 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                         ui.git.open(editor, git_source_directory(directory))
                     }
                     status_msg = "Reading Git status..."
-                } else if command == "git-refresh" || command == "git-next" || command == "git-previous" || command == "git-quit" {
+                } else if command == "git-refresh" || command == "git-next" || command == "git-previous" || command == "git-quit" || command == "git-visit-file" {
                     if editor.buffers[current].git.root.len() == 0 { status_msg = "This command requires a Git status buffer" }
                     else if command == "git-refresh" { ui.git.refresh(editor); status_msg = "Reading Git status..." }
+                    else if command == "git-visit-file" { editor_git_visit(editor, status_msg) }
                     else if command == "git-quit" {
                         previous := editor.other_buffer(editor.focused)
                         if previous == current { editor.new_draft() } else { editor.switch_buffer(previous) }

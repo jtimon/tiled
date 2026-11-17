@@ -32,7 +32,7 @@ namespace:
         if d.context == "minibuffer" { return name == "accept" || command_key(name) != 0 }
         if zoom_direction(name) != 2 { return d.editor_host && (d.context == "text" || d.context == "image-source" || d.context == "image" || d.context == "git-log" || d.context == "diret") }
         if d.editor_host && (name == "git-status" || name == "git-log") { return true }
-        if name == "git-refresh" || name == "git-next" || name == "git-previous" || name == "git-quit" { return d.editor_host && d.context == "git-log" }
+        if name == "git-refresh" || name == "git-next" || name == "git-previous" || name == "git-quit" || name == "git-visit-file" { return d.editor_host && d.context == "git-log" }
         if name == "fold-toggle" || name == "fold-show" || name == "fold-hide" || name == "fold-show-all" || name == "fold-hide-all" || name == "fold-cycle-all" { return d.editor_host && d.context == "git-log" }
         if d.editor_host && name == "diret" { return true }
         if name == "diret-visit" || name == "diret-up" || name == "diret-refresh" || name == "diret-next" || name == "diret-previous" || name == "diret-quit" { return d.editor_host && d.context == "diret" }

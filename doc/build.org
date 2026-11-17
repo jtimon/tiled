@@ -210,6 +210,16 @@ applications pass; normal build-cache reuse also passes. The optional fully
 interpreted native-host attachment still segfaults at this revision. See
 [[file:tilvm.org][the revision-specific validation and remaining boundary]].
 
+Installed =ca8c7b1a3= includes stored-reference schema/reflection checks and
+=cf71e846b='s writable-return source checking (the two-pass counterpart of
+=ab493d457=). Both hosts build against its matching SDK without a wholesale
+reference migration. General alias enforcement and plain-ref defaults remain
+incomplete. ASAN application callbacks/lifetime/reload, U32/U64 embedding and
+private native-library fixtures pass, as do both relocated applications. The
+intentional unknown-escape rejection requires the theme fixture to spell literal
+backslash-q as =\\q= and test rejection of =\q= separately. See
+[[file:til-accessors.org][revision-specific verification and concrete getter/accessor feedback]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

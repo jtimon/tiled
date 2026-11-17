@@ -146,10 +146,10 @@ namespace:
         heading := format(git_status_title(section), " (", count.to_str(), ")")
         start := text.len(); text.push_str(heading); text.push_str("\n")
         section_start := start; body := text.len()
-        spans.push(own TextSpan(start = start, end = start + heading.len(), face = TextFace.Documentation))
+        spans.push(own TextSpan(start = start, end = start + heading.len(), face = TextFace.Heading))
         for file: GitStatusFile in status.files {
             if !file.belongs(section) { continue }
-            start := text.len(); text.push_str("  ")
+            start := text.len()
             label := file.label(section); text.push_str(label)
             if section != GIT_UNTRACKED { for _ in label.len()..18 { text.push_str(" ") } }
             path_start := text.len()

@@ -5,8 +5,8 @@
 ** First consumer: Git status
 
 In =git-status= / =git-log=, Tab toggles the section containing point. Its heading
-stays visible; its body disappears from the display. The heading shows =[+]= when
-collapsed and =[-]= when expanded. Empty sections remain omitted entirely.
+stays visible; its body disappears from the display. Expanded headings are bare;
+collapsed headings show an ellipsis. Empty sections remain omitted entirely.
 
 Shift-Tab cycles all sections: if any section is collapsed, show all; otherwise
 collapse all. This first provider has a flat set of status/recent-commit sections.

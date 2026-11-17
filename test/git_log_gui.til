@@ -23,6 +23,12 @@ row_hash := proc(display: Dynamic, window: UPtr, row: I32) returns I64 {
     for y: I32 in 0..26 { for x: I32 in 0..600 { hash = (hash * 33 + XGetPixel(image, x, y).to_i64()).mod(1073741827) } }
     XDestroyImage(image); return hash
 }
+row_color_count := proc(display: Dynamic, window: UPtr, row: I32, color: UPtr) returns I64 {
+    ref image: Dynamic = XGetImage(display, window, 40, row * 26 + 8, 850, 26, 0xFFFFFF, 2)
+    assert(!is_null(image)); mut count: I64 = 0
+    for y: I32 in 0..26 { for x: I32 in 0..850 { if XGetPixel(image, x, y).band(0xFFFFFF) == color { count++ } } }
+    XDestroyImage(image); return count
+}
 GuiLogProbe := struct { point: USize = 0; text := "" }
 probe := proc(app: Cmd, pid: I64, display: Dynamic, report: Str, contains: Str = "") returns GuiLogProbe {
     for _ in 0..100 {
@@ -73,16 +79,30 @@ main := proc(args: ..Str) {
     XSetInputFocus(display, window, 2, 0); XFlush(display)
     type_keys(display, "Z"); edited := probe(app, pid, display, report, "Zoriginal")
     mx(display, "git-status"); initial := probe(app, pid, display, report, "newer commit")
-    assert(initial.text.starts_with("Git repository\n") && initial.text.contains(root) && initial.text.contains("Head: main"))
+    assert(initial.text.starts_with("Repository: ") && !initial.text.contains("Git repository\n") && initial.text.contains(root) && initial.text.contains("Head: main"))
     assert(initial.text.contains("Staged changes (1)") && initial.text.contains("Unstaged changes (1)") && initial.text.contains("Untracked files (2)"))
     assert(initial.text.contains("staged.txt") && initial.text.contains("unstaged.txt") && initial.text.contains("untracked é file.txt"))
-    recent := initial.text.find("Recent commits (").to_usize()
+    recent := initial.text.find("Recent commits\n").to_usize()
     first_commit := text_line_end(initial.text, recent) + 1
     first_end := text_line_end(initial.text, first_commit)
     first_line := initial.text.substr(first_commit, first_end - first_commit)
-    assert(first_line.contains("[HEAD -> main") && first_line.contains("feature/topic"))
+    assert(first_line.contains("HEAD -> main") && first_line.contains("feature/topic") && !first_line.contains("["))
     assert(first_line.find("feature/topic") < first_line.find("newer commit"))
-    assert(initial.text.contains("[origin/main]") && !initial.text.contains("refs/remotes/"))
+    assert(initial.text.contains("origin/main") && !initial.text.contains("[origin/main]") && !initial.text.contains("refs/remotes/"))
+    assert(!initial.text.contains("\n  modified") && !initial.text.contains("(up to 10)"))
+    // Both status headings and Recent commits use the default theme's yellow.
+    assert(row_color_count(display, window, text_row(initial.text, recent), 0xf0c674) > 10)
+    stage_heading := initial.text.find("\nStaged changes (1)\n").to_usize() + 1
+    assert(row_color_count(display, window, text_row(initial.text, stage_heading), 0xf0c674) > 10)
+    // Enter reuses the source's unsaved buffer, and opens an unloaded staged file.
+    tap(display, 65293); assert(probe(app, pid, display, report, "Zoriginal").text == edited.text)
+    mx(display, "git-status"); probe(app, pid, display, report, "newer commit")
+    staged_file := text_line_end(initial.text, stage_heading) + 1
+    mx(display, "goto-line"); type_text(display, (text_row(initial.text, staged_file) + 1).to_str())
+    assert(probe(app, pid, display, report, "newer commit").point == staged_file)
+    tap(display, 65293); assert(probe(app, pid, display, report, "staged\n").text == "staged\n")
+    mx(display, "switch-buffer"); type_text(display, "source.txt"); probe(app, pid, display, report, "Zoriginal")
+    mx(display, "git-status"); probe(app, pid, display, report, "newer commit")
     send(display, 65505, 1); chord(display, 46, 65513); send(display, 65505, 0)
     at_end := probe(app, pid, display, report); assert(at_end.point == initial.text.len())
     send(display, 65505, 1); chord(display, 44, 65513); send(display, 65505, 0)
@@ -91,7 +111,7 @@ main := proc(args: ..Str) {
     tap(display, 110); next := probe(app, pid, display, report); assert(next.point == initial.point)
     tap(display, 112); previous := probe(app, pid, display, report); assert(previous.point == first.point)
     tap(display, 110) // Back to the first file, whose parent is Untracked files.
-    type_keys(display, "x"); tap(display, 65293); tap(display, 65288); chord(display, 120); chord(display, 115)
+    type_keys(display, "x"); tap(display, 65288); chord(display, 120); chord(display, 115)
     blocked := probe(app, pid, display, report); assert(blocked.text == initial.text)
     tap(display, 65480)
     for _ in 0..100 { if File.exists(rejected) { break }; sleep_ms(25) }
@@ -145,5 +165,5 @@ main := proc(args: ..Str) {
     type_keys(display, "x"); after_restore := probe(again, next_pid, display, report); assert(after_restore.text == restored.text)
     close_app(again, next_pid, display, next_window); XCloseDisplay(display)
     assert(File.readfile(path) == "original\n")
-    println("PASS: real Git status/log commands, staged/unstaged/untracked sections, Tab/Shift-Tab folding, visible navigation/search/refresh, file/commit anchors, read-only keys and guest API, return/undo preservation, and Git session restoration")
+    println("PASS: real Git status/log commands, Enter file visits and unsaved-buffer reuse, compact labels/yellow headings, staged/unstaged/untracked sections, Tab/Shift-Tab folding, visible navigation/search/refresh, file/commit anchors, read-only keys and guest API, return/undo preservation, and Git session restoration")
 }

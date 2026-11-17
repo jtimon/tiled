@@ -16,6 +16,18 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- Git status Enter now visits a file's working-tree buffer, preserving existing
+  unsaved/deleted-file buffers and sharing checked file reads with Diret. The
+  view drops its redundant banner, leading status indentation, ref-name brackets
+  and expanded fold markers; =Recent commits= and counted status headings share
+  the yellow theme accent. Real repository and GUI checks cover visits, colors,
+  folding, raw/renamed paths and restore.
+- Installed Til =ca8c7b1a3= and matching SDK pass both hosts, ASAN callbacks/
+  lifetime/reload, U32/U64 embedding/schema checks, the native installed fixture
+  and both relocated applications. A theme test now follows intentional unknown-
+  escape rejection. [[file:til-accessors.org][Concrete writable-return/fixed-slot/container examples]] record
+  accessor feedback and the remaining optional interpreted-host boundary.
+
 - Tiled/tilminal share default-shell selection, terminal profile/argument setup
   and monospace font-path resolution through =terminal_launch.til= and
   =font_paths.til=. Hosts retain their cwd/resource/close policies: Emacs-style

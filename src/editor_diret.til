@@ -1,6 +1,6 @@
 mode lib
 import("editor_model")
-import("editor_autorevert")
+import("editor_files")
 
 realpath_str := ext_proc(path: Str) returns Str {}
 
@@ -77,15 +77,5 @@ editor_diret_visit := proc(mut editor: EditorState, mut message: Str) returns Bo
     if selected < 0 { message = "Select a Diret entry first; g refreshes saved snapshots"; return false }
     path := format(data.root, "/", data.entries[selected.to_usize()].name)
     if File.is_dir(path) { return editor_diret_open(editor, path, message) }
-    resolved := realpath_str(path)
-    if resolved.len() == 0 { message = format("Entry is unavailable; g refreshes: ", git_path_display(path)); return false }
-    for id: USize in editor.live_buffers() {
-        if !editor.buffers[id].readonly() && editor.buffers[id].terminal < 0 && editor.buffers[id].filename == resolved {
-            editor.switch_buffer(id); message = "Selected existing file buffer"; return true
-        }
-    }
-    mut error: I32 = 0; stamp := editor_revert_stamp(resolved, error)
-    mut text := ""; if error == 0 { text = editor_revert_read(resolved, stamp, error) }
-    if error != 0 { message = format("Cannot open entry (error ", error.to_str(), "): ", git_path_display(path)); return false }
-    editor.show_buffer(resolved, text); message = format("Opened ", git_path_display(path)); return true
+    return editor_visit_file(editor, path, message)
 }

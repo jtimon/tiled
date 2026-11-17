@@ -52,9 +52,32 @@ HEAD, using locally known refs without fetching. Both hosts, ASAN parser/process
 model/folding checks and the real GUI driver pass, including Unicode/comma branch
 names, tags, remote refs and decoration configuration. Logs: =tmp/git_refs_*.log=.
 
-Diffs, file visits, staging/unstaging and commits below are not yet implemented.
+Enter now visits working-tree file rows through the shared checked reader,
+reusing existing buffers before disk reads (including deleted files with live
+buffers) and preserving unsaved edits/undo. Staged/unstaged copies of a path
+select the same working-tree buffer; rename rows use the destination. Headers/
+commit rows and unavailable files leave the status view intact with a notice.
+Presentation now omits the redundant Git repository banner, leading change-label
+indentation, ref-name brackets and expanded fold markers. Counted status headings
+and the plain Recent commits heading share the theme's yellow constant accent.
+ASAN real-repository/Diret/Git model checks, real GUI color/visit/fold checks and
+relocated applications pass on installed Til ca8c7b1a3 and matching SDK.
+
+Diffs, staging/unstaging and commits below are not yet implemented.
 Emacs's vc-git.el and vc-dir.el were inspected read-only, without copying source;
 there is no Magit checkout in .inspirations/emacs.
+
+*** Next display milestone: individual file diffs
+
+The shared folding core already supports nested ranges and stable provider
+identities; Git currently supplies only whole status/recent-commit groups. Add
+per-file/hunk sections backed by asynchronous working-tree (=git diff=) and index
+(=git diff --cached=) queries. Keep their contents distinct, preserve section/file
+identity on refresh, handle renamed/binary/deleted/odd paths and bound output.
+This is the maintainer's next most-missed Magit status interaction. Diff querying,
+parsing and file/hunk rendering remain to be implemented; group folding alone
+does not imply those patches are already available. Staging individual hunks can
+follow independently after reliable inspection.
 
 Verification for the status display (installed Til e2c6b3f8c, matching SDK,
 Git 2.43.0, Linux x64):

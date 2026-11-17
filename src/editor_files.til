@@ -1,0 +1,26 @@
+mode lib
+import("editor_model")
+import("editor_autorevert")
+
+realpath_str := ext_proc(path: Str) returns Str {}
+
+priv editor_file_buffer := func(editor: EditorState, path: Str) returns I64 {
+    for id: USize in editor.live_buffers() {
+        ref buffer: EditorBuffer = editor.buffers[id]
+        if !buffer.readonly() && buffer.terminal < 0 && buffer.filename == path { return id.to_i64() }
+    }
+    return -1
+}
+editor_visit_file := proc(mut editor: EditorState, path: Str, mut message: Str) returns Bool {
+    // Reuse even a deleted/unreadable file's live buffer before consulting disk.
+    mut existing := editor_file_buffer(editor, path)
+    if existing >= 0 { editor.switch_buffer(existing.to_usize()); message = "Selected existing file buffer"; return true }
+    resolved := realpath_str(path)
+    if resolved.len() == 0 { message = format("File is unavailable: ", git_path_display(path)); return false }
+    existing = editor_file_buffer(editor, resolved)
+    if existing >= 0 { editor.switch_buffer(existing.to_usize()); message = "Selected existing file buffer"; return true }
+    mut error: I32 = 0; stamp := editor_revert_stamp(resolved, error)
+    mut text := ""; if error == 0 { text = editor_revert_read(resolved, stamp, error) }
+    if error != 0 { message = format("Cannot open file (error ", error.to_str(), "): ", git_path_display(path)); return false }
+    editor.show_buffer(resolved, text); message = format("Opened ", git_path_display(path)); return true
+}

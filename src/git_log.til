@@ -50,20 +50,19 @@ namespace:
         capacity = capacity + 1024
         for file: GitStatusFile in log.status.files { capacity = capacity + file.path.len() * 8 + file.original.len() * 8 + 256 }
         mut text := Str.with_capacity(capacity)
-        text.push_str(format("Git repository\nRepository: ", git_display(log.root), "\nHead: ", git_display(head),
-            "\nDefaults: Tab fold   Shift-Tab all   g refresh   n/p or arrows sections/entries   q previous buffer\n", git_display(log.notice), "\n\n"))
+        text.push_str(format("Repository: ", git_display(log.root), "\nHead: ", git_display(head),
+            "\nDefaults: Enter visit file   Tab fold   Shift-Tab all   g refresh   n/p or arrows sections/entries   q previous buffer\n", git_display(log.notice), "\n\n"))
         log.starts.clear(); log.spans.clear(); log.rows.clear(); log.folds.clear()
-        log.spans.push(own TextSpan(start = 0, end = 14, face = TextFace.Documentation))
         log.status.append(GIT_UNMERGED, text, log.rows, log.spans, log.folds)
         log.status.append(GIT_UNTRACKED, text, log.rows, log.spans, log.folds)
         log.status.append(GIT_UNSTAGED, text, log.rows, log.spans, log.folds)
         log.status.append(GIT_STAGED, text, log.rows, log.spans, log.folds)
         commit_heading := text.len(); mut commit_body: USize = 0
         if log.commits.len() > 0 {
-            heading := format("Recent commits (up to ", GIT_LOG_LIMIT.to_str(), ")")
+            heading := "Recent commits"
             start := text.len(); text.push_str(heading); text.push_str("\n")
             commit_body = text.len()
-            log.spans.push(own TextSpan(start = start, end = start + heading.len(), face = TextFace.Documentation))
+            log.spans.push(own TextSpan(start = start, end = start + heading.len(), face = TextFace.Heading))
         }
         for commit: GitLogCommit in log.commits {
             log.starts.push(own text.len())
@@ -72,7 +71,7 @@ namespace:
             text.push_str(commit.short)
             log.spans.push(own TextSpan(start = start, end = start + commit.short.len(), face = TextFace.Documentation))
             if commit.refs.len() > 0 {
-                refs_start := text.len(); text.push_str(format("  [", git_display(commit.refs), "]"))
+                refs_start := text.len(); text.push_str(format("  ", git_display(commit.refs)))
                 log.spans.push(own TextSpan(start = refs_start, end = text.len(), face = TextFace.String))
             }
             date_start := text.len() + 2; text.push_str(format("  ", date, "  ", subject))

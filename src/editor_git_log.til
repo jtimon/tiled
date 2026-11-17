@@ -1,6 +1,7 @@
 mode lib
 import("editor_model")
 import("editor_folding")
+import("editor_files")
 import("std/sys")
 link_c("git_log_process.c")
 // Resource cleanup, like Cmd's own close: only the owned, unreaped child is
@@ -31,7 +32,11 @@ git_buffer_index := func(editor: EditorState, identity: I64) returns I64 {
 git_snapshot_section := func(text: Str, point: USize) returns I64 {
     prefix := text.substr(0, point); mut latest: I64 = -1; mut section: I64 = 0
     for candidate: I64 in array(I64, 0, GIT_UNTRACKED, GIT_UNSTAGED, GIT_STAGED, GIT_UNMERGED) {
-        at := prefix.rfind(format("\n", git_status_title(candidate), " ("))
+        mut at := prefix.rfind(format("\n", git_status_title(candidate), " ("))
+        if candidate == 0 {
+            recent := prefix.rfind("\nRecent commits\n")
+            if recent > at { at = recent }
+        }
         if at > latest { latest = at.clone(); section = candidate.clone() }
     }
     return section
@@ -42,7 +47,7 @@ git_snapshot_heading := func(text: Str, point: USize) returns Str {
     for section: I64 in array(I64, GIT_UNMERGED, GIT_UNTRACKED, GIT_UNSTAGED, GIT_STAGED) {
         if line.starts_with(format(git_status_title(section), " (")) { return format("git-status:", section.to_str()) }
     }
-    if line.starts_with("Recent commits (") { return "git-log:commits" }
+    if line == "Recent commits" || line.starts_with("Recent commits (") { return "git-log:commits" }
     return ""
 }
 editor_git_publish := func(mut editor: EditorState, id: USize, own data: GitLogData) {
@@ -80,7 +85,7 @@ editor_git_publish := func(mut editor: EditorState, id: USize, own data: GitLogD
                 section := git_snapshot_section(buffer.text, view.cursor)
                 for k in 0..replacement.rows.len() {
                     ref row: GitViewRow = replacement.rows[k]
-                    if row.section == section && text.substr(row.start, row.end - row.start) == line { next = k.to_i64(); break }
+                    if row.section == section && text.substr(row.start, row.end - row.start) == line.strip_prefix("  ") { next = k.to_i64(); break }
                 }
                 if next < 0 && section == 0 && space >= 4 && space <= 64 {
                     prefix := line.substr(0, space.to_usize())
@@ -114,6 +119,17 @@ editor_git_move := func(mut editor: EditorState, direction: I64) {
     if selected < 0 { selected = 0 } else { selected = selected + direction }
     if selected < 0 { selected = 0 }; if selected >= points.len().to_i64() { selected = points.len().to_i64() - 1 }
     view.cursor = points.unsafe_get(selected.to_usize()).clone(); view.clear_mark(); editor.edit_boundary()
+}
+editor_git_visit := proc(mut editor: EditorState, mut message: Str) returns Bool {
+    ref view: EditorView = editor.nodes[editor.focused].view
+    ref data: GitLogData = editor.buffers[view.buffer].git
+    selected := data.row_selected(view.cursor)
+    if selected < 0 || data.rows[selected.to_usize()].path.len() == 0 {
+        message = "Select a status file to visit"; return false
+    }
+    ref row: GitViewRow = data.rows[selected.to_usize()]
+    mut separator := "/"; if data.root.ends_with("/") { separator = "" }
+    return editor_visit_file(editor, format(data.root, separator, row.path), message)
 }
 EditorGitLog := struct {
     process := Option(Cmd).None

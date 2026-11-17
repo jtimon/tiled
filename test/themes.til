@@ -46,13 +46,14 @@ main := proc(sdk: Str) {
     rejected(sdk, root, format(source, "\nexit(0)\n"), "only exported theme")
     rejected(sdk, root, format(source, "\n/* unfinished"), "unfinished theme comment")
     rejected(sdk, root, source.replace("#1d1f21\"", "#1d1f21"), "expected")
-    // Byte decoding belongs to the SDK. Embedded NUL, unknown/short-hex escapes,
+    // Byte decoding belongs to the SDK. Embedded NUL, literal backslashes/short-hex escapes,
     // quotes, backslashes and real multiline descriptions survive VM teardown.
-    bytes := source.replace("description = \"A dark theme designed to use all syntax highlighting capabilities of til-mode, based initially on sanityinc-tomorrow-night.\"", "description = \"a\\0b\\x0Q\\q\\\"\\\\\n界\"")
+    bytes := source.replace("description = \"A dark theme designed to use all syntax highlighting capabilities of til-mode, based initially on sanityinc-tomorrow-night.\"", "description = \"a\\0b\\x0Q\\\\q\\\"\\\\\n界\"")
     File.writefile(path, bytes); decoded := theme_load(sdk, "gen/theme_reader.til", path, error)
     if error.len() > 0 { panic(error) }
     expected := format("a", Str.from_byte(0), "b", Str.from_byte(0), "Q\\q\"\\\n界")
     assert(decoded.source.description == expected)
+    rejected(sdk, root, bytes.replace("\\\\q", "\\q"), "unknown escape")
     assert(dark.source.source_license == "Used with permission under the original MIT License.")
     println("PASS: both complete palettes, static aliases, SDK literal bytes, owned post-VM data and declarative theme rejection")
 }

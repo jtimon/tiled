@@ -269,6 +269,8 @@ from Tiled text/image/terminal contexts; bars themselves only appear on long tex
 =fold-show-all= and =fold-hide-all= are also available. There is no added global
 binding. Navigation covers visible section headings, staged/unstaged/untracked
 file entries and the short log. See [[file:folding.org][buffer-local visibility and search/refresh behavior]].
+Enter runs =git-visit-file= on a file row, selecting its existing working-tree
+buffer or opening it through the checked file reader. Unsaved edits are retained.
 Copy/search/zoom/scroll and workspace navigation remain available;
 generated status text cannot be edited or saved as a document.
 

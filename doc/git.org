@@ -13,12 +13,16 @@ the recent-commit heading when HEAD has no commits; the view still explains that
 HEAD has no commit.
 Commit rows contain an abbreviated object ID, highlighted ref labels, author
 date, subject and author. Labels appear immediately after the hash, before the
-message: for example, =[HEAD -> master, origin/master]= when both refs point to
+message: for example, =HEAD -> master, origin/master= when both refs point to
 that commit. Local branches, remote-tracking branches and tags decorate their
 matching displayed commits; a ref whose target is outside the ten-commit HEAD
 window has no row in this short log. Refresh rereads the locally known refs,
 including moves made without a new commit; it does not fetch from remotes.
-The active theme colors headings/object IDs, ref labels and staged labels.
+Section headings use the theme's constant accent (yellow in the bundled dark
+theme), with no expanded-state suffix. The recent-log heading is simply
+=Recent commits=; the query still limits it to ten commits. Change labels start
+at the left margin; their padding before filenames keeps the columns aligned.
+The active theme also colors object IDs, ref names and change labels.
 
 Changes are classified independently against the index and the working tree:
 a file can appear in both staged and unstaged sections. Labels identify new,
@@ -44,6 +48,7 @@ tree; linked worktrees retain distinct roots and HEADs.
 | Key | Named command | Action |
 |-----+---------------+--------|
 | g | git-refresh | Reread status, HEAD and recent commits |
+| Enter | git-visit-file | Visit the working-tree file at point, reusing its existing buffer |
 | Tab | fold-toggle | Collapse/expand the section containing point |
 | Shift-Tab | fold-cycle-all | Show all if any section is collapsed; otherwise collapse all |
 | n / Down | git-next | Next visible section heading or file/commit entry |
@@ -75,6 +80,16 @@ positions remain independent. Refresh retains the latest collapse state by
 section identity and the selected heading even when its count changes. Search
 reveals hidden matches; cancelling restores its starting visibility. Folding
 changes neither buffer text nor text undo history. See [[file:folding.org][folding behavior and commands]].
+
+Enter works on staged, unstaged, untracked and conflict file rows. It visits the
+working-tree file, including the rename destination, rather than an index-version
+snapshot. An existing file buffer wins over a disk read, preserving unsaved text
+and undo; this also permits revisiting a deleted file whose buffer is still open.
+Otherwise the shared checked file reader opens a regular file. Missing/deleted/
+unreadable/non-regular files report a notice without replacing the status view
+or creating a file. Headers/commit rows request selection of a status file.
+Diret shares this file-visit implementation; displayed path escapes are never
+parsed back into filenames.
 
 ** Queries, errors and restoration
 

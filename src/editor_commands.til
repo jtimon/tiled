@@ -29,7 +29,8 @@ namespace:
         for name : Str in array(Str, "beginning-of-buffer", "end-of-buffer", "select-all", "goto-line") { c.keys.declare(name) }
         for name: Str in array(Str, "indent", "dedent", "comment-toggle") { c.keys.declare(name) }
         for name: Str in array(Str, "scroll-up", "scroll-down", "scroll-bar-mode") { c.keys.declare(name) }
-        for name: Str in array(Str, "git-status", "git-log", "git-refresh", "git-next", "git-previous", "git-quit") { c.keys.declare(name) }
+        for name: Str in array(Str, "git-status", "git-log", "git-refresh", "git-next", "git-previous", "git-quit", "git-visit-file") { c.keys.declare(name) }
+        c.bind("git-log", "Enter", "git-visit-file")
         c.bind("git-log", "g", "git-refresh")
         c.bind("git-log", "n", "git-next", true); c.bind("git-log", "p", "git-previous", true)
         c.bind("git-log", "Down", "git-next", true); c.bind("git-log", "Up", "git-previous", true)
