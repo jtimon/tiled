@@ -22,6 +22,33 @@ private copied-installed-compiler/native-library fixture passes clang ASAN.
 Both relocated applications pass their Xvfb integration suite after private
 build/compiler/SDK removal. Logs/drivers are in =tmp/sdkca8_*= and =tmp/git_visit_*=.
 
+** Next SDK checkpoint: agreed accessor direction and validation
+
+Upstream has chosen explicit =get_mut= / =unsafe_get_mut= accessors, preserving
+referent permissions for containers of borrowed elements. Indexing/iteration
+selection remains a separate decision. The installed compiler is still
+=ca8c7b1a3=; the following is pending validation against the next matching SDK:
+
+- [ ] Record the new exact compiler/SDK revision and rebuild both hosts.
+- [ ] Exercise explicit mutable access in fold ranges, editor buffer/node pools
+  and terminal-cell parser writes. Check that mutable access to a borrowed-element
+  container cannot upgrade a stored read-only referent.
+- [ ] Validate =TilVm.shared_i64()='s writable contract in the actual VM-backed
+  capture/lifetime fixture, including its reflected lookup/schema behavior.
+- [ ] Exercise fixed =const ref mut= capture slots with a mutable counts owner,
+  alongside the fixed read-only cell, and recheck destruction before VM teardown.
+- [ ] Exercise the deliberately replaceable view aliases in =editor_folding.til=;
+  distinguish slot rebinding from writable access to the selected view.
+- [ ] Keep =TerminalScreen.cell_at= / =display_cell= and the shared blank fallback
+  read-only; check those query contracts independently of parser mutation access.
+- [ ] Check rejected writable returns name the originating getter/indexing
+  operation instead of exposing only =_bang_ret_0=, with minimal examples.
+- [ ] Re-run callback/schema/ASAN and relevant GUI checks. Report stage-specific
+  results without treating legacy indexing/iteration as an accessor-policy choice.
+
+The outer-interpreted bare-callback crash remains independently unresolved; its
+existing minimal driver and revision-qualified trace below remain applicable.
+
 ** Real getters: writable state versus read-only cell queries
 
 =src/live_editor.til:live_editor_state= and
