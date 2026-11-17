@@ -1,0 +1,15 @@
+mode cli
+import("../src/diff_job")
+
+main := proc(args: ..Str) returns I64 {
+    if args.len() != 2 { eprint_single("Usage: til run examples/diff.til LEFT RIGHT\n"); return 2 }
+    mut job := DiffJob(); job.start(args[0], args[1])
+    while !job.poll() { sleep_ms(10) }
+    if job.result.error.len() > 0 {
+        eprint_single(format(job.result.error, "\n"))
+        if job.result.diagnostic.len() > 0 { eprint_single(format(diff_display_line(job.result.diagnostic), "\n")) }
+        return 2
+    }
+    if job.result.identical { return 0 }
+    print(job.result.patch.display()); print_flush(); return 1
+}

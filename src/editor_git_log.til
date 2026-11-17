@@ -3,10 +3,7 @@ import("editor_model")
 import("editor_folding")
 import("editor_files")
 import("std/sys")
-link_c("git_log_process.c")
-// Resource cleanup, like Cmd's own close: only the owned, unreaped child is
-// terminated. pid is cleared immediately when poll reaps it.
-git_log_stop := ext_func(shallow child: I64) returns shallow I32 {}
+import("command_process")
 realpath_str := ext_proc(path: Str) returns Str {}
 get_cwd_str := ext_proc() returns Str {}
 priv git_process_ref := func(process: Option(Cmd)) returns ref Cmd {
@@ -144,11 +141,11 @@ EditorGitLog := struct {
 namespace:
     priv clone := func(_self: EditorGitLog) returns EditorGitLog { panic("Git subprocess owners cannot be cloned") }
     cancel := func(mut self: EditorGitLog) {
-        if self.child > 0 { assert(git_log_stop(self.child) == 0); self.child = 0 }
+        if self.child > 0 { assert(command_process_stop(self.child) == 0); self.child = 0 }
         self.process = Option(Cmd).None; self.phase = 0
     }
     delete := func(own self: EditorGitLog, call_free: Bool = true) {
-        if self.child > 0 { assert(git_log_stop(self.child) == 0) }
+        if self.child > 0 { assert(command_process_stop(self.child) == 0) }
         own self.process.delete(false); own self.data.delete(false)
         if call_free { free(own self) }
     }

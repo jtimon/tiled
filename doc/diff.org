@@ -1,0 +1,108 @@
+* General diff tool
+
+[[file:git.org][Git status]] | [[file:folding.org][Folding]] | [[file:../issues/open/78.org][General diff roadmap]]
+
+** First slice: external comparison, reusable representation
+
+The current backend invokes an installed GNU-compatible =diff= through =Cmd=,
+requesting unified output with three context lines. This follows Emacs's useful
+separation between an external comparison program and Diff mode presentation.
+The comparison backend can eventually be replaced without making Git status
+own another hunk parser.
+
+The initial directly usable frontend is a command-line example:
+
+#+begin_src sh
+til run -o tmp/diff -c tmp/diff.c examples/diff.til "before.txt" "after.txt"
+#+end_src
+
+Its exit status follows diff: 0 means identical, 1 means differences, and 2 means
+an invocation/comparison/parsing error. Differences are printed as readable
+unified text. Controls/invalid bytes are escaped for display; ordinary Unicode,
+tabs and code backslashes remain readable. This output is presentation, not a
+byte-exact patch stream. The parser retains the original bytes separately.
+
+File arguments are separate argv entries after =--=, including leading-dash,
+Unicode and spaced names. Labels are separate arguments with control characters
+escaped; they are not interpreted as authoritative filenames. The caller's cwd
+and environment are unchanged. The child uses =LC_ALL=C= for predictable notices.
+Directories are rejected; missing/unreadable files and a missing diff executable
+produce recoverable results. Comparing does not write the input files.
+
+An interactive Tiled Diff-mode-style view and inline staged/unstaged Git previews
+are the next consumers, tracked in [[file:../issues/open/78.org][#78]] and [[file:../issues/open/25.org][#25]]. The first slice does not
+register an interactive M-x diff command or introduce a checkpoint resource kind.
+
+** Shared API and ownership
+
+=src/diff_job.til= owns an asynchronous =DiffJob=. Call =start(left, right)=, then
+=poll()= until =result.done=; =start= can also return false with a completed error.
+Optional labels do not change the input paths. Check =result.error= before using
+the result: status 1 is normal, but malformed/oversized output is an error.
+=result.identical= distinguishes a successful no-change comparison.
+
+The job owns its Cmd/child and cannot be cloned. Cancellation, replacement,
+timeout and destruction stop an owned unreaped child before Cmd's destructor
+waits/reaps it. Polling clears the child identity once it finishes. Timeout is
+10 seconds by default and is checked while polling; cancellation is explicit.
+Git's request owner and DiffJob share =src/command_process.til= and its small
+platform stop shim. Neither owns another host's process or terminal session.
+
+=src/unified_diff.til= is independent of process/GUI/Git policy. It records raw
+patch bytes, metadata/context/added/removed/no-newline lines, hunk boundaries and
+old/new source-line coordinates. Hunk first/end positions index the parsed line
+vector, not escaped display bytes. It handles implicit one-line counts and empty
+old/new ranges, checks body counts against headers and publishes atomically only
+after parsing succeeds. Binary notices have no textual hunks.
+
+Accepted patches are limited to 1 MiB, 50,000 lines and 4,096 hunks, with bounded
+source-coordinate parsing. Cmd first captures output into its ordinary temporary
+spool; these acceptance limits are checked after command completion, not a hard
+live bound on spool-file growth. No persistent diff cache is introduced.
+
+** Verification
+
+#+begin_src sh
+./make.til
+til run --asan -o tmp/diff_parser_test -c tmp/diff_parser_test.c test/unified_diff.til
+til interpret test/unified_diff.til
+til run --asan -o tmp/diff_job_test -c tmp/diff_job_test.c test/diff_job.til
+#+end_src
+
+Parser checks cover multiple/zero-range hunks, source coordinates, source lines
+that resemble patch headers, no-final-newline markers, binary notices, Unicode/
+control-byte display, malformed counts/ranges, bounds and atomic failure.
+Process/frontend checks use actual files and GNU diff, preserving input bytes;
+they include exit 0/1/error, missing inputs/programs, literal labels, spaced cwd,
+leading-dash names, large output and cancel/restart/timeout/destructor reaping.
+Both hosts and existing ASAN Git process/status and Xvfb GUI checks pass with the
+shared stop helper. Logs: =tmp/diff_*test.log= and =tmp/general_diff_*.log=.
+Runtime validation is currently Linux x64 with GNU diffutils 3.10.
+
+** Compiler build-path observation
+
+Installed Til =ca8c7b1a3= fails link_c compilation when the C/output directory
+contains spaces. The frontend test therefore builds in ordinary tmp/ paths while
+still comparing files in a spaced cwd. This is separate from runtime argv handling.
+Minimal source used for the observation:
+
+#+begin_src c
+int diff_linkc_probe(void) { return 0; }
+#+end_src
+
+#+begin_src til
+mode cli
+link_c("diff_linkc_probe.c")
+diff_linkc_probe := ext_proc() returns shallow I32 {}
+main := proc() { assert(diff_linkc_probe() == 0) }
+#+end_src
+
+With those files in tmp/ and an existing =tmp/diff-build space/= directory:
+
+#+begin_src sh
+til build -o "tmp/diff-build space/probe" -c "tmp/diff-build space/probe.c" tmp/diff_linkc_probe.til
+#+end_src
+
+GCC reports =cannot specify '-o' with '-c', '-S' or '-E' with multiple files=;
+Til reports =link_c compilation failed=. Exact output is retained in
+=tmp/diff_linkc_space_error.log=. No compiler checkout source was modified.

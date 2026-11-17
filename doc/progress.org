@@ -16,6 +16,13 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- [[file:diff.org][The general diff tool]] starts with Cmd invoking external diff, a reusable
+  unified-hunk/line-coordinate parser and =examples/diff.til=. Identical,
+  differences, binary/error results and child cleanup are explicit. ASAN parser/
+  real-file/frontend tests, both hosts and existing Git process/status/GUI checks
+  pass. [[file:../issues/open/78.org][#78]] tracks the interactive diff view and shared integration for #25;
+  a native Til comparison algorithm is a later backend choice.
+
 - Git status Enter now visits a file's working-tree buffer, preserving existing
   unsaved/deleted-file buffers and sharing checked file reads with Diret. The
   view drops its redundant banner, leading status indentation, ref-name brackets

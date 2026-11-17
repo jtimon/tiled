@@ -1,0 +1,77 @@
+mode cli
+import("../src/diff_job")
+
+get_cwd_str := ext_proc() returns Str {}
+setenv := ext_proc(name: I8, value: I8, shallow overwrite: I32) returns shallow I32 {}
+wait_diff := proc(mut job: DiffJob) {
+    for _ in 0..2000 { if job.poll() { return }; sleep_ms(5) }
+    panic("diff did not finish")
+}
+dead := proc(child: I64) {
+    check := Cmd.new("/bin/kill", "-0", child.to_str()); check.capture(); assert(check.run() != 0)
+}
+main := proc() {
+    root := format(get_cwd_str(), "/tmp/diff-job-", process_id().to_str(), " é space"); assert(mkdir_p(root) == 0)
+    left := format(root, "/--left é.txt"); right := format(root, "/--right.txt")
+    original := "one\nsame\nlast\n"; changed := "two\nsame\nextra\nlast\n"
+    File.writefile(left, original); File.writefile(right, original)
+    mut job := DiffJob(); assert(job.start(left, right)); wait_diff(job)
+    assert(job.result.done && job.result.status == 0 && job.result.identical && job.result.error.len() == 0)
+    File.writefile(right, changed); assert(job.start(left, right, "before\tfile", "after\nfile")); wait_diff(job)
+    assert(job.result.status == 1 && !job.result.identical && job.result.error.len() == 0 && job.result.patch.hunks.len() == 1)
+    assert(job.result.patch.raw.starts_with("--- before\\tfile\n+++ after\\x0afile\n"))
+    assert(File.readfile(left) == original && File.readfile(right) == changed)
+    // Actual diff supplies no-newline markers; source ranges remain valid.
+    File.writefile(left, "old"); File.writefile(right, "new")
+    assert(job.start(left, right)); wait_diff(job)
+    assert(job.result.status == 1 && job.result.error.len() == 0 && job.result.patch.raw.contains("\\ No newline at end of file"))
+    File.writefile(left, format("old", Str.from_byte(0))); File.writefile(right, format("new", Str.from_byte(0)))
+    assert(job.start(left, right)); wait_diff(job)
+    assert(job.result.status == 1 && job.result.patch.binary && job.result.error.len() == 0)
+    mut large := Str.with_capacity(DIFF_MAX_BYTES + 1)
+    for _ in 0..DIFF_MAX_BYTES { large.push_str("x") }; large.push_str("\n")
+    File.writefile(left, "old\n"); File.writefile(right, large)
+    assert(job.start(left, right)); wait_diff(job)
+    assert(job.result.status == 1 && job.result.error.contains("1 MiB"))
+    assert(File.readfile(left) == "old\n" && File.readfile(right) == large)
+    assert(job.start(format(root, "/missing"), right)); wait_diff(job)
+    assert(job.result.status == 2 && job.result.error.len() > 0 && job.result.diagnostic.len() > 0)
+    assert(!job.start(root, right) && job.result.done && job.result.error.contains("directories"))
+    assert(!job.start("", right) && job.result.error.len() > 0)
+    assert(!job.start(format(left, Str.from_byte(0)), right) && job.result.error.len() > 0)
+
+    // The directly usable frontend retains diff's 0/1/2 status convention.
+    // Keep native build output separate from the deliberately spaced runtime
+    // cwd: installed ca8c7b1a3's link_c compiler invocation misquotes that path.
+    cli := format(get_cwd_str(), "/tmp/diff-cli-", process_id().to_str())
+    Cmd.new("til", "build", "-o", cli, "-c", format(cli, ".c"), "examples/diff.til").run_checked()
+    File.writefile(left, original); File.writefile(right, changed)
+    compared := Cmd.new(cli, "--left é.txt", "--right.txt"); compared.cwd(root).capture()
+    assert(compared.run() == 1 && compared.out().contains("--- --left é.txt") && compared.out().contains("+two"))
+    identical := Cmd.new(cli, "--left é.txt", "--left é.txt"); identical.cwd(root).capture()
+    assert(identical.run() == 0 && identical.out().len() == 0)
+    missing := Cmd.new(cli, "missing", "--right.txt"); missing.cwd(root).capture()
+    assert(missing.run() == 2 && missing.err().contains("diff failed"))
+
+    if host_os() == "linux" {
+        path := get_env("PATH"); fake := format(root, "/fake"); assert(mkdir_p(fake) == 0)
+        assert(setenv("PATH".c_str, fake.c_str, 1) == 0)
+        job.start(left, right); wait_diff(job)
+        assert(job.result.error.contains("diff") && (job.result.status == 127 || job.result.status < 0))
+        File.writefile(format(fake, "/diff"), "#!/bin/sh\nexec /bin/sleep 30\n")
+        Cmd.new("/bin/chmod", "700", format(fake, "/diff")).run_checked()
+        assert(job.start(left, right)); cancelled := job.child; job.cancel()
+        assert(job.result.done && job.result.error.contains("cancelled")); dead(cancelled)
+        assert(job.start(left, right)); replaced := job.child
+        assert(job.start(left, right)); dead(replaced); replacement := job.child; job.cancel(); dead(replacement)
+        assert(job.start(left, right)); timed := job.child; job.started = clock_ms() - 10001
+        before := clock_ms(); assert(job.poll() && job.result.error.contains("timed out"))
+        assert(clock_ms() - before < 2000); dead(timed)
+        mut dropped: I64 = 0
+        { mut scoped := DiffJob(); assert(scoped.start(left, right)); dropped = scoped.child.clone() }
+        dead(dropped)
+        assert(setenv("PATH".c_str, path.c_str, 1) == 0)
+    }
+    assert(File.readfile(left) == original && File.readfile(right) == changed)
+    println("PASS: Cmd-backed file diffs, literal labels/paths, 0/1/error results, unchanged inputs, newline/binary handling, CLI frontend, missing diff and cancellation/timeout/destructor reaping")
+}

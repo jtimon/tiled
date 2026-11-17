@@ -1,0 +1,76 @@
+mode lib
+import("std/sys")
+import("std/file")
+import("command_process")
+import("unified_diff")
+
+priv diff_command_ref := func(process: Option(Cmd)) returns ref Cmd {
+    switch process { case .Some(command): return command; case: panic("missing diff subprocess") }
+}
+
+DiffResult := struct {
+    left := ""; right := ""
+    done := false; identical := false
+    status: I64 = -1
+    patch := UnifiedDiff()
+    error := ""; diagnostic := ""
+}
+DiffJob := struct {
+    process := Option(Cmd).None
+    child: I64 = 0
+    started: I64 = 0
+    timeout_ms: I64 = 10000
+    result := DiffResult()
+namespace:
+    priv clone := func(_job: DiffJob) returns DiffJob { panic("diff process owners cannot be cloned") }
+    priv release := func(mut job: DiffJob) {
+        if job.child > 0 { assert(command_process_stop(job.child) == 0); job.child = 0 }
+        job.process = Option(Cmd).None
+    }
+    delete := func(own job: DiffJob, call_free: Bool = true) {
+        if job.child > 0 { assert(command_process_stop(job.child) == 0) }
+        own job.process.delete(false); own job.result.delete(false)
+        if call_free { free(own job) }
+    }
+    cancel := func(mut job: DiffJob) {
+        if job.process.is_none() { return }
+        job.release(); job.result.done = true; job.result.error = "Diff cancelled"
+    }
+    start := proc(mut job: DiffJob, left: Str, right: Str, left_label: Str = "", right_label: Str = "") returns Bool {
+        job.release(); job.result = DiffResult(left = left.clone(), right = right.clone())
+        if left.len() == 0 || right.len() == 0 || left.contains(Str.from_byte(0)) || right.contains(Str.from_byte(0)) {
+            job.result.error = "Diff requires two nonempty paths without NUL bytes"
+        } else if job.timeout_ms <= 0 { job.result.error = "Diff timeout must be positive" }
+        else if File.is_dir(left) || File.is_dir(right) { job.result.error = "Diff compares two files, not directories" }
+        else {
+            mut before := left_label.clone(); if before.len() == 0 { before = left.clone() }
+            mut after := right_label.clone(); if after.len() == 0 { after = right.clone() }
+            command := Cmd.new("diff", "--unified=3", "--label", diff_display_line(before).replace("\t", "\\t"),
+                "--label", diff_display_line(after).replace("\t", "\\t"), "--", left, right)
+            command.env("LC_ALL", "C").capture()
+            job.started = clock_ms(); job.child = command.start()
+            if job.child > 0 { job.process = Option(Cmd).Some(own command); return true }
+            job.child = 0; job.result.error = "Could not start diff; check that diff is installed on PATH"
+        }
+        job.result.done = true; return false
+    }
+    poll := proc(mut job: DiffJob) returns Bool {
+        if job.result.done { return true }
+        if job.process.is_none() { return false }
+        if clock_ms() - job.started > job.timeout_ms {
+            job.release(); job.result.done = true; job.result.error = "Diff timed out"; return true
+        }
+        ref command: Cmd = diff_command_ref(job.process)
+        if !command.poll() { return false }
+        job.child = 0; job.result.status = command.status(); output := command.out(); job.result.diagnostic = command.err()
+        if job.result.status == 0 { job.result.identical = true }
+        else if job.result.status == 1 {
+            if output.len() == 0 { job.result.error = "Diff reported differences without output" }
+            else { job.result.error = job.result.patch.parse(output) }
+        } else {
+            job.result.error = format("diff failed (status ", job.result.status.to_str(), ")")
+            if job.result.status == 127 { job.result.error = "Could not execute diff; check that diff is installed on PATH" }
+        }
+        job.process = Option(Cmd).None; job.result.done = true; return true
+    }
+}

@@ -1,0 +1,41 @@
+mode cli
+import("../src/unified_diff")
+
+main := proc() {
+    source := "--- before\n+++ after\n@@ -1,3 +1,4 @@ example\n same\n-old\n+new\n+extra\n last\n"
+    mut patch := UnifiedDiff(); assert(patch.parse(source).len() == 0)
+    assert(patch.raw == source && patch.hunks.len() == 1 && patch.lines.len() == 8 && !patch.binary)
+    assert(patch.hunks[0].old_start == 1 && patch.hunks[0].old_count == 3 && patch.hunks[0].new_count == 4)
+    assert(patch.hunks[0].first == 2 && patch.hunks[0].end == 8)
+    assert(patch.lines[4].kind.is(DiffLineKind.Removed) && patch.lines[4].old_line == 2 && patch.lines[4].new_line == -1)
+    assert(patch.lines[6].kind.is(DiffLineKind.Added) && patch.lines[6].new_line == 3 && patch.lines[6].old_line == -1)
+    assert(patch.display() == source)
+    split := "--- old\n+++ new\n@@ -0,0 +1,2 @@\n+one\n+two\n@@ -3,2 +4,0 @@\n-gone\n-tail\n\\ No newline at end of file\n"
+    assert(patch.parse(split).len() == 0 && patch.hunks.len() == 2)
+    assert(patch.hunks[0].old_count == 0 && patch.hunks[1].new_count == 0 && patch.hunks[0].end == patch.hunks[1].first)
+    assert(patch.lines[patch.lines.len() - 1].kind.is(DiffLineKind.NoNewline))
+    // Prefix-like source text is body content until the hunk counts finish.
+    assert(patch.parse("--- a\n+++ b\n@@ -1 +1 @@\n--- source\n+++ source\n").len() == 0)
+    assert(patch.lines[3].kind.is(DiffLineKind.Removed) && patch.lines[4].kind.is(DiffLineKind.Added))
+    raw := format("--- a\n+++ b\n@@ -1 +1 @@\n-old\n+é界\t\\code", Str.from_byte(27), Str.from_byte(255), "\n")
+    assert(patch.parse(raw).len() == 0)
+    assert(patch.raw == raw && patch.display().is_valid_utf8() && patch.display().contains("\\x1b\\xff"))
+    assert(diff_display_line("é界\t\\code") == "é界\t\\code")
+    retained := patch.raw.clone()
+    for bad: Str in array(Str, "garbage\n", "\\ No newline at end of file\n", "@@@ -1 +1 @@@\n",
+        "@@ -1 +1 @\n-a\n+b\n", "@@ -0 +1 @@\n+b\n", "@@ -2147483648 +1 @@\n-a\n+b\n",
+        "@@ -1,2 +1 @@\n-a\n+b\n", "@@ -1 +1 @@\nmissing prefix\n", "@@ -1 +1 @@\n+new\n+extra\n",
+        "@@ -1 +1 @@\n old\n extra\n", "@@ -1 +1 @@\n\\ No newline at end of file\n-a\n+b\n",
+        "@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n\\ No newline at end of file\n") {
+        assert(patch.parse(bad).len() > 0 && patch.raw == retained)
+    }
+    mut oversized := Str.with_capacity(DIFF_MAX_BYTES + 1)
+    for _ in 0..DIFF_MAX_BYTES + 1 { oversized.push_str("x") }
+    assert(patch.parse(oversized).contains("1 MiB") && patch.raw == retained)
+    mut lines := Str.with_capacity(DIFF_MAX_LINES + 1)
+    for _ in 0..DIFF_MAX_LINES + 1 { lines.push_str("\n") }
+    assert(patch.parse(lines).contains("50000") && patch.raw == retained)
+    assert(patch.parse("Binary files left and right differ\n").len() == 0 && patch.binary && patch.hunks.len() == 0)
+    assert(patch.parse("").len() == 0 && !patch.binary && patch.lines.len() == 0)
+    println("PASS: unified hunks, source coordinates, additions/deletions/context, zero ranges, no-final-newline, binary notices, display escaping, bounds and atomic parse errors")
+}

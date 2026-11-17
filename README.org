@@ -92,6 +92,7 @@ runtime/SDK and separate host configuration. See [[file:doc/install.org][install
 - [[file:doc/zoom.org][Emacs-style text/image zoom and Ctrl-wheel controls]]
 - [[file:doc/scrolling.org][Text wheel scrolling and optional proportional scroll bars]]
 - [[file:doc/git.org][Magit-style Git status and short log]]
+- [[file:doc/diff.org][General Cmd-backed diff tool and unified hunks]]
 - [[file:doc/folding.org][Section folding, visibility and contextual Tab]]
 - [[file:doc/tilvm.org][TilVm startup, text-command and shared-library integration]]
 - [[file:doc/live-buffers.org][Live buffer API and general guest commands]]

@@ -1,0 +1,6 @@
+mode lib
+link_c("command_process.c")
+
+// Stop only an owned, unreaped Cmd child before dropping the Cmd (whose
+// destructor waits/reaps). Clear the pid as soon as poll reports completion.
+command_process_stop := ext_func(shallow child: I64) returns shallow I32 {}

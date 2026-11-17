@@ -1,0 +1,121 @@
+mode lib
+
+DIFF_MAX_BYTES: USize = 1048576
+DIFF_MAX_LINES: USize = 50000
+DiffLineKind := enum { Metadata, Hunk, Context, Added, Removed, NoNewline }
+DiffLine := struct { text := ""; kind := DiffLineKind.Metadata; old_line: I64 = -1; new_line: I64 = -1; hunk: I64 = -1 }
+DiffHunk := struct { header := ""; first: USize = 0; end: USize = 0; old_start: I64 = 0; old_count: I64 = 0; new_start: I64 = 0; new_count: I64 = 0 }
+DiffRange := struct { start: I64 = 0; count: I64 = 1; valid := false }
+
+priv diff_number := func(value: Str) returns I64 {
+    if value.len() == 0 { return -1 }
+    mut number: I64 = 0
+    for i in 0..value.len() {
+        digit := value.get(i).cast(I64) - 48
+        if digit < 0 || digit > 9 || number > (2147483647 - digit) / 10 { return -1 }
+        number = number * 10 + digit
+    }
+    return number
+}
+priv diff_range := func(value: Str, sign: Str) returns DiffRange {
+    if !value.starts_with(sign) { return DiffRange() }
+    fields := value.substr(1, value.len() - 1).split(",")
+    if fields.len() == 0 || fields.len() > 2 { return DiffRange() }
+    start := diff_number(fields[0]); mut count: I64 = 1
+    if fields.len() == 2 { count = diff_number(fields[1]) }
+    if start < 0 || count < 0 || (start == 0 && count != 0) || start > 2147483647 - count { return DiffRange() }
+    return DiffRange(start = start, count = count, valid = true)
+}
+// Raw patch bytes remain authoritative. Display escapes controls/invalid bytes
+// while retaining ordinary code backslashes and tab indentation.
+diff_display_line := func(value: Str) returns Str {
+    mut out := Str.with_capacity(value.len() * 4 + 16); mut at: USize = 0
+    valid := value.is_valid_utf8(); hex := "0123456789abcdef"
+    while at < value.len() {
+        byte := value.get(at).cast(U8)
+        if (byte < 32 && byte != 9) || byte == 127 || (!valid && byte >= 128) {
+            out.push_str("\\x"); out.push_str(hex.substr((byte / 16).to_usize(), 1)); out.push_str(hex.substr((byte % 16).to_usize(), 1)); at++
+        } else {
+            scalar := value.read_utf8(at); at = scalar.end; out.push_str(Str.from_codepoint(scalar.value))
+        }
+    }
+    return out
+}
+priv diff_metadata := func(line: Str) returns Bool {
+    if line.len() == 0 { return true }
+    for prefix: Str in array(Str, "--- ", "+++ ", "diff ", "index ", "old mode ", "new mode ", "new file mode ",
+        "deleted file mode ", "similarity index ", "dissimilarity index ", "rename from ", "rename to ", "copy from ", "copy to ", "Binary files ") {
+        if line.starts_with(prefix) { return true }
+    }
+    return false
+}
+UnifiedDiff := struct {
+    raw := ""
+    lines := Vec(DiffLine).new()
+    hunks := Vec(DiffHunk).new()
+    binary := false
+namespace:
+    priv finish_hunk := func(mut patch: UnifiedDiff, current: I64, old_left: I64, new_left: I64) returns Str {
+        if current < 0 { return "" }
+        if old_left != 0 || new_left != 0 { return "Unified hunk line counts do not match its header" }
+        ref mut hunk: DiffHunk = patch.hunks[current.to_usize()]; hunk.end = patch.lines.len()
+        return ""
+    }
+    parse := func(mut patch: UnifiedDiff, output: Str) returns Str {
+        if output.len() > DIFF_MAX_BYTES { return "Diff output exceeds 1 MiB" }
+        mut next := UnifiedDiff(raw = output.clone()); mut at: USize = 0; mut current: I64 = -1
+        mut old_left: I64 = 0; mut new_left: I64 = 0; mut old_line: I64 = 0; mut new_line: I64 = 0
+        while at < output.len() {
+            if next.lines.len() >= DIFF_MAX_LINES { return "Diff output exceeds 50000 lines" }
+            mut end := at; while end < output.len() && output.get(end) != '\n' { end++ }
+            line := output.substr(at, end - at); at = end; if at < output.len() { at++ }
+            if line.starts_with("@@ ") {
+                error := next.finish_hunk(current, old_left, new_left); if error.len() > 0 { return error }
+                fields := line.split(" ")
+                if fields.len() < 4 || fields[0] != "@@" || fields[3] != "@@" { return "Malformed unified hunk header" }
+                old := diff_range(fields[1], "-"); replacement := diff_range(fields[2], "+")
+                if !old.valid || !replacement.valid { return "Invalid unified hunk range" }
+                if next.hunks.len() >= 4096 { return "Diff output exceeds 4096 hunks" }
+                current = next.hunks.len().to_i64(); old_left = old.count; new_left = replacement.count
+                old_line = old.start; new_line = replacement.start
+                next.hunks.push(own DiffHunk(header = line.clone(), first = next.lines.len(), old_start = old.start,
+                    old_count = old.count, new_start = replacement.start, new_count = replacement.count))
+                next.lines.push(own DiffLine(text = line.clone(), kind = DiffLineKind.Hunk, hunk = current.clone()))
+                continue
+            }
+            if line == "\\ No newline at end of file" {
+                if current < 0 || next.lines.len() == 0 { return "No-newline marker outside a hunk" }
+                ref previous: DiffLine = next.lines[next.lines.len() - 1]
+                if previous.kind.is(DiffLineKind.Hunk) || previous.kind.is(DiffLineKind.NoNewline) { return "Misplaced no-newline marker" }
+                next.lines.push(own DiffLine(text = line.clone(), kind = DiffLineKind.NoNewline, hunk = current.clone())); continue
+            }
+            if current >= 0 && (old_left > 0 || new_left > 0) {
+                if line.len() == 0 { return "Missing unified hunk line prefix" }
+                prefix := line.get(0).clone(); mut entry := DiffLine(text = line.clone(), hunk = current.clone())
+                if prefix == ' ' {
+                    if old_left == 0 || new_left == 0 { return "Too many context lines in unified hunk" }
+                    entry.kind = DiffLineKind.Context; entry.old_line = old_line.clone(); entry.new_line = new_line.clone()
+                    old_line++; new_line++; old_left--; new_left--
+                } else if prefix == '-' {
+                    if old_left == 0 { return "Too many removed lines in unified hunk" }
+                    entry.kind = DiffLineKind.Removed; entry.old_line = old_line.clone(); old_line++; old_left--
+                } else if prefix == '+' {
+                    if new_left == 0 { return "Too many added lines in unified hunk" }
+                    entry.kind = DiffLineKind.Added; entry.new_line = new_line.clone(); new_line++; new_left--
+                } else { return "Invalid unified hunk line prefix" }
+                next.lines.push(own entry); continue
+            }
+            error := next.finish_hunk(current, old_left, new_left); if error.len() > 0 { return error }; current = -1
+            if !diff_metadata(line) { return "Unrecognized text outside unified hunks" }
+            if line.starts_with("Binary files ") { next.binary = true }
+            next.lines.push(own DiffLine(text = line.clone()))
+        }
+        error := next.finish_hunk(current, old_left, new_left); if error.len() > 0 { return error }
+        patch = next; return ""
+    }
+    display := func(patch: UnifiedDiff) returns Str {
+        mut text := Str.with_capacity(patch.raw.len() * 4 + 16)
+        for line: DiffLine in patch.lines { text.push_str(diff_display_line(line.text)); text.push_str("\n") }
+        return text
+    }
+}

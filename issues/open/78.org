@@ -1,0 +1,61 @@
+# priority: medium
+# category: features
+** WIP #78 Build a reusable diff tool, initially backed by external diff
+
+*** Direction
+
+The maintainer requested a general diff tool before adding inline Git patches.
+Start with Cmd invoking external diff; a native Til comparison algorithm can
+replace that backend later. Emacs's M-x diff / Diff mode are the interaction
+reference: using an external comparison program is a useful first implementation.
+
+*** First slice
+
+Implemented: =src/diff_job.til= invokes external diff through Cmd, and
+=src/unified_diff.til= supplies the process-independent hunk/line representation.
+=examples/diff.til= is directly usable for two files with diff's 0/1/2 exit
+convention. Git and diff jobs now share their owned-child stop shim. See
+[[file:../../doc/diff.org][the API, limits and verification]].
+
+ASAN parser/process/frontend checks pass, including real files, binary/newline
+cases, raw/display separation, literal/spaced paths, output bounds, replacement,
+cancellation, timeout and destructor reaping. Both hosts build; existing ASAN Git
+process/status and real Xvfb Git GUI checks pass. Logs are under =tmp/diff_*= and
+=tmp/general_diff_*=. A reduced compiler link_c output-path quoting failure is
+documented separately in doc/diff.org; runtime spaced paths pass.
+
+This issue remains WIP for the interactive diff view and integration below.
+
+- A host-independent asynchronous Cmd adapter for two-file unified comparisons.
+  Treat exit 0 as identical, 1 as differences, and other statuses as errors.
+- Structured unified hunks/line positions, binary-file reporting and recoverable
+  errors. Keep original patch bytes separate from safe display text.
+- Literal argv paths/labels, bounded accepted output, timeout/cancellation and
+  explicit ownership/reaping of the child. Comparing does not modify inputs.
+- A small examples/diff.til frontend makes the adapter directly usable before
+  adding a GUI diff buffer. Real-file and parser tests verify the shared layer.
+
+*** Follow-on integration
+
+- Add an interactive Tiled diff command/view with file selection, read-only
+  rendering, hunk navigation/folding, refresh/cancellation and clear restoration
+  semantics. Keep the engine/parser separate from GUI/command policy.
+- Reuse the unified-diff representation for #25's staged and unstaged file/hunk
+  sections. Git supplies distinct index/worktree patch queries and raw path
+  identity; it must not implement another unrelated hunk parser/view model.
+- Preserve source coordinates and explicit input identity for later file visits
+  and patch operations. Diff inspection does not imply staging/applying patches.
+- Consider an in-process Til backend after the interface is useful and tested;
+  external diff remains an implementation choice, not a permanent requirement.
+
+*** Acceptance
+
+Exercise identical/changed/added/deleted contents, multiple and zero-length
+hunks, no-final-newline markers, binary input, Unicode/control-byte display,
+spaces/leading dashes in paths, missing programs/files, malformed patches,
+output limits, cancellation, timeout and child teardown. Verify input bytes are
+unchanged. Build both hosts and retain existing Git process/lifecycle behavior
+when sharing process cleanup code.
+
+Related: [[file:25.org][#25 Git status/diffs]], [[file:73.org][#73 shared folding]],
+[[file:12.org][#12 future terminal editor frontend]].

@@ -69,6 +69,11 @@ there is no Magit checkout in .inspirations/emacs.
 
 *** Next display milestone: individual file diffs
 
+The maintainer chose to establish [[file:78.org][#78's general diff tool]] first. Its Cmd-backed
+comparison adapter and shared unified-hunk representation now exist, with a CLI
+frontend. Inline Git inspection should reuse that representation; Git still
+needs to supply its distinct working-tree/index queries and UI sections.
+
 The shared folding core already supports nested ranges and stable provider
 identities; Git currently supplies only whole status/recent-commit groups. Add
 per-file/hunk sections backed by asynchronous working-tree (=git diff=) and index
