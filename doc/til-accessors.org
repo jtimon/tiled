@@ -1,6 +1,56 @@
 * Writable-reference/accessor feedback for Til #370, #490 and #491
 
-** Current checkpoint: f30a14102, including dcd51cf01
+** Current capture-forwarding retest: 793ff336f, including 6fe568ed6
+
+Fix: =6fe568ed61456cfbbd19048096f4970915aa6ad7=. Freshly built compiler:
+=793ff336fc2153c554a64b4cecbeb5adacda994d=, =0.0.1-793ff336f=, which descends
+from that fix. Application baseline: =cf2c643=.
+
+The system installation remained =/usr/local/bin/til= at =f30a14102=. For this
+retest, the checkout's already-built =6fe568ed6= compiler built current sources
+with explicit outputs under =tmp/sdk6fe/build/=. The standard copy-only installer
+then installed that fresh binary and matching SDK under =tmp/sdk6fe/toolchain/=.
+The private SDK's =src/self/typer.til= hash matches the source checkout; rebuilt
+application runtime/core libraries carry the full =793ff336f= revision. No source,
+branch or generated boot changes were made in the compiler checkout, and no
+system installation or personal files were modified.
+
+The exact previous =tmp/sdkf30_capture_readonly_source.til= reproducer now passes
+translation, interpretation and compiled ASAN at U32/U64 without changing its
+source: =cell: I64 = 123= stays immutable and only =counts= is mutable.
+
+The permanent =test/capture_forwarding.til= regression also passes interpreted
+and U32/U64 ASAN execution. It exercises the original selected-field getter,
+forwarding wrappers, an owned nested capture through a read-only getter, another
+read-only borrowed carrier, cloned carriers and helper write effects. Making
+Counts immutable is still rejected in translation and interpretation, naming
+=counts= as the write target rather than the unrelated =cell=.
+
+=test/config_vm_lifetime.til= now uses an immutable stack cell in its first
+fixed-slot check and forwards the counter getter through another helper, also
+used by the capture destructor. The actual VM-backed capture rejection,
+generation retirement and both host shutdown cases pass ASAN. Reference
+callbacks, configuration reload/rollback and both hosts' runtime registration/
+replacement/removal/recovery models also pass ASAN. Both application hosts and
+matching native libraries build with the private installed compiler and SDK.
+
+Exact application commands (repository root):
+
+#+begin_src sh
+compiler="$PWD/tmp/sdk6fe/toolchain/bin/til"
+env PATH="$PWD/tmp/sdk6fe/toolchain/bin:$PATH" ./make.til
+"$compiler" run --asan --usize=32 -o tmp/sdk6fe_capture32 -c tmp/sdk6fe_capture32.c test/capture_forwarding.til "$compiler"
+"$compiler" run --asan --usize=64 -o tmp/sdk6fe_capture64 -c tmp/sdk6fe_capture64.c test/capture_forwarding.til "$compiler"
+"$compiler" interpret test/capture_forwarding.til "$compiler"
+"$compiler" run --asan -o tmp/sdk6fe_lifetime -c tmp/sdk6fe_lifetime.c test/config_vm_lifetime.til
+#+end_src
+
+Logs/build/install drivers: =tmp/sdk6fe_*= and =tmp/sdk6fe/=. The former
+capture-forwarding limitation below is resolved at this checkpoint. This focused
+retest does not assert general alias/default enforcement or retest the separately
+known outer-interpreted bare-callback boundary.
+
+** Previous accessor checkpoint: f30a14102, including dcd51cf01
 
 Installed compiler: =/usr/local/bin/til=, =0.0.1-f30a14102=, full revision
 =f30a14102906fd47cb1aace03130c2d758104853=. SDK: =/usr/local/lib/til=.
@@ -68,7 +118,7 @@ xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/sdkf30_org_gui -c tmp/sdk
 xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/sdkf30_install_gui -c tmp/sdkf30_install_gui.c test/install_gui.til /usr/local/lib/til
 #+end_src
 
-** Remaining minimal capture-forwarding limitation
+** Capture-forwarding limitation at f30a14102 (resolved by 6fe568ed6)
 
 At =f30a14102= the following valid-looking fixed-slot program is rejected by
 both =til translate= and =til interpret=. The counter getter's writable return
@@ -105,6 +155,10 @@ immutable cell; see =tmp/sdkf30_capture_direct.til=. The earlier reduced probe
 whose cell borrows a mutable record owner still passes. Do not make the read-only
 cell mutable to suppress this diagnostic. Prioritize field-specific provenance
 through writable forwarding returns; no new issue was created automatically.
+
+The exact example above now passes with the fresh =793ff336f= compiler and
+matching private SDK, including interpretation and U32/U64 ASAN. See the current
+retest above and [[file:../test/capture_forwarding.til][the permanent forwarding/nesting regression]].
 
 The independently known optional outer-interpreted native-host bare-callback
 reproducer still SIGSEGVs in =til_closure_slot_clone ->

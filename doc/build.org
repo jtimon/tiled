@@ -229,6 +229,14 @@ accessor checks and both relocated applications pass. The field-specific capture
 forwarding limitation and old optional interpreted-host callback crash are recorded
 with exact minimal commands in [[file:til-accessors.org][the current accessor checkpoint]].
 
+The follow-up =6fe568ed6= capture-provenance fix passes a fresh private
+=793ff336f= compiler/SDK retest: exact immutable-cell reproducer, forwarded/nested
+getters interpreted and under U32/U64 ASAN, VM-backed teardown and callback/
+reload/runtime ownership models. Both hosts build with that private installation.
+The system installation was still =f30a14102= during this retest; the generated
+dependency records the compiler selected for the last full build, not a change
+to the system installation. See [[file:til-accessors.org][the capture-forwarding retest]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

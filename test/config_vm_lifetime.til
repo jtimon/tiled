@@ -14,11 +14,12 @@ namespace:
     delete := func(own self: VmCapture, call_free: Bool = true) {
         ref cell: I64 = self.cell
         assert(cell == 123)
-        ref mut counts: VmDropCounts = vm_capture_counts(self); counts.drops++
+        ref mut counts: VmDropCounts = vm_capture_counts_forward(self); counts.drops++
         if call_free { free(own self) }
     }
 }
 vm_capture_counts := func(capture: VmCapture) returns ref mut VmDropCounts { return capture.counts }
+vm_capture_counts_forward := func(capture: VmCapture) returns ref mut VmDropCounts { return vm_capture_counts(capture) }
 attach_editor_capture := func(mut config: TiledConfig, cell: I64, counts: VmDropCounts) {
     capture := VmCapture(cell = cell, counts = counts)
     action: EditorAction = proc(mut _editor: EditorState) [own capture] { noop_proc(); ref cell: I64 = capture.cell; assert(cell == 123) }
@@ -35,10 +36,9 @@ main := proc() {
     // The fixed slot forwards writable access independently of its immutable
     // carrier; the read-only cell and both referents retain their own owners.
     {
-        mut vm := TilVm.new(TILED_SDK)
-        ref mut cell: I64 = lifetime_cell(vm); cell = 123
+        cell: I64 = 123
         capture := VmCapture(cell = cell, counts = drops)
-        ref mut counts: VmDropCounts = vm_capture_counts(capture); counts.drops++
+        ref mut counts: VmDropCounts = vm_capture_counts_forward(capture); counts.drops++
         assert(drops.drops == 1)
         own capture.delete(); assert(drops.drops == 2)
     }

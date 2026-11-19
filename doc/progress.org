@@ -16,6 +16,14 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- =6fe568ed6='s selected-field provenance fix passes a fresh private =793ff336f=
+  compiler/SDK retest. The exact counter getter example keeps its cell immutable;
+  forwarded/nested/borrowed/cloned getters pass interpreted and U32/U64 ASAN tests,
+  while an immutable counter is correctly rejected. Both hosts and ASAN VM-backed
+  capture teardown, reference callback, reload/rollback and runtime ownership
+  models pass. [[file:til-accessors.org][The checkpoint]] records exact provenance and commands;
+  the system compiler remains separate from this private installation.
+
 - Installed Til =f30a14102= (including =dcd51cf01=) passes both hosts, explicit
   fold/buffer/node/terminal-cell accessors, VM-backed fixed-slot capture lifetime,
   callback/reload/rollback models, full ASAN U32/U64 embedding and both relocated

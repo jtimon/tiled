@@ -392,6 +392,16 @@ See [[file:til-accessors.org][exact f30a14102 results and the minimal capture re
 logs =tmp/sdkf30_*=. Neither limitation invalidates the passing explicit
 accessor contracts or supported callback/rollback paths.
 
+The capture-forwarding issue is resolved by =6fe568ed6=. A fresh private
+=793ff336f= compiler and matching SDK pass the exact previously rejected example
+with its cell immutable and only Counts mutable, plus forwarded/nested/borrowed/
+cloned getters under interpretation and U32/U64 ASAN. An immutable Counts owner
+is correctly rejected, naming Counts rather than the unrelated cell. The actual
+VM-backed capture teardown fixture now includes immutable-cell counter forwarding
+and a forwarding destructor getter; ASAN rejection/retirement/shutdown, reference
+callbacks, reload rollback and runtime command ownership pass. Both hosts build.
+The system compiler was still =f30a14102=; see [[file:til-accessors.org][the private SDK provenance and exact commands]].
+
 The SDK cleanup fix in =58e92b3cc= (originally =e273d64c2=) allocates a result
 destination only for value returns. A reference return lends existing guest
 storage; marshalling copies its owned contents without destroying that guest owner or an unused

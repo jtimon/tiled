@@ -1,0 +1,50 @@
+mode cli
+import("std/file")
+import("std/sys")
+
+get_cwd_str := ext_proc() returns Str {}
+Counts := struct { drops: I64 = 0 }
+Capture := struct { const ref cell: I64; const ref mut counts: Counts }
+Nested := struct { capture: Capture }
+Borrowed := struct { const ref nested: Nested }
+capture_counts := func(capture: Capture) returns ref mut Counts { return capture.counts }
+forward_counts := func(capture: Capture) returns ref mut Counts { return capture_counts(capture) }
+capture_view := func(nested: Nested) returns ref Capture { return nested.capture }
+nested_counts := func(nested: Nested) returns ref mut Counts { return forward_counts(capture_view(nested)) }
+borrowed_counts := func(borrowed: Borrowed) returns ref mut Counts { return nested_counts(borrowed.nested) }
+bump := func(capture: Capture) { ref mut counts: Counts = forward_counts(capture); counts.drops++ }
+
+main := proc(args: ..Str) {
+    cell: I64 = 123
+    mut counts := Counts()
+    capture := Capture(cell = cell, counts = counts)
+    ref mut target: Counts = capture_counts(capture); target.drops++
+    ref mut forwarded: Counts = forward_counts(capture); forwarded.drops++
+    nested := Nested(capture = capture.clone())
+    ref mut inner: Counts = nested_counts(nested); inner.drops++
+    borrowed := Borrowed(nested = nested)
+    ref mut indirect: Counts = borrowed_counts(borrowed); indirect.drops++
+    copy := borrowed.clone()
+    ref mut cloned: Counts = borrowed_counts(copy); cloned.drops++
+    bump(capture)
+    assert(cell == 123 && counts.drops == 6)
+
+    // The selected writable field must still require a mutable Counts owner;
+    // forwarding must neither taint cell nor erase the actual write target.
+    mut compiler := "til"; if args.len() > 0 { compiler = args[0].clone() }
+    root := format(get_cwd_str(), "/tmp/capture-forwarding-", process_id().to_str()); assert(mkdir_p(root) == 0)
+    source := format("mode cli\nCounts := struct { drops: I64 = 0 }\n",
+        "Capture := struct { const ref cell: I64; const ref mut counts: Counts }\n",
+        "capture_counts := func(capture: Capture) returns ref mut Counts { return capture.counts }\n",
+        "main := proc() { cell: I64 = 123; counts := Counts(); capture := Capture(cell = cell, counts = counts); ref mut target: Counts = capture_counts(capture); target.drops++ }\n")
+    path := format(root, "/immutable_counts.til"); File.writefile(path, source)
+    for action: Str in array(Str, "translate", "interpret") {
+        command := Cmd.new(compiler, action, path); command.capture()
+        status := command.run(); diagnostic := format(command.out(), command.err())
+        File.writefile(format(root, "/", action, ".log"), diagnostic)
+        if status == 0 || !diagnostic.contains("'counts' is an immutable binding") || diagnostic.contains("'cell' is an immutable binding") {
+            panic("wrong selected-field write diagnostic: ", diagnostic)
+        }
+    }
+    println("PASS: immutable cell with writable Counts, forwarded/nested/borrowed/cloned getters, helper write effects and immutable-counter rejection")
+}
