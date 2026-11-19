@@ -16,6 +16,14 @@ stops. Prefix commands retain regions/other view points and use one undo group.
 
 ** Implemented and exercised
 
+- Installed Til =f30a14102= (including =dcd51cf01=) passes both hosts, explicit
+  fold/buffer/node/terminal-cell accessors, VM-backed fixed-slot capture lifetime,
+  callback/reload/rollback models, full ASAN U32/U64 embedding and both relocated
+  applications. Writable forwarding succeeds; read-only getter/borrowed-clone
+  contracts are rejected with originating getter diagnostics. [[file:til-accessors.org][The checkpoint]]
+  records a remaining field-specific counter/cell forwarding limitation and the
+  existing optional outer-interpreted bare-callback crash with minimal reproducers.
+
 - [[file:org.org][The first Org slice]] recognizes headings and local bracket links, with
   C-c next/previous/parent navigation, contextual Tab folds, global Shift-Tab and
   C-c C-o source-relative file visits. It reuses shared visibility and checked

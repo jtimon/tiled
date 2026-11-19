@@ -319,7 +319,7 @@ namespace:
     }
 
     linefeed := func(mut s: TerminalScreen, soft: Bool = false, padding: Bool = false) {
-        ref mut last : TerminalCell = s.cells[s.index(s.columns - 1, s.y)]
+        ref mut last : TerminalCell = s.cells.get_mut(s.index(s.columns - 1, s.y))!
         last.wrap_next = soft
         last.wrap_padding = padding
         s.pending_wrap = false
@@ -388,7 +388,8 @@ namespace:
                 idx := s.index(x, s.y)
                 mut base := idx
                 if s.cells[idx].span == 0 && x > 0 { base-- }
-                s.cells[base].append(terminal_utf8(c))
+                ref mut cell: TerminalCell = s.cells.get_mut(base)!
+                cell.append(terminal_utf8(c))
             }
             return
         }

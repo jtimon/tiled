@@ -1,6 +1,118 @@
 * Writable-reference/accessor feedback for Til #370, #490 and #491
 
-** Revision and verification scope
+** Current checkpoint: f30a14102, including dcd51cf01
+
+Installed compiler: =/usr/local/bin/til=, =0.0.1-f30a14102=, full revision
+=f30a14102906fd47cb1aace03130c2d758104853=. SDK: =/usr/local/lib/til=.
+This descends from =dcd51cf01= (writable collection/VM scalar accessors).
+The installed Vec/Array/Map/TilVm sources hash-identically to that checkout's
+tracked sources; rebuilt runtime/core libraries carry the same full revision.
+Application baseline: =3c98654=. Compiler checkout sources were inspected read-only.
+
+Both hosts build before and after the focused source adaptations. Actual owned
+fold ranges, editor buffer/node/history pools and terminal linefeed/combining-cell
+writes now use explicit checked =get_mut= or bounds-proven =unsafe_get_mut=.
+Replaceable local view aliases retain their rebinding semantics. Read-only
+=TerminalScreen.cell_at= / =display_cell= and their blank fallback retain their
+read-only contracts. This does not select indexing/iteration policy or migrate
+every legacy reference; general alias/default enforcement remains incomplete.
+
+=test/writable_accessors.til= verifies writable-return wrappers over Vec/Array/Map
+using real TextFold/EditorBuffer/EditorNode types, independent cloned writable
+borrow carriers, checked missing/bounds errors and actual fold/zoom writes. Its
+14 negative source cases reject writable returns through read-only get/indexing,
+read-only borrowed get_mut/unsafe_get_mut (including Vec/Array/Map clones), and
+the actual terminal query getters. Diagnostics identify =get=, =unsafe_get=,
+=get_mut=, =unsafe_get_mut=, =cell_at= or =display_cell=; they no longer expose
+only =_bang_ret_0=. They validate returned contracts, not permissive legacy aliases.
+
+=test/config_vm_lifetime.til= now uses the real =const ref cell= /
+=const ref mut counts= capture fields, a mutable counter owner and writable
+forwarding getters for the counts and =TilVm.shared_i64()=. Direct fixed-slot
+writes/reads, callback clone destruction, rejected candidates, generation
+retirement and both host shutdown orders pass ASAN. The cell still borrows its
+VM; writable access is not ownership or a keepalive. The independent immutable
+cell/getter-forwarding limitation below must not be confused with these passing
+VM-backed cases.
+
+Verification with the installed compiler and SDK:
+
+- =./make.til=: both compact hosts and matching native libraries pass.
+- ASAN writable_accessors/config_vm_lifetime and text/Git/Org folds, commit
+  models, terminal model/scrollback/selection, borrowed/nested/enum/variadic
+  callbacks, init, runtime registration and config/theme/tilminal rollback pass.
+- Upstream =type_arg_qualifiers.til=, =generics --asan=, passes after staging std
+  imports and template source paths against the installed SDK. This includes
+  owned/scalar/interface/borrowed-element writable getters, alternate template
+  names, read-only rejection, return reflection and uninitialized borrowed arrays.
+  The writable matrix also passes explicit U64 ASAN and interpretation.
+- The full upstream =test/tilvm.til= embedding host passes ASAN at U32 and U64
+  with private cwd/HOME and empty PATH: writable shared scalar forwarding,
+  lookup/reflection, stored-reference/payload schemas, owned fields/errors,
+  borrowed callbacks, re-entry, panic/exit recovery and teardown. Expected guest
+  panic probes end with =TilVm host survived errors and teardown=.
+- Xvfb Org summary checks and both relocated applications pass. The latter
+  exercises compiled/interpreted init/runtime commands, reload rollback, dark/
+  light themes, editing/scrolling, Git status/commit and Diret restoration and
+  real terminal state after private compiler/SDK/build removal.
+- Logs and staged drivers: =tmp/sdkf30_*=. No desktop session/personal files or
+  compiler checkout sources were modified.
+
+Commands for the permanent application checks:
+
+#+begin_src sh
+./make.til
+til run --asan -o tmp/sdkf30_accessors -c tmp/sdkf30_accessors.c test/writable_accessors.til /usr/local/bin/til
+til run --asan -o tmp/sdkf30_lifetime -c tmp/sdkf30_lifetime.c test/config_vm_lifetime.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/sdkf30_org_gui -c tmp/sdkf30_org_gui.c test/org_gui.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/sdkf30_install_gui -c tmp/sdkf30_install_gui.c test/install_gui.til /usr/local/lib/til
+#+end_src
+
+** Remaining minimal capture-forwarding limitation
+
+At =f30a14102= the following valid-looking fixed-slot program is rejected by
+both =til translate= and =til interpret=. The counter getter's writable return
+incorrectly makes writing Counts require the unrelated read-only cell's owner
+to be mutable. This is a remaining analysis limitation, not established as a
+regression introduced by =dcd51cf01=:
+
+#+begin_src til
+mode cli
+Counts := struct { drops: I64 = 0 }
+Capture := struct { const ref cell: I64; const ref mut counts: Counts }
+capture_counts := func(capture: Capture) returns ref mut Counts { return capture.counts }
+main := proc() {
+    cell: I64 = 123
+    mut counts := Counts()
+    capture := Capture(cell = cell, counts = counts)
+    ref mut target: Counts = capture_counts(capture)
+    target.drops++
+    assert(cell == 123 && counts.drops == 1)
+}
+#+end_src
+
+Reproducer: =tmp/sdkf30_capture_readonly_source.til=. Exact commands:
+
+#+begin_src sh
+til translate tmp/sdkf30_capture_readonly_source.til
+til interpret tmp/sdkf30_capture_readonly_source.til
+#+end_src
+
+At =target.drops++=: =cannot pass this to the 'mut' parameter 'self': 'cell' is
+an immutable binding; declare it 'mut'=. Mutating =capture.counts.drops++=
+directly instead passes compiled ASAN and interpreted execution, with the same
+immutable cell; see =tmp/sdkf30_capture_direct.til=. The earlier reduced probe
+whose cell borrows a mutable record owner still passes. Do not make the read-only
+cell mutable to suppress this diagnostic. Prioritize field-specific provenance
+through writable forwarding returns; no new issue was created automatically.
+
+The independently known optional outer-interpreted native-host bare-callback
+reproducer still SIGSEGVs in =til_closure_slot_clone ->
+Option__TiledHostDispatch_Some -> tiled_host_attach -> libffi= with freshly rebuilt
+=f30a14102= libraries. Trace: =tmp/sdkf30_interpreted_host_gdb.log=. Supported
+compiled hosts and explicit TilVm callback/rollback paths pass.
+
+** Previous checkpoint: ca8c7b1a3
 
 Installed compiler: =/usr/local/bin/til=, =0.0.1-ca8c7b1a3=; matching SDK:
 =/usr/local/lib/til=. Rebuilt runtime/core libraries identify the full revision
@@ -22,28 +134,28 @@ private copied-installed-compiler/native-library fixture passes clang ASAN.
 Both relocated applications pass their Xvfb integration suite after private
 build/compiler/SDK removal. Logs/drivers are in =tmp/sdkca8_*= and =tmp/git_visit_*=.
 
-** Next SDK checkpoint: agreed accessor direction and validation
+** Accessor checkpoint checklist (exercised at f30a14102)
 
 Upstream has chosen explicit =get_mut= / =unsafe_get_mut= accessors, preserving
 referent permissions for containers of borrowed elements. Indexing/iteration
-selection remains a separate decision. The installed compiler is still
-=ca8c7b1a3=; the following is pending validation against the next matching SDK:
+selection remains a separate decision. The checkpoint requested after
+=ca8c7b1a3= has now been exercised, with the limitation above:
 
-- [ ] Record the new exact compiler/SDK revision and rebuild both hosts.
-- [ ] Exercise explicit mutable access in fold ranges, editor buffer/node pools
+- [X] Record the new exact compiler/SDK revision and rebuild both hosts.
+- [X] Exercise explicit mutable access in fold ranges, editor buffer/node pools
   and terminal-cell parser writes. Check that mutable access to a borrowed-element
   container cannot upgrade a stored read-only referent.
-- [ ] Validate =TilVm.shared_i64()='s writable contract in the actual VM-backed
+- [X] Validate =TilVm.shared_i64()='s writable contract in the actual VM-backed
   capture/lifetime fixture, including its reflected lookup/schema behavior.
-- [ ] Exercise fixed =const ref mut= capture slots with a mutable counts owner,
+- [X] Exercise fixed =const ref mut= capture slots with a mutable counts owner,
   alongside the fixed read-only cell, and recheck destruction before VM teardown.
-- [ ] Exercise the deliberately replaceable view aliases in =editor_folding.til=;
+- [X] Exercise the deliberately replaceable view aliases in =editor_folding.til=;
   distinguish slot rebinding from writable access to the selected view.
-- [ ] Keep =TerminalScreen.cell_at= / =display_cell= and the shared blank fallback
+- [X] Keep =TerminalScreen.cell_at= / =display_cell= and the shared blank fallback
   read-only; check those query contracts independently of parser mutation access.
-- [ ] Check rejected writable returns name the originating getter/indexing
+- [X] Check rejected writable returns name the originating getter/indexing
   operation instead of exposing only =_bang_ret_0=, with minimal examples.
-- [ ] Re-run callback/schema/ASAN and relevant GUI checks. Report stage-specific
+- [X] Re-run callback/schema/ASAN and relevant GUI checks. Report stage-specific
   results without treating legacy indexing/iteration as an accessor-policy choice.
 
 The outer-interpreted bare-callback crash remains independently unresolved; its
@@ -59,11 +171,10 @@ contracts, e.g. =returns ref mut EditorState= and =returns ref mut TilminalTabs=
 The private global is the writable source. These aliases still require the
 attached live owner to survive; this is not an owned return or a VM keepalive.
 
-The SDK's =TilVm.shared_i64= is also used as a writable alias in the lifetime
-fixture: =ref mut cell: I64 = candidate.vm.vm.shared_i64(); cell = 123=.
-Its current plain-ref result needs an explicit writable contract/accessor when
-the remaining alias migration lands; accepting that legacy call today is not
-evidence that its reflected read-only result grants writable access.
+The SDK's =TilVm.shared_i64= now has a writable returned contract. The lifetime
+fixture forwards it through =lifetime_cell(mut vm) returns ref mut I64= before
+writing 123. Unlike a successful legacy local alias alone, that forwarding return
+and the upstream lookup/schema checks validate the new contract.
 
 In contrast, =lib/libterminal/model.til:cell_at= and =display_cell= are read-only
 screen/scrollback queries used by rendering, selection and snapshots. They should
@@ -90,8 +201,8 @@ value_mut := func(mut owner: State) returns ref mut Item { return owner.value }
 #+end_src
 
 =test/config_vm_lifetime.til:VmCapture= is a concrete fixed-slot case: its cell
-is only read, while its drop-count record is mutated. The intended declarations
-are =const ref cell: I64= and =const ref mut counts: VmDropCounts=. Its owner/VM
+is only read, while its drop-count record is mutated. It now declares
+=const ref cell: I64= and =const ref mut counts: VmDropCounts=. Its owner/VM
 teardown ordering remains unchanged. A tested reduced version is:
 
 #+begin_src til
@@ -115,25 +226,25 @@ host/guest schema. Borrow permissions and pointer layout/lifetimes are separate.
 
 ** Explicit get_mut / unsafe_get_mut fit our owned-container writes
 
-Most mutable element aliases are already spelled explicitly at their use sites:
+Selected owned-container sites now spell the writable access explicitly:
 
 #+begin_src til
 // src/text_folding.til, TextFolds.set:
-ref mut range: TextFold = folds.ranges[index]
+ref mut range: TextFold = folds.ranges.get_mut(index)!
 range.closed = closed
 
 // src/editor_zoom.til:
-ref mut buffer: EditorBuffer = editor.buffers[view.buffer]
+ref mut buffer: EditorBuffer = editor.buffers.get_mut(view.buffer)!
 buffer.text_scale.adjust(direction, base.cast(I64))
 
 // lib/libterminal/model.til, linefeed:
-ref mut last: TerminalCell = s.cells[s.index(s.columns - 1, s.y)]
+ref mut last: TerminalCell = s.cells.get_mut(s.index(s.columns - 1, s.y))!
 last.wrap_next = soft
 last.wrap_padding = padding
 #+end_src
 
 Separate checked =get_mut(index)!= and bounds-proven =unsafe_get_mut(index)=
-would fit these Vec-owned element sites. Whole-element replacement already has
+fit these Vec-owned element sites. Whole-element replacement already has
 =set=; it does not replace the need for writable aliases to edit several fields
 without cloning an owned record/session. =undo_tree.til= and the frame/font pools
 have the same shape. Mutation loops commonly use indices plus an explicit
@@ -147,7 +258,8 @@ also matters for =test/guest_reference_callbacks.til='s nested borrowed packets:
 owning/cloning a packet or obtaining a writable packet slot does not own or
 increase the permissions of every reference carried inside it.
 
-The current missing writable accessor contract is visible in this minimal case:
+The old indexing contract is visible in this minimal case (it still calls the
+read-only getter, independently of the newly available explicit writable getter):
 
 #+begin_src til
 mode cli

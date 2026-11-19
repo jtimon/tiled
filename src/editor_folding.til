@@ -3,7 +3,7 @@ import("editor_model")
 
 EditorFoldAnchor := struct { node: USize = 0; history: I64 = -1; top: USize = 0 }
 editor_fold_anchors := func(mut editor: EditorState, id: USize) returns Vec(EditorFoldAnchor) {
-    ref mut buffer: EditorBuffer = editor.buffers[id]; buffer.update_lines()
+    ref mut buffer: EditorBuffer = editor.buffers.get_mut(id)!; buffer.update_lines()
     mut anchors := Vec(EditorFoldAnchor).new()
     for index: USize in editor.all_views() {
         ref node: EditorNode = editor.nodes[index]
@@ -18,10 +18,10 @@ editor_fold_anchors := func(mut editor: EditorState, id: USize) returns Vec(Edit
     return anchors
 }
 editor_fold_finish := func(mut editor: EditorState, id: USize, anchors: Vec(EditorFoldAnchor)) {
-    ref mut buffer: EditorBuffer = editor.buffers[id]; buffer.update_lines()
+    ref mut buffer: EditorBuffer = editor.buffers.get_mut(id)!; buffer.update_lines()
     for anchor: EditorFoldAnchor in anchors {
-        ref mut node: EditorNode = editor.nodes[anchor.node]; ref mut view: EditorView = node.view
-        if anchor.history >= 0 { view = node.history[anchor.history.to_usize()] }
+        ref mut node: EditorNode = editor.nodes.get_mut(anchor.node)!; ref mut view: EditorView = node.view
+        if anchor.history >= 0 { view = node.history.get_mut(anchor.history.to_usize())! }
         point := buffer.folds.normalize(view.cursor)
         if point != view.cursor || (view.mark_active && buffer.folds.hidden(view.mark) >= 0) { view.clear_mark() }
         view.cursor = point; view.dragging = false

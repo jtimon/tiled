@@ -1,0 +1,90 @@
+mode gui
+import("../src/editor_folding")
+import("../src/editor_zoom")
+import("std/file")
+import("std/sys")
+
+get_cwd_str := ext_proc() returns Str {}
+fold_checked := func(mut values: Vec(TextFold)) returns ref mut TextFold { return values.get_mut(0)! }
+fold_unchecked := func(mut values: Vec(TextFold)) returns ref mut TextFold { return values.unsafe_get_mut(0) }
+array_checked := func(mut values: Array(TextFold)) returns ref mut TextFold { return values.get_mut(0)! }
+array_unchecked := func(mut values: Array(TextFold)) returns ref mut TextFold { return values.unsafe_get_mut(0) }
+map_checked := func(mut values: Map(Str, TextFold)) returns ref mut TextFold { return values.get_mut("fold")! }
+borrow_checked := func(mut values: Vec(ref mut TextFold)) returns ref mut TextFold { return values.get_mut(0)! }
+borrow_array := func(mut values: Array(ref mut TextFold)) returns ref mut TextFold { return values.unsafe_get_mut(0) }
+borrow_map := func(mut values: Map(Str, ref mut TextFold)) returns ref mut TextFold { return values.get_mut("fold")! }
+buffer_checked := func(mut editor: EditorState) returns ref mut EditorBuffer { return editor.buffers.get_mut(0)! }
+node_checked := func(mut editor: EditorState) returns ref mut EditorNode { return editor.nodes.get_mut(editor.focused)! }
+
+quote := func(path: Str) returns Str { return format("\"", path.replace("\\", "\\\\").replace("\"", "\\\""), "\"") }
+reject := proc(compiler: Str, root: Str, name: Str, source: Str, detail: Str) {
+    path := format(root, "/", name, ".til"); File.writefile(path, source)
+    command := Cmd.new(compiler, "translate", "-c", format(root, "/", name, ".c"), path); command.capture()
+    status := command.run(); diagnostic := format(command.out(), command.err())
+    File.writefile(format(root, "/", name, ".log"), diagnostic)
+    if status == 0 || !diagnostic.contains("cannot return a writable reference") || !diagnostic.contains(detail) || diagnostic.contains("_bang_ret_") {
+        panic("wrong writable-contract diagnostic for ", name, ": ", diagnostic)
+    }
+}
+main := proc(args: ..Str) {
+    mut compiler := "til"; if args.len() > 0 { compiler = args[0].clone() }
+    mut folds := Vec(TextFold).new(); folds.push(own TextFold())
+    ref mut first: TextFold = fold_checked(folds); first.closed = true
+    ref mut second: TextFold = fold_unchecked(folds); second.body = 7
+    assert(folds[0].closed && folds[0].body == 7)
+    mut fixed := Array(TextFold).new(1); fixed.set(0, own TextFold())!
+    ref mut third: TextFold = array_checked(fixed); third.closed = true
+    ref mut fourth: TextFold = array_unchecked(fixed); fourth.body = 8
+    assert(fixed[0].closed && fixed[0].body == 8)
+    mut mapped := Map(Str, TextFold).new(); mapped.set("fold", own TextFold())
+    ref mut fifth: TextFold = map_checked(mapped); fifth.closed = true
+    assert(mapped["fold"].closed)
+    mut original := TextFold()
+    mut refs := Vec(ref mut TextFold).new(); refs.push(original); mut copy := refs.clone()
+    ref mut borrowed: TextFold = borrow_checked(copy); borrowed.body = 9
+    mut ref_array := Array(ref mut TextFold).new(1); ref_array.set(0, original)!
+    mut array_copy := ref_array.clone(); ref mut array_borrow: TextFold = borrow_array(array_copy); array_borrow.end = 10
+    mut ref_map := Map(Str, ref mut TextFold).new(); ref_map.set("fold", original)
+    mut map_copy := ref_map.clone(); ref mut map_borrow: TextFold = borrow_map(map_copy); map_borrow.closed = true
+    assert(original.body == 9 && original.end == 10 && original.closed)
+    mut bounds := false; folds.get_mut(1)? catch (e: OutOfBounds) { bounds = true }; assert(bounds)
+    mut missing := false; mapped.get_mut("absent")? catch (e: KeyNotFound) { missing = true }; assert(missing)
+
+    mut editor := EditorState.new("outline.org", "* Heading\nbody\n* Other\nbody\n")
+    ref mut buffer: EditorBuffer = buffer_checked(editor); buffer.update_lines()
+    buffer.folds.set(0, true); assert(buffer.folds.ranges[0].closed)
+    ref mut node: EditorNode = node_checked(editor); node.view.cursor = 2
+    mut message := ""; assert(editor_fold_command(editor, "fold-show-all", message))
+    assert(!buffer.folds.any_closed())
+    assert(editor_zoom(editor, "zoom-in", 20, message))
+    assert(buffer.text_scale.amount > 0 && node.view.cursor == 2)
+
+    // Check return contracts, not acceptance of legacy local ref-mut aliases.
+    root := format(get_cwd_str(), "/tmp/writable-accessors-", process_id().to_str()); assert(mkdir_p(root) == 0)
+    prelude := "mode cli\nItem := struct { n: I64 = 0 }\n"
+    mut number: USize = 0
+    for definition: Str in array(Str,
+        "bad := func(mut x: Vec(Item)) returns ref mut Item { return x.get(0)! }",
+        "bad := func(mut x: Array(Item)) returns ref mut Item { return x.unsafe_get(0) }",
+        "bad := func(mut x: Map(Str, Item)) returns ref mut Item { return x.get(\"fold\")! }",
+        "bad := func(mut x: Vec(Item)) returns ref mut Item { return x[0] }",
+        "bad := func(mut x: Vec(ref Item)) returns ref mut Item { return x.get_mut(0)! }",
+        "bad := func(mut x: Vec(ref Item)) returns ref mut Item { return x.unsafe_get_mut(0) }",
+        "bad := func(x: Vec(ref Item)) returns ref mut Item { copy := x.clone(); return copy.get_mut(0)! }",
+        "bad := func(mut x: Array(ref Item)) returns ref mut Item { return x.get_mut(0)! }",
+        "bad := func(mut x: Array(ref Item)) returns ref mut Item { return x.unsafe_get_mut(0) }",
+        "bad := func(x: Array(ref Item)) returns ref mut Item { copy := x.clone(); return copy.get_mut(0)! }",
+        "bad := func(mut x: Map(Str, ref Item)) returns ref mut Item { return x.get_mut(\"fold\")! }",
+        "bad := func(x: Map(Str, ref Item)) returns ref mut Item { copy := x.clone(); return copy.get_mut(\"fold\")! }") {
+        mut getter := "get"; if definition.contains("unsafe_get") { getter = "unsafe_get" }
+        if definition.contains("get_mut") { getter = "get_mut" }; if definition.contains("unsafe_get_mut") { getter = "unsafe_get_mut" }
+        reject(compiler, root, number.to_str(), format(prelude, definition, "\nmain := proc() {}\n"), format("call to '", getter, "' has no 'returns ref mut' contract"))
+        number++
+    }
+    terminal := format("mode gui\nimport(", quote(format(get_cwd_str(), "/lib/libterminal/model")), ")\n")
+    for getter: Str in array(Str, "cell_at", "display_cell") {
+        mut arguments := "0, 0"; if getter == "display_cell" { arguments = "0, 0, 0" }
+        reject(compiler, root, getter, format(terminal, "bad := func(mut s: TerminalScreen) returns ref mut TerminalCell { return s.", getter, "(", arguments, ") }\nmain := proc() {}\n"), format("call to '", getter, "' has no 'returns ref mut' contract"))
+    }
+    println("PASS: writable Vec/Array/Map forwarding, borrowed clones, real fold/buffer/node writes, checked errors and 14 rejected read-only getter/clone/terminal contracts")
+}

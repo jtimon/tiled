@@ -28,8 +28,9 @@ editor_zoom_scroll := func(mut view: EditorView, old: I32, size: I32) {
 editor_zoom := func(mut editor: EditorState, command: Str, base: I32, mut message: Str) returns Bool {
     direction := zoom_direction(command)
     if direction == 2 { return false }
-    ref mut view : EditorView = editor.nodes[editor.focused].view
-    ref mut buffer : EditorBuffer = editor.buffers[view.buffer]
+    ref mut node: EditorNode = editor.nodes.get_mut(editor.focused)!
+    ref mut view : EditorView = node.view
+    ref mut buffer : EditorBuffer = editor.buffers.get_mut(view.buffer)!
     if buffer.terminal >= 0 { message = "Zoom requires a text or image view"; return true }
     if view.image.showing(buffer.filename) {
         old := view.image.scale
@@ -48,10 +49,10 @@ editor_zoom := func(mut editor: EditorState, command: Str, base: I32, mut messag
     size := buffer.text_scale.pixels(base.cast(I64))
     if changed {
         for i in 0..editor.nodes.len() {
-            ref mut node : EditorNode = editor.nodes[i]
+            ref mut node : EditorNode = editor.nodes.unsafe_get_mut(i)
             if node.view.buffer == id { editor_zoom_scroll(node.view, old, size) }
             for j in 0..node.history.len() {
-                ref mut saved : EditorView = node.history[j]
+                ref mut saved : EditorView = node.history.unsafe_get_mut(j)
                 if saved.buffer == id { editor_zoom_scroll(saved, old, size) }
             }
         }
