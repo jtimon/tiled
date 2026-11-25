@@ -237,6 +237,12 @@ The system installation was still =f30a14102= during this retest; the generated
 dependency records the compiler selected for the last full build, not a change
 to the system installation. See [[file:til-accessors.org][the capture-forwarding retest]].
 
+Installed =bc82c6dda= and its matching SDK build both hosts without source
+changes. The exact immutable-cell example and forwarded/nested getters still
+pass interpretation and U32/U64 ASAN; writable accessors, VM capture teardown,
+callback/reload/rollback models and both relocated GUI hosts pass. See
+[[file:til-accessors.org][the installed SDK retest]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

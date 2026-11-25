@@ -1,6 +1,29 @@
 * Writable-reference/accessor feedback for Til #370, #490 and #491
 
-** Current capture-forwarding retest: 793ff336f, including 6fe568ed6
+** Installed SDK retest: bc82c6dda
+
+Both hosts and native libraries build with =/usr/local/bin/til=,
+=0.0.1-bc82c6dda= (full revision =bc82c6dda5c8fd961eda0211385961635297e250=),
+and =/usr/local/lib/til= on Tiled baseline =b434b77=. The installed typer,
+interpreter, Option, Vec and TilVm sources match that commit byte for byte;
+the rebuilt runtime/core libraries carry the same full revision. This includes
+=6fe568ed6= as well as the later optional-reference/AST view and writable
+scope-lookup changes (=1c5ce0342=, =1b1a59534=).
+
+- The exact immutable-cell example passes translation, interpretation and
+  U32/U64 ASAN. The permanent =test/capture_forwarding.til= passes interpreted
+  and at both ASAN widths, including nested/forwarded borrows and rejection
+  that names the immutable =counts= owner.
+- The writable-accessor matrix still rejects all 14 read-only return cases.
+  VM-backed capture teardown, reference/nested callbacks, init/reload/rollback,
+  runtime command ownership, Org/Git folding and the terminal model pass ASAN.
+- =test/install_gui.til= passes for both relocated hosts under Xvfb, including
+  config/runtime registration and reload, Git/Diret, and live terminal state
+  after private compiler, SDK and build inputs are removed.
+
+No application source changes were needed. Logs: =tmp/sdkbc82_*=.
+
+** Private capture-forwarding retest: 793ff336f, including 6fe568ed6
 
 Fix: =6fe568ed61456cfbbd19048096f4970915aa6ad7=. Freshly built compiler:
 =793ff336fc2153c554a64b4cecbeb5adacda994d=, =0.0.1-793ff336f=, which descends
