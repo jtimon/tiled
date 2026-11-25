@@ -7,7 +7,7 @@ import("session_browser")
 import("editor_diret")
 import("editor_diff")
 
-BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine, Search, Sessions, SessionDetails, TabRename, TabSwitch, OtherFrame, Diret, DiffNew, DiffOriginal }
+BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine, Search, Sessions, SessionDetails, TabRename, TabSwitch, OtherFrame, Diret, DiffNew, DiffOriginal, DiretTransfer }
 
 editor_buffer_choices := func(editor: EditorState, preferred: USize) returns Vec(MinibufferChoice) {
     mut ids := Vec(USize).new()
@@ -47,6 +47,7 @@ EditorBufferPrompt := struct {
     search := EditorSearch()
     sessions := SessionBrowser()
     diret_directory := ""
+    diret_transfer := DiretTransfer()
     diff_directory := ""
     diff_default := ""
     diff_newer := ""
@@ -84,6 +85,18 @@ namespace:
         if !self.mini.input.ends_with("/") { self.mini.input = format(self.mini.input, "/") }
         self.mini.cursor = self.mini.input.len()
         self.mini.help = "Enter a directory path; RET browse, C-g cancels"
+    }
+    begin_diret_transfer := func(mut self: EditorBufferPrompt, editor: EditorState, copying: Bool, mut message: Str) {
+        transfer := editor_diret_selection(editor, copying, message)
+        if transfer.names.len() == 0 { return }
+        self.cancel(); self.kind = BufferPromptKind.DiretTransfer; self.diret_transfer = transfer.clone()
+        mut action := "Rename"; if copying { action = "Copy" }
+        mut subject := format(transfer.names.len().to_str(), " marked files")
+        if transfer.names.len() == 1 { subject = git_path_display(transfer.names[0]) }
+        self.mini.begin(format(action, " ", subject, " to: "), Vec(MinibufferChoice).new())
+        self.mini.input = diret_join_path(transfer.root, ""); self.mini.cursor = self.mini.input.len()
+        self.mini.help = "RET accept a destination; existing files are protected; C-g cancels"
+        if transfer.names.len() > 1 { self.mini.help = "Choose an existing directory; RET accept, C-g cancels" }
     }
     browsing_sessions := func(self: EditorBufferPrompt) returns Bool { return self.kind.is(BufferPromptKind.Sessions) || self.kind.is(BufferPromptKind.SessionDetails) }
     begin_sessions := proc(mut self: EditorBufferPrompt, directory: Str, current_path: Str) {
@@ -164,9 +177,15 @@ namespace:
         self.search.active = false
         self.mini.active = false
         self.kind = BufferPromptKind.None
+        self.diret_transfer = DiretTransfer()
     }
 
     accept := proc(mut self: EditorBufferPrompt, mut editor: EditorState) returns Str {
+        if self.kind.is(BufferPromptKind.DiretTransfer) {
+            mut message := ""
+            if !editor_diret_transfer(editor, self.diret_transfer, self.mini.input, message) { self.mini.hint = message.clone(); return "" }
+            self.cancel(); return message
+        }
         if self.kind.is(BufferPromptKind.Diret) {
             mut path := self.mini.input.clone()
             if path == "~" || path.starts_with("~/") {

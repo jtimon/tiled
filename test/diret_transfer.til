@@ -1,0 +1,82 @@
+mode gui
+import("../src/editor_buffers")
+import("../src/editor_session")
+import("../src/editor_commands")
+
+get_cwd_str := ext_proc() returns Str {}
+
+current := func(editor: EditorState) returns USize { return editor.nodes[editor.focused].view.buffer }
+select_entry := func(mut editor: EditorState, name: Str) {
+    ref mut view: EditorView = editor.nodes.get_mut(editor.focused)!.view
+    for entry: DiretEntry in editor.buffers[view.buffer].diret.entries {
+        if entry.name == name { view.cursor = entry.start.clone(); return }
+    }
+    panic("missing Diret entry: ", name)
+}
+main := proc() {
+    root := format(get_cwd_str(), "/tmp/diret-transfer-", process_id().to_str(), " space")
+    child := format(root, "/target dir"); assert(mkdir_p(child) == 0)
+    first := format(root, "/a.txt"); raw := format("-b\n", Str.from_byte(255)); second := diret_join_path(root, raw)
+    File.writefile(first, "saved first"); payload := format("A", Str.from_byte(0), "B"); File.writefile(second, payload)
+    Cmd.new("ln", "-s", "absent", format(root, "/dangling")).run_checked()
+    Cmd.new("ln", "-s", "a.txt", format(root, "/link")).run_checked()
+    Cmd.new("mkfifo", format(root, "/pipe")).run_checked()
+    mut editor := EditorState.new(first, "saved first"); editor.insert("unsaved ")
+    edited := editor.buffers[0].text.clone(); undo := editor.buffers[0].undo.nodes.len()
+    mut message := ""; assert(editor_diret_open(editor, child, message)); target_id := current(editor)
+    assert(editor_diret_open(editor, root, message)); listing := current(editor)
+    select_entry(editor, ".."); editor_diret_mark(editor, "diret-mark", message)
+    assert(editor.buffers[listing].diret.marks.len() == 0)
+    select_entry(editor, "a.txt"); editor_diret_mark(editor, "diret-mark", message)
+    select_entry(editor, raw); editor_diret_mark(editor, "diret-mark", message)
+    assert(editor.buffers[listing].text.contains("* a.txt\n") && editor.buffers[listing].text.contains("* -b\\n\\xff\n"))
+    assert(!editor.buffers[listing].dirty && editor.buffers[listing].undo.nodes.len() == 0)
+    assert(editor_diret_refresh(editor, listing, message) && editor.buffers[listing].diret.marks.len() == 2)
+    saved := EditorCheckpoint.decode(EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new()))
+    assert(saved.error == "" && saved.version == 7 && saved.editor.buffers[listing].diret.marks.len() == 0 && !saved.editor.buffers[listing].text.contains("* a.txt"))
+
+    mut prompt := EditorBufferPrompt(); prompt.begin_diret_transfer(editor, true, message)
+    assert(prompt.mini.active && prompt.mini.label.contains("2 marked files"))
+    prompt.mini.input = "target dir"
+    File.writefile(format(child, "/a.txt"), "leave this alone") // Last source in raw-byte order.
+    assert(prompt.accept(editor) == "" && prompt.mini.hint.contains("destination") && !File.exists(diret_join_path(child, raw)))
+    assert(File.readfile(format(child, "/a.txt")) == "leave this alone")
+    File.remove(format(child, "/a.txt")); assert(prompt.accept(editor).contains("Copied 2") && !prompt.mini.active)
+    assert(File.readfile(format(child, "/a.txt")) == "saved first" && File.readfile(diret_join_path(child, raw)) == payload)
+    assert(editor.buffers[target_id].text.contains("a.txt") && editor.buffers[listing].diret.marks.len() == 2)
+    editor_diret_mark(editor, "diret-unmark-all", message)
+    select_entry(editor, "a.txt")
+    prompt.begin_diret_transfer(editor, false, message); prompt.mini.input = "cancelled.txt"; prompt.cancel_with_editor(editor)
+    assert(File.exists(first) && !File.exists(format(root, "/cancelled.txt")))
+    move := editor_diret_selection(editor, false, message)
+    assert(!editor_diret_transfer(editor, move, "dangling", message) && File.exists(first))
+    for name: Str in array(Str, "link", "pipe", "target dir") {
+        select_entry(editor, name); rejected := editor_diret_selection(editor, true, message)
+        assert(!editor_diret_transfer(editor, rejected, "never", message) && message.contains("regular files only"))
+        assert(!File.exists(format(root, "/never")))
+    }
+    select_entry(editor, "a.txt"); editor_diret_mark(editor, "diret-mark", message); select_entry(editor, "a.txt")
+    assert(editor_diret_transfer(editor, move, "renamed.org", message))
+    renamed := format(root, "/renamed.org")
+    assert(File.readfile(renamed) == "saved first" && !File.exists(first))
+    selected := editor.buffers[listing].diret.selected(editor.nodes[editor.focused].view.cursor)
+    assert(selected >= 0 && editor.buffers[listing].diret.entries[selected.to_usize()].name == "renamed.org")
+    assert(editor.buffers[listing].diret.marks.has("renamed.org") && !editor.buffers[listing].diret.marks.has("a.txt"))
+    assert(editor_diret_visit(editor, message) && current(editor) == 0 && editor.buffers[0].filename == renamed)
+    assert(editor.buffers[0].org_mode() && editor.buffers[0].text == edited && editor.buffers[0].dirty && editor.buffers[0].undo.nodes.len() == undo)
+    assert(editor.undo_edit() && editor.buffers[0].text == "saved first")
+    assert(!editor_diret_transfer(editor, move, "stale.txt", message) && message.contains("no longer current"))
+    editor.switch_buffer(listing); select_entry(editor, "renamed.org"); editor_diret_mark(editor, "diret-unmark", message)
+    assert(editor.buffers[listing].diret.marks.len() == 0)
+    select_entry(editor, "renamed.org"); cross := editor_diret_selection(editor, false, message)
+    assert(editor_diret_transfer(editor, cross, "target dir", message))
+    moved := format(child, "/renamed.org")
+    assert(!File.exists(renamed) && File.readfile(moved) == "saved first" && editor.buffers[0].filename == moved)
+    assert(editor.buffers[target_id].text.contains("renamed.org") && !editor.buffers[listing].text.contains("renamed.org"))
+    collision := format(child, "/a.txt")
+    assert(diret_copy_new(moved.c_str, collision.c_str, 11) != 0 && diret_rename_new(moved.c_str, collision.c_str) != 0)
+    assert(File.readfile(moved) == "saved first" && File.readfile(collision) == "saved first")
+    commands := EditorCommands.new(); key := commands.keys.sequence_binding("text", false, true, "C-x C-f")
+    assert(key >= 0 && commands.keys.bindings[key.to_usize()].command == "open-file-dialog")
+    println("PASS: real Diret marks and snapshot behavior, literal batch copies, preflight collision and symlink/FIFO checks, cancellation, refresh, and rename with live buffer and undo preservation")
+}

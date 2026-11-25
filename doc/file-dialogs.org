@@ -40,6 +40,12 @@ bindings. Tiled's [[file:../src/file_dialogs.til][dialog adapter]] calls =tinyfd
 =tinyfd_saveFileDialog= directly, binds each effectful result once and copies the
 library-owned path into owned Til storage. Cancellation becomes an empty string.
 
+The final argument to =tinyfd_openFileDialog= is =aAllowMultipleSelects=; it
+allows selecting multiple files. Folder selection uses the separate
+=tinyfd_selectFolderDialog= binding, imported by =mode gui= directly from
+Tinyfiledialogs. The file picker has no flag for choosing either a file or a
+folder. Use =C-x d= to open a directory in [[file:diret.org][Diret]].
+
 tinyfiledialogs delegates to the platform's available dialog facilities: native
 Windows dialogs, AppleScript on macOS, and helpers such as Zenity or KDialog on
 Unix desktops. Its backend/fallback selection depends on the installed library
@@ -54,7 +60,11 @@ search. Emacs already provides native GUI file selection without an additional
 package, using its own platform/toolkit integration (GTK's chooser in GTK builds).
 =use-dialog-box= and =use-file-dialog= control whether those dialogs are used;
 file prompts normally choose the dialog when invoked through a mouse/menu action
-on a supported graphical display. Ordinary keyboard =C-x C-f= uses the minibuffer.
+on a supported graphical display. Ordinary keyboard =C-x C-f= runs =find-file=,
+which reads an editable path in the minibuffer and visits a selected directory
+with Dired by default (=find-file-run-dired=). Tiled's native picker retains
+the binding until the keyboard file finder has useful navigation and completion
+([[file:../issues/open/76.org][#76]] and [[file:../issues/open/77.org][#77]]).
 
 See the GNU Emacs manuals for
 [[https://www.gnu.org/software/emacs/manual/html_node/emacs/Dialog-Boxes.html][Using Dialog Boxes]] and

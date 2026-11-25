@@ -86,6 +86,7 @@ namespace:
             }
             if buffer.diret.root.len() > 0 {
                 if version < 7 { version = 7 }; kind = "diret"; directory = buffer.diret.root.clone()
+                text = buffer.diret.snapshot_text(buffer.text)
                 baseline = text.clone(); dirty = false
             }
             if buffer.commit.root.len() > 0 {

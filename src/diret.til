@@ -7,6 +7,7 @@ DiretEntry := struct { name := ""; directory := false; start: USize = 0; end: US
 DiretData := struct {
     root := ""
     entries := Vec(DiretEntry).new()
+    marks := Set(Str).new()
     spans := Vec(TextSpan).new()
     snapshot := false
     refresh_needed := false
@@ -40,7 +41,8 @@ namespace:
         mut text := Str.with_capacity(capacity)
         heading := "Diret, directly inspired by Emacs' Dired."
         text.push_str(format(heading, "\nDirectory: ", git_path_display(data.root),
-            "\nDefaults: RET visit   ^ parent   g refresh   n/p or arrows entries   q previous buffer\n\n"))
+            "\nDefaults: RET visit   ^ parent   g refresh   n/p entries   q previous buffer\n",
+            "m/u mark/unmark   U clear marks   C copy   R rename/move\n\n"))
         data.spans.clear()
         data.spans.push(own TextSpan(start = 0, end = heading.len(), face = TextFace.Documentation))
         for i in 0..data.entries.len() {
@@ -48,6 +50,7 @@ namespace:
             entry.start = text.len()
             mut prefix := "  "; mut suffix := ""
             if entry.directory { prefix = "d "; suffix = "/" }
+            if data.marks.has(entry.name) { prefix = "* " }
             text.push_str(format(prefix, git_path_display(entry.name), suffix))
             entry.end = text.len()
             if entry.directory { data.spans.push(own TextSpan(start = entry.start, end = entry.end, face = TextFace.Documentation)) }
@@ -55,6 +58,11 @@ namespace:
         }
         if data.entries.len() == 1 { text.push_str("(empty directory)\n") }
         return text
+    }
+    snapshot_text := func(data: DiretData, text: Str) returns Str {
+        if data.marks.len() == 0 { return text.clone() }
+        mut snapshot := data.clone(); snapshot.marks.clear()
+        return snapshot.render()
     }
     selected := func(data: DiretData, point: USize) returns I64 {
         for i in 0..data.entries.len() {

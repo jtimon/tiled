@@ -27,13 +27,16 @@ Each view retains its own cursor/scroll state.
 | p / Up / C-p | diret-previous | Previous entry |
 | g | diret-refresh | Reread this directory |
 | q / Escape | diret-quit | Return to the previous buffer |
+| m / u | diret-mark / diret-unmark | Mark / unmark the entry and advance |
+| U | diret-unmark-all | Clear all marks in this listing |
+| C | diret-copy | Copy marked files, or the file at point |
+| R | diret-rename | Rename/move marked files, or the file at point |
 
 The first child is selected when a new listing opens; an empty directory selects
 =../=. Enter follows directory symlinks. File visits reuse an already-open buffer,
 preserving its unsaved text and undo history; new visits use the checked regular-
 file reader. Missing/broken entries, devices/FIFOs and read errors produce a
-notice while preserving the directory view. Directories and files are not
-modified by these operations.
+notice while preserving the directory view.
 
 =C-x C-f= continues to invoke =open-file-dialog=, including from Diret, where the
 native picker starts in the listed directory. Other buffer/split/frame/layout,
@@ -45,8 +48,27 @@ tiled_bind("global", "C-x d", "diret")
 tiled_bind("diret", "g", "diret-refresh")
 #+end_src
 
-This first slice implements navigation and file visits. Marking, copy/move/
-rename/delete operations and editable directory listings are future work.
+** Marked files, copying and moving
+
+Like Dired, Diret shows marks as =*= and uses marked entries in preference to
+the entry at point. Marks are shared by all views of the listing and survive
+refresh by raw entry name. They are not saved in workspaces. The parent entry
+cannot be marked. =C= and =R= open an editable destination path starting in the
+listed directory. A single file can use a new name or an existing directory;
+multiple files require an existing directory. C-g cancels the prompt.
+
+The first transfer slice handles regular files. Copy reads saved bytes, not
+unsaved editor text. Rename/move updates any live source buffer's filename and
+keeps its unsaved edits and undo history. An in-directory rename also follows
+the entry and its mark. Affected visible or hidden directory buffers refresh.
+
+Existing destinations (including dangling symlinks and live buffers for absent
+paths) are protected. The batch is preflighted; if an operation subsequently
+fails, Diret stops and reports which portion completed. Completed operations
+are filesystem changes, not editor undo. Copies are synchronous and bounded to
+64 MiB per batch; moves use the filesystem rename and report cross-filesystem
+errors. Transfer behavior is verified on Linux. Directory and symlink
+transfers, overwrites, deletion and editable listings are future work.
 
 ** Identity, refresh and restoration
 
@@ -76,6 +98,7 @@ workspaces remain version 6; tilminal remains version 2.
 #+begin_src sh
 ./make.til
 til run --asan -o tmp/diret_model -c tmp/diret_model.c test/diret.til
+til run --asan -o tmp/diret_transfer -c tmp/diret_transfer.c test/diret_transfer.til
 xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/diret_gui -c tmp/diret_gui.c test/diret_gui.til
 #+end_src
 
@@ -84,6 +107,6 @@ hidden files, directory/broken links, FIFO rejection, existing unsaved buffers,
 read-only core/guest APIs, distinct live/hidden view anchors, prompt rollback,
 failed refresh and checkpoint round trips. The Xvfb driver checks real C-x d/
 M-x dispatch, Enter directory/file visits, parent/entry navigation, return/undo
-preservation, refresh, native-picker cancellation and session restoration using
+preservation, refresh, native-picker cancellation, marking/copy/rename keys and session restoration using
 private configuration. =test/install_gui.til= also runs that driver against the
 relocated application after removing its private build/compiler/SDK inputs.

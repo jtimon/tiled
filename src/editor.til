@@ -821,6 +821,10 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     else if editor.buffers[current].commit.root.len() > 0 { directory = editor.buffers[current].commit.root.clone() }
                     else if terminal >= 0 { directory = terminals.slots[terminal.to_usize()].terminal.session.directory() }
                     prompt.begin_diret(directory)
+                } else if command == "diret-mark" || command == "diret-unmark" || command == "diret-unmark-all" || command == "diret-copy" || command == "diret-rename" {
+                    if editor.buffers[current].diret.root.len() == 0 { status_msg = "This command requires a Diret buffer" }
+                    else if command == "diret-copy" || command == "diret-rename" { prompt.begin_diret_transfer(editor, command == "diret-copy", status_msg) }
+                    else { editor_diret_mark(editor, command, status_msg) }
                 } else if command == "diret-visit" || command == "diret-up" || command == "diret-refresh" || command == "diret-next" || command == "diret-previous" || command == "diret-quit" {
                     if editor.buffers[current].diret.root.len() == 0 { status_msg = "This command requires a Diret buffer" }
                     else if command == "diret-visit" { editor_diret_visit(editor, status_msg) }
