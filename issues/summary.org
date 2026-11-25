@@ -18,6 +18,7 @@
 *** [[./open/77.org][#77]] Add reusable minibuffer completion with filesystem path support
 *** [[./open/78.org][#78]] Build a reusable diff tool, initially backed by external diff
 *** [[./open/79.org][#79]] Add foldable two-file diff buffers with themeable colors
+*** [[./open/80.org][#80]] Add tired-gui, a standalone Thunar-inspired file explorer
 ** Low
 *** [[./open/11.org][#11]] Provide Vim-style editing through a configurable preset
 * Backends

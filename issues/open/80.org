@@ -1,0 +1,28 @@
+# priority: medium
+# category: features
+** OPEN #80 Add tired-gui, a standalone Thunar-inspired file explorer
+
+Build =tired-gui= as a standalone graphical file explorer, analogous to
+[[file:3.org][tilminal]] as a standalone terminal. Use Thunar as the interaction
+reference: open a directory directly, show a location bar and file listing,
+and support ordinary mouse and keyboard navigation. Users should be able to
+browse and manage files without launching the editor.
+
+Reuse Diret's directory listing, raw path identities and file operations where
+they fit. Keep the explorer's presentation and command bindings independent of
+Tiled's Dired-inspired buffer UI. Give the host its own configuration and live
+state, following the host boundaries in [[file:8.org][#8]]. Extract shared code
+around real consumers before considering any repository split ([[file:4.org][#4]]).
+
+*** First useful slice
+
+- Open a supplied directory or a sensible default when launched without one.
+- Navigate via the location bar and listing; provide back, forward, up and
+  refresh. Define how opening a file invokes its associated application.
+- Provide selection, directory creation, copy and rename/move using the same
+  checked path operations as Diret. Report failures without losing the listing
+  or selection. Add a places sidebar, tabs, and other Thunar-style conveniences
+  incrementally as needed.
+- Exercise the standalone host with private fixtures, including spaced and
+  Unicode names, navigation and file operations. Verify that shared changes
+  preserve Tiled's existing Diret workflow.
