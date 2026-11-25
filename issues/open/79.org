@@ -1,0 +1,41 @@
+# priority: medium
+# category: features
+** OPEN #79 Add foldable two-file diff buffers with themeable colors
+
+*** First slice
+
+Add =M-x diff= to compare two ordinary files and display a read-only unified
+diff in a Tiled buffer. Use [[file:78.org][#78's external diff runner and shared hunk representation]]
+and [[file:73.org][#73's shared folding]] for Tab on individual hunks. Support hunk navigation,
+refresh and cancellation, and define how the comparison is restored with a
+workspace. Keep file labels and hunk headers distinct from the patch body.
+Make the patch rendering reusable by commit details and [[file:25.org][inline Git status patches]].
+
+*** Theme faces
+
+Use semantic diff roles shared by ordinary file comparisons and Git patches:
+=diff-added=, =diff-removed= and =diff-context=. Provide independently themeable
+backgrounds (proposed names: =diff-added-background=, =diff-removed-background=
+and =diff-context-background=). Default to green-tinted additions, red-tinted
+removals and neutral gray context, with readable contrast in the bundled light
+and dark themes. Keep the original patch markers so color is not the only cue.
+
+Choose how theme overrides are represented within the current Til theme contract.
+Existing theme files should continue to load with sensible diff defaults when
+they do not specify overrides. Diff styling should be independent of keyword
+and error colors. See [[file:61.org][#61 for the longer-term theme schema ownership plan]].
+
+Stock Emacs ships Diff mode and its =diff-added=, =diff-removed= and
+=diff-context= faces; Magit is a separately installed package. Use built-in
+Diff mode as the reference for the standalone view and Magit for the inline
+Git presentation.
+
+*** Acceptance
+
+Compare two files outside any Git repository with two changes far enough apart
+to produce separate hunks. Verify addition, removal and context backgrounds
+in both bundled themes, then override the diff colors in a custom theme.
+Check that selection and the caret remain visible and that folding one hunk
+leaves the other open. Confirm the comparison preserves both input files.
+Identical files and binary differences should report their result without
+inventing text hunks.

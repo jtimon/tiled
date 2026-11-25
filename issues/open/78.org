@@ -24,7 +24,8 @@ process/status and real Xvfb Git GUI checks pass. Logs are under =tmp/diff_*= an
 =tmp/general_diff_*=. A reduced compiler link_c output-path quoting failure is
 documented separately in doc/diff.org; runtime spaced paths pass.
 
-This issue remains WIP for the interactive diff view and integration below.
+This issue remains WIP for shared diff integration. The specific interactive
+two-file buffer and its theme roles are tracked in [[file:79.org][#79]].
 
 Commit details are now the first GUI consumer of the shared UnifiedDiff model:
 Git supplies raw paths/patches, and the view folds files/hunks without another
@@ -43,9 +44,8 @@ remain follow-on consumers.
 
 *** Follow-on integration
 
-- Add an interactive Tiled diff command/view with file selection, read-only
-  rendering, hunk navigation/folding, refresh/cancellation and clear restoration
-  semantics. Keep the engine/parser separate from GUI/command policy.
+- Use this engine and parser in [[file:79.org][#79's foldable two-file diff buffer]]. Keep the engine
+  separate from GUI policy such as file selection, navigation and refresh.
 - Reuse the unified-diff representation for #25's staged and unstaged file/hunk
   sections. Git supplies distinct index/worktree patch queries and raw path
   identity; it must not implement another unrelated hunk parser/view model.
