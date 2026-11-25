@@ -114,6 +114,7 @@ namespace:
                 if b.restored_terminal { location = b.saved_directory.clone() }
                 if b.git.root.len() > 0 { flags = "Git status; read-only snapshot"; location = b.git.root.clone() }
                 if b.commit.root.len() > 0 { flags = "Git commit; read-only snapshot"; location = format(b.commit.root, " @ ", b.commit.oid) }
+                if b.diff.original.len() > 0 { flags = "Diff; read-only snapshot"; location = format(git_path_display(b.diff.original), " -> ", git_path_display(b.diff.newer)) }
                 if b.diret.root.len() > 0 { flags = "Diret; read-only snapshot"; location = b.diret.root.clone() }
                 rows.push(own MinibufferChoice(name = session_display(editor_buffer_name(b)), marker = format("[", flags, "] "),
                     detail = format("id ", b.session_id.to_str(), "; ", b.text.len().to_str(), " saved bytes; text zoom ", b.text_scale.amount.to_str(), " steps; ", session_display(location))))

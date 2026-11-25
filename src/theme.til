@@ -23,6 +23,9 @@ theme_face := func(theme: ResolvedTheme, role: Str) returns ThemeFace {
     mut face := ThemeFace(foreground = theme.color("foreground"), background = theme.color("background"))
     mut key := role.clone()
     if role == "plain" || role == "default" || role == "fringe" { face.has_background = true; return face }
+    if role == "diff-added" || role == "diff-removed" || role == "diff-context" {
+        face.background = theme.color(format(role, "-background")); face.has_background = true; return face
+    }
     if role == "comment_delimiter" || role == "gutter" || role == "vertical_border" || role == "directory_ignored" { key = "comment" }
     if role == "documentation_comment" || role == "compilation_info" || role == "directory_symlink" { key = "type" }
     if role == "byte_literal" { key = "string" }
@@ -83,7 +86,30 @@ theme_validate := func(value: Theme, mut error: Str) returns ResolvedTheme {
         if color.note.contains("\n") || color.note.contains("\r") { error = format(result.names[i], ": color note must fit on one line"); return result }
         result.colors.push(own parsed)
     }
+    base := result.color("background")
+    light := base.r.cast(U64) * 3 + base.g.cast(U64) * 6 + base.b.cast(U64) >= 1280
+    for name: Str in array(Str, "diff-added-background", "diff-removed-background", "diff-context-background") {
+        mut hex := "#292b2d"; if light { hex = "#f0f0f0" }
+        if name == "diff-added-background" { hex = "#283e2b"; if light { hex = "#e4f3e4" } }
+        if name == "diff-removed-background" { hex = "#442e30"; if light { hex = "#f8e6e6" } }
+        result.names.push(own name.clone()); result.colors.push(own theme_color(hex, error))
+    }
     return result
+}
+// Theme comments attach the optional Tiled roles without changing the upstream
+// Theme constructor or its Emacs translation.
+priv theme_diff_overrides := func(mut theme: ResolvedTheme, parser: ThemeSource, mut error: Str) {
+    for i in 0..theme.names.len() {
+        ref role: Str = theme.names[i]
+        if !parser.diff_colors.has(role) { continue }
+        ref value: ThemeStaticValue = parser.diff_colors[role]
+        color := theme_color(value.code, error)
+        if error.len() > 0 {
+            error = format(parser.path, ":", theme_location(parser.source, value.origins[0]), ": ", role, ": ", error)
+            return
+        }
+        theme.colors.set(i, own color.clone())!
+    }
 }
 // Map public VM diagnostics back through canonicalized tokens/alias expansion.
 theme_vm_error := func(error: TilVmError, parser: ThemeSource, prefix: Str) returns Str {
@@ -118,8 +144,9 @@ theme_load := proc(sdk: Str, reader: Str, path: Str, mut error: Str) returns Res
     result := callback.call()?
     catch (failure: TilVmError) { error = theme_vm_error(failure, parser, prefix); return ResolvedTheme() }
     ref value: Theme = result.get(0)
-    resolved := theme_validate(value, error)
+    mut resolved := theme_validate(value, error)
     if error.len() > 0 { error = format(path, ":", theme_location(parser.source, parser.value.origins[0]), ": ", error) }
+    else { theme_diff_overrides(resolved, parser, error) }
     own callback.delete(); own vm.delete()
     return resolved
 }

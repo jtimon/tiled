@@ -172,6 +172,9 @@ runtime adoption here applies to command registrations and bindings.
 - Git views: =git-log= or =git-commit=, then =text=, then =global=. Local Enter
   visits a file/commit; generated text remains read-only. See [[file:git.org][Git status]] and
   [[file:git-commits.org][commit details]].
+- Two-file comparison: =diff=, then =text=, then =global=. =M-x diff= reads
+  the new and original filenames. n/p move between hunks, Enter or C-c C-c
+  visits the source, Tab folds, g refreshes and q returns. See [[file:diff.org][diff mode]].
 - Zoom adjustment: =zoom-adjust= temporarily handles ~+~/~=~/~-~/~0~ after an
   Emacs keyboard zoom sequence. ~C-x C-+~/~C-x C-=~ enlarge, =C-x C--= shrinks,
   and =C-x C-0= resets. Ctrl+wheel uses the same contextual zoom

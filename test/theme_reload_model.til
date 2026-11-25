@@ -20,7 +20,8 @@ main := proc() {
     File.writefile(theme_path, light)
     mut second := loader.prepare(); assert(second.error.is_none()); loader.adopt(config, guests, own second)
     assert(config.theme.source.name == "til-light" && config.theme.color("background").r == 255)
-    for bad: Str in array(Str, light.replace("#ffffff", "invalid"), format(light, "\nexit(0)"), "mode theme\ntheme := Theme()") {
+    for bad: Str in array(Str, light.replace("#ffffff", "invalid"), format(light, "\nexit(0)"), "mode theme\ntheme := Theme()",
+        light.replace("theme :=", "// tiled: diff-context-background = invalid\ntheme :=")) {
         File.writefile(theme_path, bad); failed := loader.prepare(); assert(failed.error.is_some())
         assert(config.theme.source.name == "til-light" && config.theme.color("background").r == 255)
         assert(editor.buffers[0].text == "// comment" && editor.buffers[0].syntax.scans == scans)

@@ -5,7 +5,7 @@ import("../src/til_mode")
 main := proc() {
     SetConfigFlags(FLAG_WINDOW_HIDDEN.cast(U32)); InitWindow(700, 120, "theme render".c_str); SetExitKey(0)
     font := GetFontDefault(); text := "Mi\t\"é界é\" // MMM"; size: I32 = 23
-    colors := StyledTextColors(plain = Color(r = 240, g = 240, b = 240, a = 255), comment = Color(r = 40, g = 180, b = 90, a = 255), documentation = Color(r = 80, g = 120, b = 240, a = 255), string = Color(r = 220, g = 80, b = 120, a = 255), heading = Color(r = 240, g = 198, b = 116, a = 255), added = Color(r = 80, g = 220, b = 100, a = 255), removed = Color(r = 220, g = 80, b = 80, a = 255), link = Color(r = 80, g = 120, b = 240, a = 255))
+    colors := StyledTextColors(plain = Color(r = 240, g = 240, b = 240, a = 255), comment = Color(r = 40, g = 180, b = 90, a = 255), documentation = Color(r = 80, g = 120, b = 240, a = 255), string = Color(r = 220, g = 80, b = 120, a = 255), heading = Color(r = 240, g = 198, b = 116, a = 255), link = Color(r = 80, g = 120, b = 240, a = 255))
     spans := til_mode_spans(text)
     plain := LoadRenderTexture(700, 80); styled := LoadRenderTexture(700, 80)
     BeginTextureMode(plain); ClearBackground(Color()); text_draw(font, text, 3, 4, size, colors.plain); EndTextureMode()

@@ -13,31 +13,9 @@ priv commit_buffer_index := func(editor: EditorState, identity: I64) returns I64
     return -1
 }
 editor_commit_publish := func(mut editor: EditorState, id: USize, own data: GitCommitData) {
-    ref mut buffer: EditorBuffer = editor.buffers[id]
-    anchors := editor_fold_anchors(editor, id)
     mut replacement := data; text := replacement.render()
-    for index: USize in editor.all_views() {
-        ref mut node: EditorNode = editor.nodes[index]
-        for j in 0..node.history.len() + 1 {
-            ref mut view: EditorView = node.view; if j < node.history.len() { view = node.history[j] }
-            if view.buffer != id { continue }
-            old := buffer.folds.at(view.cursor); mut point := view.cursor
-            if old >= 0 {
-                ref range: TextFold = buffer.folds.ranges[old.to_usize()]
-                for next: TextFold in replacement.folds {
-                    if next.key != range.key { continue }
-                    point = next.heading + view.cursor - range.heading
-                    if point >= next.end { point = next.heading.clone() }; break
-                }
-            }
-            if point > text.len() { point = text.len() }
-            view.cursor = grapheme_floor(text, point); view.clear_mark()
-        }
-    }
-    buffer.commit = replacement; buffer.text = text.clone(); buffer.disk_text = text
-    buffer.text_revision++; buffer.dirty = false; buffer.needs_save = false; buffer.recovery_note = ""
-    buffer.folds.replace(buffer.commit.folds, buffer.text)
-    editor_fold_finish(editor, id, anchors)
+    editor_publish_folded_text(editor, id, text, replacement.folds)
+    ref mut buffer: EditorBuffer = editor.buffers.get_mut(id)!; buffer.commit = replacement
 }
 editor_commit_move := func(mut editor: EditorState, direction: I64) {
     ref mut view: EditorView = editor.nodes[editor.focused].view

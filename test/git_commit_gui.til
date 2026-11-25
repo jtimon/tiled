@@ -66,8 +66,8 @@ main := proc(args: ..Str) {
     assert(initial.text.starts_with(format("Commit: ", oid, "\n")) && initial.text.contains("Commit GUI fixture <commit-gui@example.invalid>") && initial.text.contains("More message é"))
     assert(initial.text.contains("Changes (2)") && initial.text.contains("-old first") && initial.text.contains("+new second"))
     added := initial.text.find("\n+new first\n").to_usize() + 1; removed := initial.text.find("\n-old first\n").to_usize() + 1
-    assert(color_count(display, window, text_row(initial.text, added), 0xb5bd68) > 5)
-    assert(color_count(display, window, text_row(initial.text, removed), 0xcc6666) > 5)
+    assert(color_count(display, window, text_row(initial.text, added), 0x283e2b) > 500)
+    assert(color_count(display, window, text_row(initial.text, removed), 0x442e30) > 500)
     mx(display, "fold-hide-all"); tap(display, 110); message_heading := probe(app, pid, display, report, "+new first")
     assert(message_heading.point == initial.text.find("Commit message\n").to_usize())
     tap(display, 110); changes := probe(app, pid, display, report, "+new first"); assert(changes.point == initial.text.find("Changes (2)\n").to_usize())

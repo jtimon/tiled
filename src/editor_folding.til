@@ -28,6 +28,39 @@ editor_fold_finish := func(mut editor: EditorState, id: USize, anchors: Vec(Edit
         view.scroll_y = buffer.visible.row(buffer.lines, buffer.folds.normalize(anchor.top)).to_i32()
     }
 }
+// Replace generated contents while preserving point relative to a matching
+// provider heading in each view and its buffer history.
+editor_publish_folded_text := func(mut editor: EditorState, id: USize, text: Str, ranges: Vec(TextFold)) {
+    ref mut buffer: EditorBuffer = editor.buffers.get_mut(id)!
+    mut anchors := editor_fold_anchors(editor, id)
+    for i in 0..anchors.len() {
+        ref mut anchor: EditorFoldAnchor = anchors.get_mut(i)!
+        ref mut node: EditorNode = editor.nodes.get_mut(anchor.node)!
+        ref mut view: EditorView = node.view
+        if anchor.history >= 0 { view = node.history.get_mut(anchor.history.to_usize())! }
+        view.cursor = grapheme_floor(text, fold_refresh_point(buffer.folds, ranges, view.cursor, text.len()))
+        anchor.top = fold_refresh_point(buffer.folds, ranges, anchor.top, text.len())
+        view.clear_mark()
+    }
+    buffer.text = text.clone(); buffer.disk_text = text.clone()
+    buffer.text_revision++; buffer.dirty = false; buffer.needs_save = false; buffer.recovery_note = ""
+    buffer.folds.replace(ranges, text)
+    editor_fold_finish(editor, id, anchors)
+}
+priv fold_refresh_point := func(old: TextFolds, next: Vec(TextFold), point: USize, length: USize) returns USize {
+    current := old.at(point)
+    if current >= 0 {
+        ref range: TextFold = old.ranges[current.to_usize()]
+        for target: TextFold in next {
+            if target.key != range.key { continue }
+            offset := point - range.heading
+            if offset >= target.end - target.heading { return target.heading.clone() }
+            return target.heading + offset
+        }
+    }
+    if point > length { return length.clone() }
+    return point.clone()
+}
 editor_fold_reveal := func(mut editor: EditorState, id: USize, start: USize, end: USize) {
     editor.buffers[id].update_lines()
     if !editor.buffers[id].folds.any_closed() { return }

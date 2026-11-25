@@ -31,6 +31,7 @@ EditorBuffer := struct {
     org_revision: I64 = -1
     git := GitLogData() // A nonempty root identifies a read-only Git log buffer.
     commit := GitCommitData()
+    diff := FileDiff()
     diret := DiretData() // A nonempty root identifies a read-only directory buffer.
     dirty := false
     disk_text := ""
@@ -68,10 +69,18 @@ namespace:
         buffer.visible.update(buffer.lines, buffer.folds)
     }
     org_mode := func(buffer: EditorBuffer) returns Bool { return !buffer.readonly() && file_mode(buffer.filename, buffer.terminal >= 0) == FileMode.Org }
-    readonly := func(buffer: EditorBuffer) returns Bool { return buffer.git.root.len() > 0 || buffer.diret.root.len() > 0 || buffer.commit.root.len() > 0 }
+    readonly := func(buffer: EditorBuffer) returns Bool { return buffer.git.root.len() > 0 || buffer.diret.root.len() > 0 || buffer.commit.root.len() > 0 || buffer.diff.original.len() > 0 }
+    styled_spans := func(buffer: EditorBuffer) returns ref Vec(TextSpan) {
+        if buffer.git.root.len() > 0 { return buffer.git.spans }
+        if buffer.commit.root.len() > 0 { return buffer.commit.spans }
+        if buffer.diret.root.len() > 0 { return buffer.diret.spans }
+        if buffer.diff.original.len() > 0 { return buffer.diff.spans }
+        return buffer.syntax.spans
+    }
     readonly_message := func(buffer: EditorBuffer) returns Str {
         if buffer.diret.root.len() > 0 { return "Diret buffers are read-only" }
         if buffer.commit.root.len() > 0 { return "Commit buffers are read-only" }
+        if buffer.diff.original.len() > 0 { return "Diff buffers are read-only" }
         return "Git status buffers are read-only"
     }
 }

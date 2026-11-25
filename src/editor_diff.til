@@ -1,0 +1,144 @@
+mode lib
+import("editor_model")
+import("editor_folding")
+import("editor_files")
+import("diff_job")
+
+editor_diff_path := proc(input: Str, directory: Str, mut message: Str) returns Str {
+    mut path := input.clone()
+    if path == "~" || path.starts_with("~/") {
+        home := get_env("HOME")
+        if home.len() == 0 { message = "HOME is unavailable"; return "" }
+        path = format(home, path.substr(1, path.len() - 1))
+    }
+    if path.len() == 0 || path.contains(Str.from_byte(0)) { message = "Enter a file path"; return "" }
+    if !File.is_absolute(path) { path = format(directory, "/", path) }
+    resolved := realpath_str(path)
+    mut error: I32 = 0
+    if resolved.len() > 0 { editor_revert_stamp(resolved, error) } else { error = 1 }
+    if error != 0 { message = format("Not an available regular file: ", git_path_display(path)); return "" }
+    return resolved
+}
+editor_diff_directory := func(path: Str) returns Str {
+    slash := path.rfind("/")
+    if slash >= 0 { return path.substr(0, (slash + 1).to_usize()).clone() }
+    return "."
+}
+priv diff_filename := func(path: Str) returns Str {
+    start := (path.rfind("/") + 1).to_usize()
+    return git_path_display(path.substr(start, path.len() - start))
+}
+priv editor_diff_find := func(editor: EditorState, original: Str, newer: Str) returns I64 {
+    for id: USize in editor.live_buffers() {
+        ref data: FileDiff = editor.buffers[id].diff
+        if data.original == original && data.newer == newer { return id.to_i64() }
+    }
+    return -1
+}
+editor_diff_move := func(mut editor: EditorState, forward: Bool, mut message: Str) {
+    ref mut view: EditorView = editor.nodes.get_mut(editor.focused)!.view
+    ref folds: TextFolds = editor.buffers[view.buffer].folds
+    mut position: I64 = -1
+    for hunk: TextFold in folds.ranges {
+        if forward && hunk.heading > view.cursor { position = hunk.heading.to_i64(); break }
+        if !forward && hunk.heading < view.cursor { position = hunk.heading.to_i64() }
+    }
+    if position < 0 { message = "No further hunk"; return }
+    view.cursor = position.to_usize(); view.clear_mark(); editor.edit_boundary()
+}
+editor_diff_visit := proc(mut editor: EditorState, mut message: Str) {
+    ref view: EditorView = editor.nodes[editor.focused].view
+    ref buffer: EditorBuffer = editor.buffers[view.buffer]
+    ref data: FileDiff = buffer.diff
+    mut row := text_row(buffer.text, view.cursor).cast(I64)
+    if row >= data.patch.lines.len().to_i64() { message = "Move to a diff hunk to visit its source"; return }
+    if data.patch.lines[row.to_usize()].kind == DiffLineKind.NoNewline { row-- }
+    ref line: DiffLine = data.patch.lines[row.to_usize()]
+    mut path := data.newer.clone(); mut number := line.new_line.clone()
+    if line.kind == DiffLineKind.Hunk {
+        ref hunk: DiffHunk = data.patch.hunks[line.hunk.to_usize()]
+        number = hunk.new_start
+        if hunk.new_count == 0 { path = data.original.clone(); number = hunk.old_start }
+    } else if number < 1 && line.old_line > 0 { path = data.original.clone(); number = line.old_line }
+    if number < 1 { message = "Move to a diff hunk to visit its source"; return }
+    if editor_visit_file(editor, path, message) {
+        if !editor.goto_line(number.to_str()) { message = "Visited source, but the compared line no longer exists" }
+    }
+}
+
+EditorDiff := struct {
+    job := DiffJob()
+    target_id: I64 = 0; generation: I64 = 0
+    node: USize = 0; node_id: I64 = 0; source_id: I64 = 0
+namespace:
+    priv clone := func(_self: EditorDiff) returns EditorDiff { panic("diff process owners cannot be cloned") }
+    target := func(self: EditorDiff, editor: EditorState) returns I64 {
+        for id: USize in editor.live_buffers() {
+            ref buffer: EditorBuffer = editor.buffers[id]
+            if buffer.session_id == self.target_id && buffer.diff.generation == self.generation { return id.to_i64() }
+        }
+        return -1
+    }
+    cancel := func(mut self: EditorDiff) { self.job.cancel() }
+    start := proc(mut self: EditorDiff, original: Str, newer: Str, mut message: Str) returns Bool {
+        for path: Str in array(Str, original, newer) {
+            mut error: I32 = 0
+            editor_revert_stamp(path, error)
+            if error != 0 { message = format("Not an available regular file: ", git_path_display(path)); return false }
+        }
+        if !self.job.start(original, newer) { message = self.job.result.error.clone(); return false }
+        message = "Comparing files..."; return true
+    }
+    refresh := proc(mut self: EditorDiff, mut editor: EditorState, id: USize, mut message: Str) {
+        self.cancel()
+        ref mut buffer: EditorBuffer = editor.buffers.get_mut(id)!
+        ref mut data: FileDiff = buffer.diff
+        data.generation++; data.refresh_needed = false
+        self.target_id = buffer.session_id; self.generation = data.generation
+        if !self.start(data.original, data.newer, message) { buffer.recovery_note = message.clone() }
+    }
+    open := proc(mut self: EditorDiff, mut editor: EditorState, original: Str, newer: Str, mut message: Str) {
+        self.cancel()
+        found := editor_diff_find(editor, original, newer)
+        if found >= 0 { editor.switch_buffer(found.to_usize()); self.refresh(editor, found.to_usize(), message); return }
+        self.target_id = 0; self.node = editor.focused; self.node_id = editor.nodes[self.node].session_id
+        self.source_id = editor.buffers[editor.nodes[self.node].view.buffer].session_id
+        self.start(original, newer, message)
+    }
+    tick := proc(mut self: EditorDiff, mut editor: EditorState, mut message: Str) returns Bool {
+        if self.job.process.is_none() {
+            id := editor.nodes[editor.focused].view.buffer
+            if editor.buffers[id].diff.refresh_needed { self.refresh(editor, id, message); return true }
+            return false
+        }
+        mut id: I64 = -1
+        if self.target_id > 0 {
+            id = self.target(editor)
+            if id < 0 { self.cancel(); return false }
+        } else {
+            if self.node >= editor.nodes.len() { self.cancel(); return false }
+            ref node: EditorNode = editor.nodes[self.node]
+            if !node.alive || node.first >= 0 || node.session_id != self.node_id || editor.buffers[node.view.buffer].session_id != self.source_id { self.cancel(); return false }
+        }
+        if !self.job.poll() { return false }
+        ref result: DiffResult = self.job.result
+        if result.error.len() > 0 {
+            message = result.error.clone()
+            if result.diagnostic.len() > 0 { message = format(message, ": ", git_display(result.diagnostic)) }
+            if id >= 0 { ref mut buffer: EditorBuffer = editor.buffers.get_mut(id.to_usize())!; buffer.recovery_note = message.clone() }
+            return true
+        }
+        if self.target_id == 0 {
+            id = editor_diff_find(editor, result.left, result.right)
+            if id >= 0 { editor.select_buffer(self.node, id.to_usize()); message = "Selected diff buffer"; return true }
+            id = editor.add_buffer("", "").to_i64()
+        }
+        mut data := FileDiff(original = result.left.clone(), newer = result.right.clone(), patch = result.patch.clone(), identical = result.identical, generation = self.generation)
+        text := data.render(); editor_publish_folded_text(editor, id.to_usize(), text, data.folds)
+        ref mut buffer: EditorBuffer = editor.buffers.get_mut(id.to_usize())!
+        buffer.diff = data; buffer.label = format("*Diff: ", diff_filename(result.left), " -> ", diff_filename(result.right), "*")
+        if self.target_id == 0 { editor.select_buffer(self.node, id.to_usize()) }
+        message = "Differences loaded"; if result.identical { message = "Files are identical" }
+        return true
+    }
+}

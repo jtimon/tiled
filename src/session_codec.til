@@ -9,7 +9,7 @@ namespace:
     number := func(mut w: SessionWriter, n: I64) { w.put(n.to_str()) }
     real := func(mut w: SessionWriter, value: F32) { w.put(value.to_repr()) }
     finish := func(w: SessionWriter, version: I64 = 1) returns Str {
-        assert(version >= 1 && version <= 8)
+        assert(version >= 1 && version <= 9)
         payload := join(w.fields, "")
         mut outer := SessionWriter()
         outer.put(format("tiled-session-", version.to_str())); outer.number(workspace_hash(payload)); outer.put(payload)
@@ -97,7 +97,8 @@ namespace:
         mut outer := SessionReader(data = data.clone())
         magic := outer.take(); checksum := outer.number(); payload := outer.take()
         mut version : I64 = 1
-        if magic == "tiled-session-8" { version = 8 }
+        if magic == "tiled-session-9" { version = 9 }
+        else if magic == "tiled-session-8" { version = 8 }
         else if magic == "tiled-session-7" { version = 7 }
         else if magic == "tiled-session-6" { version = 6 }
         else if magic == "tiled-session-5" { version = 5 }

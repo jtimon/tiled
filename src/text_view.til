@@ -95,18 +95,26 @@ text_draw := proc(font: Font, text: Str, x: I32, y: I32, size: I32, color: Color
 }
 theme_gui_color := func(value: ThemeRgb) returns Color { return Color(r = value.r, g = value.g, b = value.b, a = value.a) }
 theme_ink := func(theme: ResolvedTheme, name: Str) returns Color { return theme_gui_color(theme.color(name)) }
-StyledTextColors := struct { plain: Color; comment: Color; documentation: Color; string: Color; heading: Color; added: Color; removed: Color; link: Color }
+StyledTextColors := struct { plain: Color; comment: Color; documentation: Color; string: Color; heading: Color; link: Color }
 styled_text_colors := func(theme: ResolvedTheme) returns StyledTextColors {
-    return StyledTextColors(plain = theme_ink(theme, "foreground"), comment = theme_ink(theme, "comment"), documentation = theme_ink(theme, "type"), string = theme_ink(theme, "string"), heading = theme_ink(theme, "constant"), added = theme_ink(theme, "keyword"), removed = theme_ink(theme, "error"), link = theme_ink(theme, "type"))
+    return StyledTextColors(plain = theme_ink(theme, "foreground"), comment = theme_ink(theme, "comment"), documentation = theme_ink(theme, "type"), string = theme_ink(theme, "string"), heading = theme_ink(theme, "constant"), link = theme_ink(theme, "type"))
 }
-text_draw_styled := proc(font: Font, text: Str, origin: USize, spans: Vec(TextSpan), x: I32, y: I32, size: I32,
-    colors: StyledTextColors, selected_start: USize = 0, selected_end: USize = 0, tab_width: I32 = 4) returns F32 {
+text_span_start := func(spans: Vec(TextSpan), origin: USize) returns USize {
     mut first: USize = 0; mut last := spans.len()
     while first < last {
         middle := first + (last - first) / 2
         if spans[middle].end <= origin { first = middle + 1 } else { last = middle }
     }
-    mut span := first; mut pos: USize = 0; mut pen: F32 = 0; mut row := y.to_f32()
+    return first
+}
+text_line_face := func(spans: Vec(TextSpan), origin: USize) returns TextFace {
+    index := text_span_start(spans, origin)
+    if index < spans.len() && spans[index].start == origin { return spans[index].face }
+    return TextFace.Plain
+}
+text_draw_styled := proc(font: Font, text: Str, origin: USize, spans: Vec(TextSpan), x: I32, y: I32, size: I32,
+    colors: StyledTextColors, selected_start: USize = 0, selected_end: USize = 0, tab_width: I32 = 4) returns F32 {
+    mut span := text_span_start(spans, origin); mut pos: USize = 0; mut pen: F32 = 0; mut row := y.to_f32()
     while pos < text.len() {
         absolute := origin + pos; scalar := text.read_utf8(pos); pos = scalar.end
         while span < spans.len() && spans[span].end <= absolute { span++ }
@@ -118,8 +126,6 @@ text_draw_styled := proc(font: Font, text: Str, origin: USize, spans: Vec(TextSp
             case .String: color = colors.string
             case .Heading: color = colors.heading
             case .Link: color = colors.link
-            case .Added: color = colors.added
-            case .Removed: color = colors.removed
             case:
             }
         }

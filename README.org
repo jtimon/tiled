@@ -59,6 +59,10 @@ Shift-Tab cycles all. Use g to refresh, n/p or arrows for visible headings/entri
 Enter to visit a file or open [[file:doc/git-commits.org][a commit's metadata/message/foldable patch]], and q
 to return. See [[file:doc/git.org][Git mode]] and [[file:doc/folding.org][shared folding]].
 
+=M-x diff= [[file:doc/diff.org][compares two ordinary files]] in a read-only buffer. Enter visits a source
+line, n/p move between hunks, and Tab folds an individual hunk. Themes can
+customize the green, red and gray diff backgrounds used here and in commit details.
+
 Org files now have [[file:doc/org.org][heading navigation, folding and local file links]]. Try
 [[file:issues/summary.org][the issue summary]]: Tab folds a heading, Shift-Tab cycles all, C-c C-n/C-p
 visit visible headings, C-c C-u visits the parent and C-c C-o follows a file link

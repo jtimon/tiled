@@ -119,6 +119,7 @@ EditorFrameUI := struct {
     scroll_drag := ScrollDrag()
     git := EditorGitLog()
     commit := EditorGitCommit()
+    diff := EditorDiff()
 namespace:
     // Vec's generated operations typecheck a clone member even though this
     // owning pool only transfers elements. Copying native owners is invalid.

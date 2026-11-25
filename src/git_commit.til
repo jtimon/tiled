@@ -1,6 +1,6 @@
 mode lib
 import("git_status")
-import("unified_diff")
+import("diff_view")
 
 GitCommitFile := struct {
     path := ""; original := ""; change := ""
@@ -138,26 +138,7 @@ namespace:
             file_body := text.len(); file_fold := data.folds.len()
             data.spans.push(own TextSpan(start = file.heading, end = file_body - 1, face = TextFace.Heading))
             data.folds.push(own TextFold(key = key.clone(), heading = file.heading, body = file_body, end = file_body))
-            mut hunk_at: I64 = -1
-            for line: DiffLine in file.patch.lines {
-                start := text.len()
-                if hunk_at >= 0 && line.hunk < 0 { ref mut previous: TextFold = data.folds[hunk_at.to_usize()]; previous.end = start.clone(); hunk_at = -1 }
-                text.push_str(diff_display_line(line.text)); text.push_str("\n")
-                mut face := TextFace.Comment
-                switch line.kind {
-                case .Hunk:
-                    if hunk_at >= 0 { ref mut previous: TextFold = data.folds[hunk_at.to_usize()]; previous.end = start.clone() }
-                    hunk_at = data.folds.len().to_i64()
-                    data.folds.push(own TextFold(key = format("hunk:", identity, ":", line.hunk.to_str(), ":", line.text), heading = start.clone(), body = text.len(), end = text.len()))
-                    face = TextFace.Documentation
-                case .Added: face = TextFace.Added
-                case .Removed: face = TextFace.Removed
-                case .Context: face = TextFace.Plain
-                case:
-                }
-                data.spans.push(own TextSpan(start = start, end = text.len() - 1, face = face))
-            }
-            if hunk_at >= 0 { ref mut hunk: TextFold = data.folds[hunk_at.to_usize()]; hunk.end = text.len() }
+            diff_append_patch(file.patch, identity, text, data.spans, data.folds)
             text.push_str("\n"); file.end = text.len()
             { ref mut fold: TextFold = data.folds[file_fold]; fold.end = file.end }
         }

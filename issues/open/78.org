@@ -25,13 +25,13 @@ process/status and real Xvfb Git GUI checks pass. Logs are under =tmp/diff_*= an
 documented separately in doc/diff.org; runtime spaced paths pass.
 
 This issue remains WIP for shared diff integration. The specific interactive
-two-file buffer and its theme roles are tracked in [[file:79.org][#79]].
+two-file buffer and its theme roles were delivered in [[file:../fixed/79.org][#79]].
 
 Commit details are now the first GUI consumer of the shared UnifiedDiff model:
 Git supplies raw paths/patches, and the view folds files/hunks without another
 parser. Root/empty/merge/binary/rename/model and real GUI/relocated checks pass;
-see [[file:../../doc/git-commits.org][commit details]]. General two-file GUI comparison and inline status previews
-remain follow-on consumers.
+see [[file:../../doc/git-commits.org][commit details]]. Two-file GUI comparison now shares the same patch rendering;
+inline status previews remain a follow-on consumer.
 
 - A host-independent asynchronous Cmd adapter for two-file unified comparisons.
   Treat exit 0 as identical, 1 as differences, and other statuses as errors.
@@ -44,7 +44,7 @@ remain follow-on consumers.
 
 *** Follow-on integration
 
-- Use this engine and parser in [[file:79.org][#79's foldable two-file diff buffer]]. Keep the engine
+- [[file:../fixed/79.org][#79's foldable two-file diff buffer]] uses this engine and parser, keeping the engine
   separate from GUI policy such as file selection, navigation and refresh.
 - Reuse the unified-diff representation for #25's staged and unstaged file/hunk
   sections. Git supplies distinct index/worktree patch queries and raw path

@@ -44,6 +44,11 @@ namespace:
         c.bind("git-commit", "q", "git-commit-quit"); c.bind("git-commit", "Escape", "git-commit-quit")
         c.bind("git-commit", "Enter", "git-commit-visit-file")
         c.bind("git-commit", "Tab", "fold-toggle"); c.bind("git-commit", "S-Tab", "fold-cycle-all")
+        for name: Str in array(Str, "diff", "diff-hunk-next", "diff-hunk-prev", "diff-goto-source", "diff-refresh", "diff-quit") { c.keys.declare(name) }
+        c.bind("diff", "n", "diff-hunk-next", true); c.bind("diff", "p", "diff-hunk-prev", true)
+        c.bind("diff", "Enter", "diff-goto-source"); c.bind("diff", "C-c C-c", "diff-goto-source")
+        c.bind("diff", "g", "diff-refresh"); c.bind("diff", "q", "diff-quit")
+        c.bind("diff", "Tab", "fold-toggle"); c.bind("diff", "S-Tab", "fold-cycle-all")
         for name: Str in array(Str, "org-cycle", "org-next-visible-heading", "org-previous-visible-heading", "outline-up-heading", "org-open-at-point") { c.keys.declare(name) }
         c.bind("org", "Tab", "org-cycle", true); c.bind("org", "S-Tab", "fold-cycle-all")
         c.bind("org", "C-c C-n", "org-next-visible-heading")

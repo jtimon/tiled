@@ -2,6 +2,54 @@
 
 [[file:git.org][Git status]] | [[file:folding.org][Folding]] | [[file:../issues/open/78.org][General diff roadmap]]
 
+** Comparing files in Tiled
+
+Run =M-x diff=. As in Emacs, the minibuffer asks for the *new* file first
+(Enter accepts the current file if available), then the *original* file. The
+second prompt resolves relative paths beside the chosen new file and offers a
+plain =file~= backup when one exists. Paths are literal; the file prompts have
+no path completion yet. The comparison reads files on disk asynchronously.
+
+| Key | Action |
+|-----+--------|
+| n / p | Next / previous hunk |
+| Enter or C-c C-c | Visit the source line; removed lines go to the original file |
+| Tab / Shift-Tab | Fold the current hunk / cycle all hunks |
+| g | Refresh the comparison from disk |
+| q | Return to the previous buffer |
+| C-g | Cancel a prompt or an in-flight comparison |
+
+The =diff= keymap follows Emacs's hunk navigation and source visits. Tab is a
+deliberate Tiled difference: built-in Emacs Diff mode uses it for navigation;
+Tiled uses its shared folding convention. The result is read-only. It retains
+patch markers and uses distinct file/hunk headers. Identical files and binary
+differences have notices without invented hunks. A source visit reuses a live
+file buffer, preserving its pending edits. If a refresh fails, the previous
+result remains available with a notice.
+
+Workspaces with diff buffers use version 9. A restore has a read-only snapshot
+and the two file paths; the focused comparison reloads when displayed. If its
+files are unavailable, the snapshot is still readable. Styling, folds and
+source-line mappings are rebuilt on refresh, rather than written to the session.
+
+** Diff colors
+
+Added, removed and context rows use green, red and neutral gray background
+tints, with separate dark/light defaults. The region and caret draw above the
+background. Both ordinary comparisons and [[file:git-commits.org][commit details]] use these roles.
+To override any of the colors, put the corresponding comment in an otherwise
+valid =mode theme= file and use =M-x reload-config=:
+
+#+begin_src til
+// tiled: diff-added-background = #283e2b
+// tiled: diff-removed-background = #442e30
+// tiled: diff-context-background = #292b2d
+#+end_src
+
+The override syntax uses ordinary Til comments, so the same theme remains a
+valid input for Til's Emacs theme translator. The directives apply in Tiled;
+Emacs itself has built-in Diff mode faces, and Magit is installed separately.
+
 ** First slice: external comparison, reusable representation
 
 The current backend invokes an installed GNU-compatible =diff= through =Cmd=,
@@ -29,10 +77,9 @@ and environment are unchanged. The child uses =LC_ALL=C= for predictable notices
 Directories are rejected; missing/unreadable files and a missing diff executable
 produce recoverable results. Comparing does not write the input files.
 
-[[file:git-commits.org][Commit details]] are the first GUI consumer of the unified representation, with
-Git supplying raw path records and two-way patches. An interactive two-file
-Diff-mode-style command and inline staged/unstaged previews remain in [[file:../issues/open/78.org][#78]] / [[file:../issues/open/25.org][#25]].
-The standalone file-comparison frontend does not register an M-x diff command.
+The editor and Git commit-detail views share patch rendering and hunk ranges
+through =src/diff_view.til=. Git provides its own raw path records and two-way
+patches. Inline staged/unstaged previews remain in [[file:../issues/open/25.org][#25]].
 
 ** Shared API and ownership
 
@@ -68,6 +115,8 @@ live bound on spool-file growth. No persistent diff cache is introduced.
 til run --asan -o tmp/diff_parser_test -c tmp/diff_parser_test.c test/unified_diff.til
 til interpret test/unified_diff.til
 til run --asan -o tmp/diff_job_test -c tmp/diff_job_test.c test/diff_job.til
+til run --asan -o tmp/editor_diff_test -c tmp/editor_diff_test.c test/editor_diff.til
+xvfb-run -a -s "-screen 0 1600x1200x24" til run -o tmp/diff_gui -c tmp/diff_gui.c test/diff_gui.til
 #+end_src
 
 Parser checks cover multiple/zero-range hunks, source coordinates, source lines
@@ -79,6 +128,10 @@ leading-dash names, large output and cancel/restart/timeout/destructor reaping.
 Both hosts and existing ASAN Git process/status and Xvfb GUI checks pass with the
 shared stop helper. Logs: =tmp/diff_*test.log= and =tmp/general_diff_*.log=.
 Runtime validation is currently Linux x64 with GNU diffutils 3.10.
+The editor and GUI tests compare two plain files, check refresh/cancel, source
+visits, session snapshots and independent hunks, and verify background pixels
+in the bundled dark/light and a custom theme. The GUI driver also runs in the
+relocated-install suite. Logs: =tmp/diff_mode_*.log=.
 
 ** Compiler build-path observation
 

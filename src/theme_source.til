@@ -30,6 +30,7 @@ ThemeSource := struct {
     pos: USize = 0
     error := ""
     aliases := Map(Str, ThemeStaticValue).new()
+    diff_colors := Map(Str, ThemeStaticValue).new()
     value := ThemeStaticValue()
 namespace:
     fail := func(mut parser: ThemeSource, message: Str, at: USize) {
@@ -40,7 +41,23 @@ namespace:
             ref ch: I8 = parser.source.get(parser.pos)
             if ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' { parser.pos++; continue }
             if ch == '#' || parser.source.substr(parser.pos, parser.source.len() - parser.pos).starts_with("//") {
-                while parser.pos < parser.source.len() && parser.source.get(parser.pos) != '\n' { parser.pos++ }; continue
+                start := parser.pos
+                while parser.pos < parser.source.len() && parser.source.get(parser.pos) != '\n' { parser.pos++ }
+                line := parser.source.substr(start, parser.pos - start)
+                if line.starts_with("// tiled: diff-") {
+                    rule := line.strip_prefix("// tiled: ")
+                    equals := rule.find("=")
+                    if equals < 0 { parser.fail("expected diff background = #RGB or #RRGGBB", start); return }
+                    role := rule.substr(0, equals.to_usize()).trim()
+                    if role != "diff-added-background" && role != "diff-removed-background" && role != "diff-context-background" {
+                        parser.fail(format("unknown diff background: ", role), start); return
+                    }
+                    if parser.diff_colors.has(role) { parser.fail(format("duplicate diff background: ", role), start); return }
+                    after := equals.to_usize() + 1
+                    mut value := ThemeStaticValue(code = rule.substr(after, rule.len() - after).trim().clone())
+                    value.origins.push(own start.clone()); parser.diff_colors.set(role, own value)
+                }
+                continue
             }
             if parser.source.substr(parser.pos, parser.source.len() - parser.pos).starts_with("/*") {
                 start := parser.pos; parser.pos = parser.pos + 2; mut depth: I64 = 1

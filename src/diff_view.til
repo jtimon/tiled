@@ -1,0 +1,47 @@
+mode lib
+import("unified_diff")
+import("text_style")
+import("text_folding")
+
+// Render the same patch roles and hunk ranges for standalone and Git views.
+diff_append_patch := func(patch: UnifiedDiff, identity: Str, mut text: Str, mut spans: Vec(TextSpan), mut folds: Vec(TextFold)) {
+    mut active: I64 = -1
+    for line: DiffLine in patch.lines {
+        start := text.len()
+        if active >= 0 && (line.kind == DiffLineKind.Hunk || line.hunk < 0) {
+            ref mut range: TextFold = folds.get_mut(active.to_usize())!; range.end = start.clone(); active = -1
+        }
+        text.push_str(diff_display_line(line.text)); text.push_str("\n")
+        mut face := TextFace.Comment
+        switch line.kind {
+        case .Hunk:
+            active = folds.len().to_i64()
+            folds.push(own TextFold(key = format("hunk:", identity, ":", line.hunk.to_str(), ":", line.text), heading = start.clone(), body = text.len(), end = text.len()))
+            face = TextFace.Documentation
+        case .Added: face = TextFace.Added
+        case .Removed: face = TextFace.Removed
+        case .Context: face = TextFace.DiffContext
+        case:
+        }
+        if text.len() > start + 1 { spans.push(own TextSpan(start = start, end = text.len() - 1, face = face)) }
+    }
+    if active >= 0 { ref mut range: TextFold = folds.get_mut(active.to_usize())!; range.end = text.len() }
+}
+
+FileDiff := struct {
+    original := ""; newer := ""
+    patch := UnifiedDiff()
+    identical := false
+    snapshot := false; refresh_needed := false
+    generation: I64 = 0
+    spans := Vec(TextSpan).new()
+    folds := Vec(TextFold).new()
+namespace:
+    render := func(mut data: FileDiff) returns Str {
+        data.spans.clear(); data.folds.clear()
+        if data.identical { return format("Files are identical.\nOriginal: ", diff_display_line(data.original), "\nNew: ", diff_display_line(data.newer), "\n") }
+        mut text := Str.with_capacity(data.patch.raw.len() * 4 + 16)
+        diff_append_patch(data.patch, "files", text, data.spans, data.folds)
+        return text
+    }
+}

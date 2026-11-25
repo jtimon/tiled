@@ -10,8 +10,9 @@ working-tree file visits, and commit rows open details. The explicit
 =git-visit-file= command remains available for status files.
 
 The detail view shows the full object ID, repository, author/committer identities
-and dates, parents, complete message, changed files and their patches. Added
-lines use the theme's green keyword color; removed lines use its error/red color.
+and dates, parents, complete message, changed files and their patches. Added,
+removed and context rows use the same [[file:diff.org][themeable green, red and gray backgrounds]] as
+two-file comparisons.
 Section/file headings use the existing yellow accent and hunk headers the type
 accent. The buffer is read-only through keys, save/undo, text transforms and
 checked live-buffer APIs.

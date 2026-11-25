@@ -1,0 +1,91 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+import("../src/editor_session")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(95) }
+chord := proc(display: Dynamic, key: UPtr, modifier: UPtr = 65507) { send(display, modifier, 1); tap(display, key); send(display, modifier, 0); sleep_ms(90) }
+mx := proc(display: Dynamic, name: Str) { chord(display, 120, 65513); type_text(display, name); sleep_ms(150) }
+DiffProbe := struct { point: USize = 0; text := "" }
+probe := proc(app: Cmd, pid: I64, display: Dynamic, report: Str, expected: Str) returns DiffProbe {
+    for _ in 0..50 {
+        File.remove(report); tap(display, 65481)
+        for _ in 0..10 { if File.exists(report) || app.poll() { break }; sleep_ms(25) }
+        if File.exists(report) {
+            result := File.readfile(report); scan := result.find("\n")
+            if scan < 0 { continue }
+            at := scan.to_usize(); text := result.substr(at + 1, result.len() - at - 1).clone()
+            if text.contains(expected) { return DiffProbe(point = result.substr(0, at).to_usize(), text = text) }
+        }
+        if app.poll() { break }
+    }
+    require(app, pid, false, format("expected diff GUI text: ", expected)); return DiffProbe()
+}
+pixel := proc(display: Dynamic, window: UPtr, x: I32, row: I32) returns UPtr {
+    ref image: Dynamic = XGetImage(display, window, x, row * 26 + 16, 1, 1, 0xFFFFFF, 2)
+    assert(!is_null(image)); color := XGetPixel(image, 0, 0).band(0xFFFFFF)
+    XDestroyImage(image); return color
+}
+main := proc(args: ..Str) {
+    root := get_cwd_str(); mut binary := format(root, "/bin/tiled")
+    if args.len() > 0 { binary = args[0].clone() }
+    if !File.is_absolute(binary) { binary = format(root, "/", binary) }
+    home := format(root, "/tmp/diff-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+    original := format(home, "/old file.txt"); newer := format(home, "/new file.txt")
+    mut before := Str.with_capacity(512)
+    for i in 1..22 { before.push_str(format("line ", i.to_str(), "\n")) }
+    after := before.replace("line 2\n", "first replacement\n").replace("line 18\n", "last replacement\n")
+    File.writefile(original, before); File.writefile(newer, after)
+    report := format(home, "/report"); theme := format(home, "/selected.til")
+    dark := File.readfile("defaults/themes/til-dark.til"); light := File.readfile("defaults/themes/til-light.til"); File.writefile(theme, dark)
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\nimport(\"std/file\")\n",
+        "probe := proc() throws TiledBufferError { h := tiled_current_buffer()?; s := tiled_buffer_selection(h)?; File.writefile(", fixture_quote(report), ", format(s.start.to_str(), \"\\n\", tiled_buffer_text(h)?)) }\n",
+        "init := proc() { mut c := tiled_options(); c.tile_left = false; c.width = 1100; c.height = 900; c.font_size = 20; c.font_path = ", fixture_quote(query.out()),
+        "; c.theme_path = ", fixture_quote(theme), "; c.session.name = \"diff\"; tiled_configure(c); tiled_command(\"probe\", \"probe\"); tiled_bind(\"global\", \"F12\", \"probe\") }\n"))
+    app := Cmd.new(binary, newer); app.cwd(home).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "/usr/bin:/bin")
+    app.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout(); pid := app.start()
+    window := wait_window(app, pid, "Tiled - new file.txt")
+    display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str)
+    XSetInputFocus(display, window, 2, 0); XFlush(display)
+    mx(display, "diff"); tap(display, 65293); type_text(display, "old file.txt")
+    opened := probe(app, pid, display, report, "+last replacement")
+    diff := opened.text.clone(); assert(diff.contains("-line 2\n+first replacement") && diff.contains("--- ") && diff.contains("+++ "))
+    plus := text_row(diff, diff.find("+first replacement").to_usize()); minus := text_row(diff, diff.find("-line 2\n").to_usize())
+    context := text_row(diff, diff.find("\n line 1\n").to_usize() + 1)
+    assert(pixel(display, window, 750, plus) == 0x283e2b && pixel(display, window, 750, minus) == 0x442e30 && pixel(display, window, 750, context) == 0x292b2d)
+    File.writefile(theme, light); mx(display, "reload-config"); probe(app, pid, display, report, "+first replacement")
+    assert(pixel(display, window, 750, plus) == 0xe4f3e4 && pixel(display, window, 750, minus) == 0xf8e6e6 && pixel(display, window, 750, context) == 0xf0f0f0)
+    File.writefile(theme, light.replace("theme :=", "// tiled: diff-added-background = #e2defa\n// tiled: diff-removed-background = #fbe2ce\n// tiled: diff-context-background = #e3edf0\ntheme :="))
+    mx(display, "reload-config"); probe(app, pid, display, report, "+first replacement")
+    assert(pixel(display, window, 750, plus) == 0xe2defa && pixel(display, window, 750, minus) == 0xfbe2ce && pixel(display, window, 750, context) == 0xe3edf0)
+
+    // Selection and caret are painted above the line's background.
+    mx(display, "goto-line"); type_text(display, (plus + 1).to_str()); sleep_ms(150)
+    chord(display, 32); for _ in 0..3 { tap(display, 65363) }
+    probe(app, pid, display, report, "+first replacement")
+    mut selection := false; mut caret := false
+    for x in 35..90 { color := pixel(display, window, x.to_i32(), plus); if color == 0xd6dfe7 { selection = true }; if color == 0x4d4d4c { caret = true } }
+    if !selection || !caret { panic("diff selection/caret pixels: selection=", selection.to_str(), ", caret=", caret.to_str()) }
+    assert(pixel(display, window, 750, plus) == 0xe2defa)
+    chord(display, 103); tap(display, 112); first := probe(app, pid, display, report, "+first replacement")
+    assert(first.point == diff.find("@@ ").to_usize())
+    tap(display, 65289); tap(display, 110); second := probe(app, pid, display, report, "+last replacement")
+    assert(second.point > first.point && diff.substr(second.point, 3) == "@@ ")
+    last_row := text_row(diff, diff.find("+last replacement").to_usize())
+    hidden_rows := text_row(diff, second.point) - text_row(diff, first.point) - 1
+    assert(pixel(display, window, 750, last_row - hidden_rows) == 0xe2defa)
+    assert(pixel(display, window, 750, plus - 1) != 0xfbe2ce)
+    type_keys(display, "x"); assert(probe(app, pid, display, report, "+last replacement").text == diff)
+    tap(display, 103); assert(probe(app, pid, display, report, "+last replacement").point == second.point)
+    tap(display, 65293); visited := probe(app, pid, display, report, "last replacement")
+    assert(visited.text == after && text_row(after, visited.point) == 14)
+
+    mx(display, "switch-buffer"); type_text(display, "*Diff:"); probe(app, pid, display, report, "+last replacement")
+    mx(display, "session-save"); checkpoint := format(home, "/.config/tiled/sessions/diff.session")
+    for _ in 0..100 { if File.exists(checkpoint) { break }; sleep_ms(25) }
+    saved := EditorCheckpoint.decode(File.readfile(checkpoint)); assert(saved.error == "" && saved.version == 9)
+    close_app(app, pid, display, window); XCloseDisplay(display)
+    assert(File.readfile(original) == before && File.readfile(newer) == after)
+    println("PASS: standalone M-x diff new/original prompts, dark/light/custom backgrounds and selection/caret, independent hunk folding, refresh/source visit, read-only session and unchanged inputs")
+}

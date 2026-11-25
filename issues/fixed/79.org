@@ -1,15 +1,30 @@
 # priority: medium
 # category: features
-** OPEN #79 Add foldable two-file diff buffers with themeable colors
+** FIXED #79 Add foldable two-file diff buffers with themeable colors
+
+*** Delivered
+
+=M-x diff= compares two regular files on disk asynchronously and shows a
+read-only result, with source visits, independent hunk folds, refresh and
+cancellation. Workspace v9 retains the file pair and a read-only snapshot.
+Shared rendering also supplies the diff backgrounds in Git commit details.
+Custom theme overrides are comments in existing theme files; the upstream
+Til-to-Emacs theme translation still accepts them. See [[file:../../doc/diff.org][usage and theme options]].
+
+Both hosts build with installed Til bc82c6dda. ASAN checks cover the parser,
+process, editor model, themes, reload rollback, Git, Org and sessions. Xvfb
+compares two files outside Git and verifies dark/light/custom background pixels,
+selection/caret, hunk folds and source navigation. The relocated-install suite
+also runs the diff driver. Logs: =tmp/diff_mode_*.log=.
 
 *** First slice
 
 Add =M-x diff= to compare two ordinary files and display a read-only unified
-diff in a Tiled buffer. Use [[file:78.org][#78's external diff runner and shared hunk representation]]
-and [[file:73.org][#73's shared folding]] for Tab on individual hunks. Support hunk navigation,
+diff in a Tiled buffer. Use [[file:../open/78.org][#78's external diff runner and shared hunk representation]]
+and [[file:../open/73.org][#73's shared folding]] for Tab on individual hunks. Support hunk navigation,
 refresh and cancellation, and define how the comparison is restored with a
 workspace. Keep file labels and hunk headers distinct from the patch body.
-Make the patch rendering reusable by commit details and [[file:25.org][inline Git status patches]].
+Make the patch rendering reusable by commit details and [[file:../open/25.org][inline Git status patches]].
 
 *** Theme faces
 
@@ -23,7 +38,7 @@ and dark themes. Keep the original patch markers so color is not the only cue.
 Choose how theme overrides are represented within the current Til theme contract.
 Existing theme files should continue to load with sensible diff defaults when
 they do not specify overrides. Diff styling should be independent of keyword
-and error colors. See [[file:61.org][#61 for the longer-term theme schema ownership plan]].
+and error colors. See [[file:../open/61.org][#61 for the longer-term theme schema ownership plan]].
 
 Stock Emacs ships Diff mode and its =diff-added=, =diff-removed= and
 =diff-context= faces; Magit is a separately installed package. Use built-in

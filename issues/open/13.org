@@ -48,6 +48,9 @@ compatibility review.
   Dired." This distinct name is deliberate. Initial directory/file navigation,
   refresh and read-only workspace restoration are implemented; Dired's broader
   file-management operations are not implied. See [[file:../../doc/diret.org][Diret]].
+- In Tiled's read-only two-file diff, Tab and Shift-Tab use shared folding rather
+  than Emacs Diff mode's next/previous-hunk bindings. Both use n/p for hunk
+  navigation and Enter for source visits. See [[file:../../doc/diff.org][Diff mode]].
 - Fresh GUI windows default to the left half of the work area, and fonts use
   an explicit pixel size (28 px by default). These are configurable presentation
   defaults, not a requirement to match Emacs's frame placement or point sizing.

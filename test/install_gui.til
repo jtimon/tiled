@@ -42,6 +42,8 @@ main := proc(support_root: Str) {
     Cmd.new("til", "build", "-o", git_driver, "-c", format(base, "/git-log-driver.c"), "test/git_log_gui.til").run_checked()
     commit_driver := format(base, "/git-commit-driver")
     Cmd.new("til", "build", "-o", commit_driver, "-c", format(base, "/git-commit-driver.c"), "test/git_commit_gui.til").run_checked()
+    diff_driver := format(base, "/diff-driver")
+    Cmd.new("til", "build", "-o", diff_driver, "-c", format(base, "/diff-driver.c"), "test/diff_gui.til").run_checked()
     diret_driver := format(base, "/diret-driver")
     Cmd.new("til", "build", "-o", diret_driver, "-c", format(base, "/diret-driver.c"), "test/diret_gui.til").run_checked()
     // Compile with a private installed SDK so removing it proves that runtime
@@ -239,11 +241,14 @@ main := proc(support_root: Str) {
     File.writefile(format(base, "/git-commit-driver.log"), format(commit_check.out(), commit_check.err()))
     if commit_status != 0 { panic("relocated commit verification failed:\n", commit_check.out(), commit_check.err()) }
     assert(commit_check.out().contains("PASS: log Enter opens reusable commit"))
+    diff_check := Cmd.new(diff_driver, binary); diff_check.cwd(root).env("LD_LIBRARY_PATH", "").capture()
+    if diff_check.run() != 0 { panic(diff_check.out(), diff_check.err()) }
+    assert(diff_check.out().contains("PASS: standalone M-x diff"))
     diret_check := Cmd.new(diret_driver, binary); diret_check.cwd(root).env("LD_LIBRARY_PATH", "").capture()
     diret_status := diret_check.run()
     File.writefile(format(base, "/diret-driver.log"), format(diret_check.out(), diret_check.err()))
     if diret_status != 0 { panic("relocated Diret verification failed:\n", diret_check.out(), diret_check.err()) }
     assert(diret_check.out().contains("PASS: real Diret C-x d/M-x"))
     XCloseDisplay(display)
-    println("PASS: both relocated applications share one SDK/terminfo/library closure; first-run configuration/themes, compiler-free init/runtime registration/commands/reload, dark/light highlighting, line editing, scrolling/reload rollback, Git status/log/commit and Diret navigation/session restoration, native terminal state/profile/geometry, removed build inputs, Tiled Unicode/undo/SVG and tilminal shell preservation")
+    println("PASS: both relocated applications share one SDK/terminfo/library closure; first-run configuration/themes, compiler-free init/runtime registration/commands/reload, dark/light highlighting, line editing, scrolling/reload rollback, Git status/log/commit, standalone diff, Diret navigation/session restoration, native terminal state/profile/geometry, removed build inputs, Tiled Unicode/undo/SVG and tilminal shell preservation")
 }

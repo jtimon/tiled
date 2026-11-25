@@ -1,0 +1,79 @@
+mode gui
+import("../src/editor_buffers")
+import("../src/editor_session")
+import("../src/editor_commands")
+import("../src/command_discovery")
+
+get_cwd_str := ext_proc() returns Str {}
+current := func(editor: EditorState) returns USize { return editor.nodes[editor.focused].view.buffer }
+wait_diff := proc(mut diff: EditorDiff, mut editor: EditorState, mut message: Str) {
+    for _ in 0..1500 { diff.tick(editor, message); if diff.job.process.is_none() { return }; sleep_ms(5) }
+    panic("diff did not complete")
+}
+main := proc() {
+    root := format(get_cwd_str(), "/tmp/diff-editor-", process_id().to_str(), " space"); assert(mkdir_p(root) == 0)
+    original := format(root, "/original file.txt"); newer := format(root, "/-new file.txt")
+    mut before := Str.with_capacity(512)
+    for i in 1..24 { before.push_str(format("line ", i.to_str(), "\n")) }
+    after := before.replace("line 2\n", "new first\n").replace("line 19\n", "new last\n")
+    File.writefile(original, before); File.writefile(newer, after); stamp := file_mtime(newer)
+    mut editor := EditorState.new(newer, after); editor.type_text("UNSAVED ")
+    edited := editor.buffers[0].text.clone(); undo := editor.buffers[0].undo.nodes.len()
+    mut prompt := EditorBufferPrompt(); mut diff := EditorDiff(); mut message := ""
+    prompt.begin_diff(root, newer); assert(prompt.mini.label.contains("Diff new file"))
+    prompt.accept_diff(); assert(prompt.kind.is(BufferPromptKind.DiffOriginal) && prompt.diff_newer == newer)
+    prompt.mini.input = "absent"; assert(prompt.accept_diff() == "" && prompt.mini.hint.contains("regular file"))
+    prompt.mini.input = "original file.txt"; assert(prompt.accept_diff() == original)
+    prompt.cancel()
+
+    diff.open(editor, original, newer, message); wait_diff(diff, editor, message)
+    id := current(editor); assert(id != 0 && editor.buffers[id].readonly())
+    assert(editor.buffers[id].folds.ranges.len() == 2 && editor.buffers[id].text.contains("+new first") && !editor.buffers[id].text.contains("UNSAVED"))
+    text := editor.buffers[id].text.clone(); revision := editor.buffers[id].text_revision
+    editor_diff_move(editor, true, message); editor_fold_command(editor, "fold-toggle", message)
+    assert(editor.buffers[id].folds.ranges[0].closed && !editor.buffers[id].folds.ranges[1].closed)
+    editor_diff_move(editor, true, message); second := editor.buffers[id].folds.ranges[1].heading.clone()
+    assert(editor.nodes[editor.focused].view.cursor == second && editor.buffers[id].text_revision == revision)
+    editor.type_text("NO"); assert(!editor.undo_edit() && editor.buffers[id].text == text)
+    diff.refresh(editor, id, message); wait_diff(diff, editor, message)
+    assert(editor.buffers[id].folds.ranges[0].closed && editor.nodes[editor.focused].view.cursor == second)
+
+    blob := EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())
+    File.remove(original)
+    mut restored := EditorCheckpoint.decode(blob)
+    assert(restored.error == "" && restored.version == 9 && current(restored.editor) == id)
+    assert(restored.editor.buffers[id].readonly() && restored.editor.buffers[id].diff.snapshot && restored.editor.buffers[id].text == text)
+    diff.tick(restored.editor, message); assert(restored.editor.buffers[id].recovery_note.contains("regular file"))
+    assert(restored.editor.buffers[id].text == text && restored.editor.buffers[id].readonly())
+    File.writefile(original, before)
+    diff.refresh(restored.editor, id, message); wait_diff(diff, restored.editor, message)
+    assert(!restored.editor.buffers[id].diff.snapshot && restored.editor.buffers[id].folds.ranges.len() == 2)
+
+    // Source navigation targets the hunk's file/line and reuses unsaved buffers.
+    editor_diff_visit(editor, message)
+    assert(current(editor) == 0 && editor.buffers[0].text == edited && editor.buffers[0].undo.nodes.len() == undo)
+    assert(text_row(edited, editor.nodes[editor.focused].view.cursor) == 15)
+    editor.switch_buffer(id); editor_fold_command(editor, "fold-show-all", message)
+    assert(editor.goto_line((text_row(text, text.find("-line 2").to_usize()) + 1).to_str()))
+    editor_diff_visit(editor, message)
+    assert(editor.buffers[current(editor)].filename == original && text_row(before, editor.nodes[editor.focused].view.cursor) == 1)
+    diff.open(editor, original, newer, message); wait_diff(diff, editor, message); assert(current(editor) == id)
+
+    // A cancelled or abandoned comparison cannot select a new buffer.
+    count := editor.live_buffers().len()
+    diff.open(editor, newer, original, message); diff.cancel(); assert(!diff.tick(editor, message) && current(editor) == id)
+    diff.open(editor, newer, original, message); editor.switch_buffer(0)
+    assert(!diff.tick(editor, message) && diff.job.process.is_none() && editor.live_buffers().len() == count)
+    diff.open(editor, newer, newer, message); wait_diff(diff, editor, message)
+    assert(editor.buffers[current(editor)].text.starts_with("Files are identical") && editor.buffers[current(editor)].folds.ranges.len() == 0)
+    binary := format(root, "/binary"); File.writefile(binary, format("a", Str.from_byte(0), "b"))
+    diff.open(editor, binary, newer, message); wait_diff(diff, editor, message)
+    assert(editor.buffers[current(editor)].diff.patch.binary && editor.buffers[current(editor)].folds.ranges.len() == 0)
+    assert(File.readfile(original) == before && File.readfile(newer) == after && file_mtime(newer) == stamp)
+
+    commands := EditorCommands.new(); mut discovery := CommandDiscovery()
+    discovery.begin(commands.keys, "diff", "diff", false, true, true, Vec(Str).new(), false)
+    assert(discovery.available("diff") && discovery.available("diff-hunk-next") && !discovery.available("paste"))
+    assert(commands.keys.sequence_binding("diff", false, true, "C-c C-c") >= 0)
+    println("PASS: file defaults, regular-file validation, async diff/reuse, independent hunks, read-only guards, refresh, source visits, stale/cancelled jobs, binary/identical results and v9 recovery")
+}

@@ -87,6 +87,7 @@ editor_open := proc(mut editor: EditorState) returns Bool {
     mut directory := editor_dialog_directory(buffer.filename)
     if buffer.diret.root.len() > 0 { directory = format(buffer.diret.root, "/") }
     if buffer.commit.root.len() > 0 { directory = format(buffer.commit.root, "/") }
+    if buffer.diff.newer.len() > 0 { directory = editor_diff_directory(buffer.diff.newer) }
     selected := editor_open_dialog("Open file", directory)
     if selected.len() == 0 { return false }
     path := editor_file_path(selected)
@@ -179,7 +180,12 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     ref mut view : EditorView = node.view
     ref mut buffer : EditorBuffer = editor.buffers[view.buffer]
     buffer.syntax.update(buffer.filename, buffer.text, buffer.text_revision)
+    ref spans: Vec(TextSpan) = buffer.styled_spans()
+    generated := buffer.readonly()
     colors := styled_text_colors(palette)
+    added_bg := theme_ink(palette, "diff-added-background")
+    removed_bg := theme_ink(palette, "diff-removed-background")
+    context_bg := theme_ink(palette, "diff-context-background")
     tab_width := buffer.editing.indent_width.to_i32()
     rect := node.rect.clone()
     if rect.width <= 0 || rect.height <= 0 { return }
@@ -226,6 +232,13 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
                 line_end := buffer.visible.end(buffer.lines, buffer.text, line_index.to_usize())
                 line := buffer.text.substr(line_start, line_end - line_start)
                 y := rect.y + 8 + row * line_h
+                if generated {
+                    face := text_line_face(spans, line_start)
+                    body_width := rect.width - gutter - geometry.bar_width
+                    if face == TextFace.Added { DrawRectangle(rect.x + gutter, y, body_width, line_h, added_bg) }
+                    else if face == TextFace.Removed { DrawRectangle(rect.x + gutter, y, body_width, line_h, removed_bg) }
+                    else if face == TextFace.DiffContext { DrawRectangle(rect.x + gutter, y, body_width, line_h, context_bg) }
+                }
                 if view.selected() {
                     lo := view.selection_start(); hi := view.selection_end()
                     if hi > line_start && lo <= line_start + line.len() {
@@ -237,19 +250,8 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
                         DrawRectangle(rect.x + gutter - view.scroll_x + x1, y, x2 - x1, line_h, theme_ink(palette, "region"))
                     }
                 }
-                if buffer.git.root.len() > 0 {
-                    text_draw_styled(font, line, line_start, buffer.git.spans, rect.x + gutter - view.scroll_x, y,
-                        size, colors, view.selection_start(), view.selection_end(), tab_width)
-                } else if buffer.commit.root.len() > 0 {
-                    text_draw_styled(font, line, line_start, buffer.commit.spans, rect.x + gutter - view.scroll_x, y,
-                        size, colors, view.selection_start(), view.selection_end(), tab_width)
-                } else if buffer.diret.root.len() > 0 {
-                    text_draw_styled(font, line, line_start, buffer.diret.spans, rect.x + gutter - view.scroll_x, y,
-                        size, colors, view.selection_start(), view.selection_end(), tab_width)
-                } else {
-                    text_draw_styled(font, line, line_start, buffer.syntax.spans, rect.x + gutter - view.scroll_x, y,
-                        size, colors, view.selection_start(), view.selection_end(), tab_width)
-                }
+                text_draw_styled(font, line, line_start, spans, rect.x + gutter - view.scroll_x, y,
+                    size, colors, view.selection_start(), view.selection_end(), tab_width)
                 fold := buffer.folds.heading_at(line_start)
                 if fold >= 0 && buffer.folds.ranges[fold.to_usize()].closed {
                     indicator := " ..."
@@ -297,6 +299,10 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
         name = format("Commit [read-only] ", buffer.commit.oid.substr(0, 12))
         if buffer.commit.snapshot { name = format(name, " [saved snapshot]") }
         if buffer.recovery_note.len() > 0 { name = format(name, " [", buffer.recovery_note, "]") }
+    }
+    if buffer.diff.original.len() > 0 {
+        name = format(name, " [Diff, read-only]")
+        if buffer.diff.snapshot { name = format(name, " [saved snapshot]") }
     }
     position := format("Ln ", (buffer.lines.row(view.cursor) + 1).to_str(), " Col ", (grapheme_count(buffer.text, start, view.cursor) + 1).to_str())
     if buffer.text_scale.amount != 0 { name = format(name, " [", size.to_str(), "px]") }
@@ -497,6 +503,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
         }
         if ui.git.tick(editor, status_msg) { status_timer = 5000 }
         if ui.commit.tick(editor, status_msg) { status_timer = 5000 }
+        if ui.diff.tick(editor, status_msg) { status_timer = 5000 }
         {
             id := editor.nodes[editor.focused].view.buffer
             if editor.buffers[id].diret.refresh_needed { editor_diret_refresh(editor, id, status_msg); status_timer = 5000 }
@@ -618,7 +625,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     wheel_command = config.commands.keys.bindings[found.to_usize()].command.clone()
                     owner := format(node.session_id.to_str(), ":", buffer.session_id.to_str(), ":", key.to_str(), ":", mods.to_str(), ":", wheel_command)
                     mut count: I64 = 0; wheel_scroll_rows = 0
-                    if (context == "text" || context == "image-source" || context == "git-log" || context == "git-commit" || context == "diret" || context == "org") && (wheel_command == "scroll-up" || wheel_command == "scroll-down") {
+                    if buffer.terminal < 0 && context != "image" && (wheel_command == "scroll-up" || wheel_command == "scroll-down") {
                         if dy == 0 { wheel_steps.owner = ""; key = window_next_event(mods, action); continue }
                         size := buffer.text_scale.pixels(font_size.cast(I64)); slot := text_fonts.ensure(font_path, size)
                         content_h := text_line_height(text_fonts.slots[slot].text.font, size)
@@ -659,6 +666,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
             else if terminal < 0 && image_format(editor.buffers[current].filename).len() > 0 { context = "image-source" }
             else if editor.buffers[current].git.root.len() > 0 { context = "git-log" }
             else if editor.buffers[current].commit.root.len() > 0 { context = "git-commit" }
+            else if editor.buffers[current].diff.original.len() > 0 { context = "diff" }
             else if editor.buffers[current].diret.root.len() > 0 { context = "diret" }
             else if editor.buffers[current].org_mode() { context = "org" }
             if prompting { context = "minibuffer"; selected = false }
@@ -734,6 +742,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 } else if command == "cancel" {
                     if ui.git.process.is_some() { ui.git.fail(editor, "request cancelled", status_msg) }
                     if ui.commit.process.is_some() { ui.commit.fail(editor, "request cancelled", status_msg) }
+                    ui.diff.cancel()
                     if !prompt.browsing_sessions() {
                         editor.nodes[editor.focused].view.clear_mark()
                         editor.nodes[editor.focused].view.terminal_viewport.selection.clear()
@@ -773,6 +782,11 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                             }
                             status_timer = 4000
                         }
+                    } else if command == "accept" && prompt.choosing_diff() {
+                        original := prompt.accept_diff()
+                        if original.len() > 0 {
+                            newer := prompt.diff_newer.clone(); prompt.cancel(); ui.diff.open(editor, original, newer, status_msg)
+                        }
                     } else if command == "accept" {
                         status_msg = prompt.accept(editor)
                     } else {
@@ -781,6 +795,25 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                         else if exit_prompt.mini.active { exit_prompt.mini.key(mapped, command_mods.band(1) != 0) }
                         else { prompt.mini.key(mapped, command_mods.band(1) != 0); prompt.search_changed(editor) }
                     }
+                } else if command == "diff" {
+                    ref buffer: EditorBuffer = editor.buffers[current]
+                    mut filename := buffer.filename.clone()
+                    if buffer.diff.newer.len() > 0 { filename = buffer.diff.newer.clone() }
+                    mut directory := editor_dialog_directory(filename)
+                    if buffer.diret.root.len() > 0 { directory = buffer.diret.root.clone() }
+                    if buffer.git.root.len() > 0 { directory = buffer.git.root.clone() }
+                    if buffer.commit.root.len() > 0 { directory = buffer.commit.root.clone() }
+                    if terminal >= 0 { directory = terminals.slots[terminal.to_usize()].terminal.session.directory() }
+                    if !File.is_file(filename) { filename = "" }
+                    prompt.begin_diff(directory, filename)
+                } else if command == "diff-refresh" || command == "diff-hunk-next" || command == "diff-hunk-prev" || command == "diff-goto-source" || command == "diff-quit" {
+                    if editor.buffers[current].diff.original.len() == 0 { status_msg = "This command requires a diff buffer" }
+                    else if command == "diff-refresh" { ui.diff.refresh(editor, current, status_msg) }
+                    else if command == "diff-goto-source" { editor_diff_visit(editor, status_msg) }
+                    else if command == "diff-quit" {
+                        previous := editor.other_buffer(editor.focused)
+                        if previous == current { editor.new_draft() } else { editor.switch_buffer(previous) }
+                    } else { editor_diff_move(editor, command == "diff-hunk-next", status_msg) }
                 } else if command == "diret" {
                     mut directory := editor_dialog_directory(editor.buffers[current].filename)
                     if editor.buffers[current].diret.root.len() > 0 { directory = editor.buffers[current].diret.root.clone() }
@@ -1070,6 +1103,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
         if delete_frame {
             if ui.git.process.is_some() { ui.git.fail(editor, "request cancelled: frame closed", ui.status) }
             if ui.commit.process.is_some() { ui.commit.fail(editor, "request cancelled: frame closed", ui.status) }
+            ui.diff.cancel()
             frame_ui[frame_id].surface.close(); assert(editor.close_frame(frame_id))
             select_frame = editor.selected_frame.to_i64()
         }

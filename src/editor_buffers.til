@@ -5,8 +5,9 @@ import("minibuffer")
 import("editor_search")
 import("session_browser")
 import("editor_diret")
+import("editor_diff")
 
-BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine, Search, Sessions, SessionDetails, TabRename, TabSwitch, OtherFrame, Diret }
+BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine, Search, Sessions, SessionDetails, TabRename, TabSwitch, OtherFrame, Diret, DiffNew, DiffOriginal }
 
 editor_buffer_choices := func(editor: EditorState, preferred: USize) returns Vec(MinibufferChoice) {
     mut ids := Vec(USize).new()
@@ -30,6 +31,7 @@ editor_buffer_choices := func(editor: EditorState, preferred: USize) returns Vec
         }
         if buffer.git.root.len() > 0 { filename = format("[read-only Git status] ", session_display(buffer.git.root)) }
         if buffer.commit.root.len() > 0 { filename = format("[read-only commit] ", buffer.commit.oid, " ", session_display(buffer.commit.root)) }
+        if buffer.diff.original.len() > 0 { filename = format("[read-only diff] ", git_path_display(buffer.diff.original), " -> ", git_path_display(buffer.diff.newer)) }
         if buffer.diret.root.len() > 0 { filename = format("[read-only Diret] ", git_path_display(buffer.diret.root)) }
         choices.push(own MinibufferChoice(id = id, name = editor.buffer_name(id),
             marker = flags, detail = filename))
@@ -45,8 +47,36 @@ EditorBufferPrompt := struct {
     search := EditorSearch()
     sessions := SessionBrowser()
     diret_directory := ""
+    diff_directory := ""
+    diff_default := ""
+    diff_newer := ""
 
 namespace:
+    begin_diff := func(mut self: EditorBufferPrompt, directory: Str, current: Str) {
+        self.cancel(); self.diff_directory = directory.clone(); self.diff_newer = ""
+        self.diff_prompt(BufferPromptKind.DiffNew, "Diff new file", current)
+    }
+    diff_prompt := func(mut self: EditorBufferPrompt, kind: BufferPromptKind, label: Str, default_path: Str) {
+        self.kind = kind.clone(); self.diff_default = default_path.clone()
+        mut prompt := format(label, ": ")
+        if default_path.len() > 0 { prompt = format(label, " (default ", git_path_display(default_path), "): ") }
+        self.mini.begin(prompt, Vec(MinibufferChoice).new())
+        self.mini.help = format("Directory: ", git_path_display(self.diff_directory), "   RET accept   C-g cancel")
+    }
+    choosing_diff := func(self: EditorBufferPrompt) returns Bool { return self.kind.is(BufferPromptKind.DiffNew) || self.kind.is(BufferPromptKind.DiffOriginal) }
+    accept_diff := proc(mut self: EditorBufferPrompt) returns Str {
+        mut input := self.mini.input.clone(); if input.len() == 0 { input = self.diff_default.clone() }
+        mut message := ""
+        path := editor_diff_path(input, self.diff_directory, message)
+        if path.len() == 0 { self.mini.hint = message.clone(); return "" }
+        if self.kind.is(BufferPromptKind.DiffNew) {
+            self.diff_newer = path.clone(); self.diff_directory = editor_diff_directory(path)
+            mut backup := format(path, "~"); if !File.is_file(backup) { backup = "" }
+            self.diff_prompt(BufferPromptKind.DiffOriginal, "Diff original file", backup)
+            return ""
+        }
+        return path
+    }
     begin_diret := func(mut self: EditorBufferPrompt, directory: Str) {
         self.cancel(); self.kind = BufferPromptKind.Diret; self.diret_directory = directory.clone()
         self.mini.begin("Diret directory: ", Vec(MinibufferChoice).new())
