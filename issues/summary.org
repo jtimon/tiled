@@ -17,6 +17,7 @@
 *** [[./open/76.org][#76]] Add Emacs-style find-file with a completion-gated binding transition
 *** [[./open/77.org][#77]] Add reusable minibuffer completion with filesystem path support
 *** [[./open/78.org][#78]] Build a reusable diff tool, initially backed by external diff
+*** [[./open/79.org][#79]] Add foldable two-file diff buffers with themeable colors
 ** Low
 *** [[./open/11.org][#11]] Provide Vim-style editing through a configurable preset
 * Backends

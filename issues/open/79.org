@@ -1,6 +1,16 @@
 # priority: medium
 # category: features
-** FIXED #79 Add foldable two-file diff buffers with themeable colors
+** WIP #79 Add foldable two-file diff buffers with themeable colors
+
+*** Pending maintainer acceptance
+
+- [ ] Maintainer: manually run =M-x diff= on two files outside a Git repository.
+  Confirm that it asks for the new file first, that =n= / =p= move between two
+  hunks and Tab folds one independently, and that Enter visits the expected
+  source line. Check the green/red/gray backgrounds in your usual theme.
+
+Implementation and automated checks are complete. Close this issue after the
+maintainer confirms the manual check.
 
 *** Delivered
 
@@ -20,11 +30,11 @@ also runs the diff driver. Logs: =tmp/diff_mode_*.log=.
 *** First slice
 
 Add =M-x diff= to compare two ordinary files and display a read-only unified
-diff in a Tiled buffer. Use [[file:../open/78.org][#78's external diff runner and shared hunk representation]]
-and [[file:../open/73.org][#73's shared folding]] for Tab on individual hunks. Support hunk navigation,
+diff in a Tiled buffer. Use [[file:78.org][#78's external diff runner and shared hunk representation]]
+and [[file:73.org][#73's shared folding]] for Tab on individual hunks. Support hunk navigation,
 refresh and cancellation, and define how the comparison is restored with a
 workspace. Keep file labels and hunk headers distinct from the patch body.
-Make the patch rendering reusable by commit details and [[file:../open/25.org][inline Git status patches]].
+Make the patch rendering reusable by commit details and [[file:25.org][inline Git status patches]].
 
 *** Theme faces
 
@@ -38,7 +48,7 @@ and dark themes. Keep the original patch markers so color is not the only cue.
 Choose how theme overrides are represented within the current Til theme contract.
 Existing theme files should continue to load with sensible diff defaults when
 they do not specify overrides. Diff styling should be independent of keyword
-and error colors. See [[file:../open/61.org][#61 for the longer-term theme schema ownership plan]].
+and error colors. See [[file:61.org][#61 for the longer-term theme schema ownership plan]].
 
 Stock Emacs ships Diff mode and its =diff-added=, =diff-removed= and
 =diff-context= faces; Magit is a separately installed package. Use built-in
