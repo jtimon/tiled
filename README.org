@@ -7,6 +7,8 @@ Inspired by [[https://www.gnu.org/software/emacs/][Emacs]] and [[https://neovim.
 [[http://conkeror.org/][Conkeror]] (browsing), [[https://www.gnu.org/software/screen/][GNU Screen]] and [[https://github.com/tmux/tmux][tmux]] (persistent sessions),
 [[https://docs.xfce.org/apps/xfce4-terminal/start][xfce4-terminal]] and [[https://ghostty.org/][Ghostty]] (terminal UX), and [[https://github.com/anomalyco/opencode][OpenCode]] (agents).
 
+*Tiled is still in early development. Don't use it for everyday work yet—unless you know what you're doing™.*
+
 ** Getting started
 
 Uses installed Til with natural core/std imports (#413).
