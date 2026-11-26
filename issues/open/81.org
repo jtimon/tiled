@@ -23,6 +23,22 @@ reuse existing tools for PDF and additional output formats.
 - Export the current buffer, including unsaved edits and folded sections,
   without changing its text, undo history, or visibility.
 
+*** Export dispatcher
+
+Follow Emacs Org's =C-c C-e= (org-export-dispatch), then =l= for the LaTeX
+submenu. Start with =l l= (write a LaTeX file) and =l p= (build a PDF directly
+from Org). Show the available choices in the dispatcher. Add =l o= (build and
+open the PDF) and =l L= (show LaTeX in a buffer) as follow-ups.
+
+Emacs also offers scope and output toggles inside the dispatcher: =C-s=
+switches between buffer and subtree, =C-v= toggles visible-only export,
+and =C-b= toggles body-only output. Subtree export is a useful next option;
+the first slice defaults to the whole document, including folded sections.
+Emacs also has =C-a= for asynchronous export, =C-u C-c C-e= to repeat the
+last action, and separate publishing commands. These are references for
+later work. Verified against =org-keys.el=, =ox.el= and =ox-latex.el= in the
+local Emacs checkout.
+
 *** Acceptance
 
 Export a complete ordinary Org document with nested headings, paragraphs,
