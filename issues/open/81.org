@@ -1,29 +1,32 @@
 # priority: medium
 # category: features
-** OPEN #81 Export Org documents to LaTeX, PDF and HTML
+** OPEN #81 Translate whole Org documents to LaTeX and reuse export tools
 
-Add document export to Tiled's Org mode ([[file:74.org][#74]]), following
-Emacs Org's separate LaTeX and HTML exporters. Use the local Emacs references
-in =.inspirations/emacs/lisp/org/ox-latex.el= and =ox-html.el= to check behavior.
+Translate complete Org documents to standalone LaTeX (=.tex=) from Tiled's
+Org mode ([[file:74.org][#74]]). Use Emacs Org's LaTeX exporter as the reference
+for how document structure and ordinary Org text map to LaTeX. Initially,
+reuse existing tools for PDF and additional output formats.
 
 *** First useful slice
 
-- Export the outline, ordinary paragraphs, links and source blocks to HTML
-  and LaTeX. Offer PDF by compiling the LaTeX output with an installed TeX
-  toolchain. Report missing tools and compilation errors clearly; HTML export
-  does not require TeX.
-- Distinguish =#+begin_src latex= (display the LaTeX as source code) from
-  =#+begin_export latex= (pass raw LaTeX through to the LaTeX backend).
-  Apply the same backend distinction to HTML export blocks. Treat source blocks
-  as display content; Babel execution is outside this slice.
+- Generate a complete LaTeX document, starting with titles, nested headings,
+  paragraphs, lists, links, emphasis and source blocks. Escape ordinary Org
+  text for LaTeX. Raw LaTeX export blocks are one optional input feature;
+  a document should export without them.
+- Compile the generated =.tex= to PDF with an installed toolchain, following
+  Emacs Org's configurable LaTeX command (such as =latexmk=). Report missing
+  tools and compilation failures clearly.
+- For other formats, reuse existing converters from LaTeX where appropriate,
+  or delegate to an existing Org exporter. In particular, Emacs Org's HTML
+  backend reads Org directly. Check the local =ox-latex.el= and =ox-html.el=
+  references under =.inspirations/emacs/lisp/org/= when choosing the tool.
 - Export the current buffer, including unsaved edits and folded sections,
   without changing its text, undo history, or visibility.
 
 *** Acceptance
 
-Use a small Org fixture with nested headings, Unicode, a relative link, both
-kinds of LaTeX block, and an HTML export block. Check the rendered outline,
-escaping of ordinary text and source code, and backend-specific passthrough.
-Use Tiled's generated issue summary as a read-only cross-check for headings
-and links. Verify PDF output when TeX is available and a useful diagnostic
-when it is missing or fails.
+Export a complete ordinary Org document with nested headings, paragraphs,
+lists, Unicode, a relative link and a source block. Verify that the resulting
+=.tex= stands on its own and renders the full document when compiled to PDF.
+Also export Tiled's generated issue summary as a read-only check for headings
+and links. Check the diagnostic when the PDF tool is missing or fails.

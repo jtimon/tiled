@@ -83,7 +83,8 @@ are complete. Use the existing command/keymap/configuration and buffer/view APIs
 - Tasks and metadata: TODO states, tags, properties, timestamps, deadlines and
   scheduling.
 - Personal workflow: capture, refile, agenda views and clocking.
-- Document export to LaTeX, PDF and HTML: [[file:81.org][#81]].
+- Whole-document export to LaTeX, with PDF and other formats through existing
+  tools: [[file:81.org][#81]].
 - Tables and formulas, literate programming and Babel-style execution.
 
 These are roadmap topics, not prerequisites for the initial outline mode or a

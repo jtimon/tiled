@@ -19,7 +19,7 @@
 *** [[./open/78.org][#78]] Build a reusable diff tool, initially backed by external diff
 *** [[./open/79.org][#79]] Add foldable two-file diff buffers with themeable colors
 *** [[./open/80.org][#80]] Add tired-gui, a standalone Thunar-inspired file explorer
-*** [[./open/81.org][#81]] Export Org documents to LaTeX, PDF and HTML
+*** [[./open/81.org][#81]] Translate whole Org documents to LaTeX and reuse export tools
 ** Low
 *** [[./open/11.org][#11]] Provide Vim-style editing through a configurable preset
 * Backends
