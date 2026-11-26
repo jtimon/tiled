@@ -62,10 +62,11 @@ namespace:
         for key: Str in array(Str, "n", "Down", "C-n") { c.bind("diret", key, "diret-next", true) }
         for key: Str in array(Str, "p", "Up", "C-p") { c.bind("diret", key, "diret-previous", true) }
         c.bind("diret", "q", "diret-quit"); c.bind("diret", "Escape", "diret-quit")
-        for name: Str in array(Str, "diret-mark", "diret-unmark", "diret-unmark-all", "diret-copy", "diret-rename") { c.keys.declare(name) }
+        for name: Str in array(Str, "diret-mark", "diret-unmark", "diret-unmark-all", "diret-copy", "diret-rename", "diret-create-directory") { c.keys.declare(name) }
         c.bind("diret", "m", "diret-mark", true); c.bind("diret", "u", "diret-unmark", true)
         c.bind("diret", "S-u", "diret-unmark-all")
         c.bind("diret", "S-c", "diret-copy"); c.bind("diret", "S-r", "diret-rename")
+        c.bind("diret", "+", "diret-create-directory"); c.bind("diret", "S-=", "diret-create-directory")
         for name : Str in array(Str, "forward-word", "backward-word", "forward-paragraph", "backward-paragraph",
             "kill-line", "kill-word", "backward-kill-word", "kill-region", "yank", "yank-pop") { c.keys.declare(name) }
         c.bind("text", "C-Home", "beginning-of-buffer")

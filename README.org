@@ -73,7 +73,8 @@ Guillaume Vareille's tinyfiledialogs. See [[file:doc/file-dialogs.org][file dial
 =C-x d= or =M-x diret= opens [[file:doc/diret.org][Diret, directly inspired by Emacs' Dired]]:
 move between entries and press Enter to visit a file or directory; ^ goes to
 the parent, g refreshes and q returns to the previous buffer. Mark files with
-m/u, copy with C, and rename or move with R.
+m/u, copy with C, rename or move files and directories with R, and create
+directories with +.
 
 For a relocatable Linux installation, use
 =./make.til install --prefix="$HOME/.local/opt/tiled"= with a fresh application

@@ -42,7 +42,7 @@ namespace:
         heading := "Diret, directly inspired by Emacs' Dired."
         text.push_str(format(heading, "\nDirectory: ", git_path_display(data.root),
             "\nDefaults: RET visit   ^ parent   g refresh   n/p entries   q previous buffer\n",
-            "m/u mark/unmark   U clear marks   C copy   R rename/move\n\n"))
+            "m/u mark/unmark   U clear marks   C copy   R rename/move   + create directory\n\n"))
         data.spans.clear()
         data.spans.push(own TextSpan(start = 0, end = heading.len(), face = TextFace.Documentation))
         for i in 0..data.entries.len() {

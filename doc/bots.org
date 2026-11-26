@@ -6,6 +6,10 @@
   a consequential choice is genuinely unclear.
 - Keep changes focused, follow existing patterns, and fix causes rather than
   hiding errors. Read actual build/test failures before changing course.
+- Verify remembered behavior and keybindings against local reference checkouts
+  in =.inspirations/= first. For Emacs, use =.inspirations/emacs/lisp/= and
+  =.inspirations/emacs/doc/emacs/=. Use the web only when the local references
+  are missing or insufficient, and follow each checkout's instructions.
 - Preserve unrelated work. Commit completed, tested tasks automatically;
   the user handles pushes.
   Do not create branches/worktrees or rewrite history without being asked.

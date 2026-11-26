@@ -39,7 +39,7 @@ namespace:
         if name == "fold-toggle" || name == "fold-show" || name == "fold-hide" || name == "fold-show-all" || name == "fold-hide-all" || name == "fold-cycle-all" { return d.editor_host && (d.context == "git-log" || d.context == "git-commit" || d.context == "diff" || d.context == "org") }
         if name == "org-cycle" || name == "org-next-visible-heading" || name == "org-previous-visible-heading" || name == "outline-up-heading" || name == "org-open-at-point" { return d.editor_host && d.context == "org" }
         if d.editor_host && name == "diret" { return true }
-        for local: Str in array(Str, "diret-visit", "diret-up", "diret-refresh", "diret-next", "diret-previous", "diret-quit", "diret-mark", "diret-unmark", "diret-unmark-all", "diret-copy", "diret-rename") {
+        for local: Str in array(Str, "diret-visit", "diret-up", "diret-refresh", "diret-next", "diret-previous", "diret-quit", "diret-mark", "diret-unmark", "diret-unmark-all", "diret-copy", "diret-rename", "diret-create-directory") {
             if name == local { return d.editor_host && d.context == "diret" }
         }
         for tab : Str in array(Str, "new-tab", "close-tab", "next-tab", "previous-tab", "move-tab-left", "move-tab-right", "toggle-tabs", "show-tabs", "hide-tabs") {

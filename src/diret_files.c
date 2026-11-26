@@ -20,10 +20,11 @@
 
 #define DIRET_COPY_LIMIT (64 * 1024 * 1024)
 
-int32_t diret_regular(const char *path, int32_t copying, int64_t *bytes) {
+int32_t diret_source(const char *path, int32_t copying, int64_t *bytes, int32_t *directory) {
     struct stat st;
     if (lstat(path, &st) != 0) return errno;
-    if (!S_ISREG(st.st_mode)) return EINVAL;
+    *directory = S_ISDIR(st.st_mode) != 0;
+    if (!S_ISREG(st.st_mode) && (copying || !*directory)) return EINVAL;
     if (copying && (st.st_size < 0 || st.st_size > DIRET_COPY_LIMIT)) return EFBIG;
     *bytes = st.st_size;
     return 0;
@@ -35,10 +36,12 @@ int32_t diret_absent(const char *path) {
     return errno == ENOENT ? 0 : errno;
 }
 
-int32_t diret_rename_new(const char *source, const char *target) {
+int32_t diret_rename_new(const char *source, const char *target, int32_t directory) {
     int64_t bytes;
-    int32_t error = diret_regular(source, 0, &bytes);
+    int32_t actual;
+    int32_t error = diret_source(source, 0, &bytes, &actual);
     if (error) return error;
+    if (actual != directory) return EBUSY;
 #if defined(__linux__) && defined(SYS_renameat2)
     // Unlike rename(), the kernel rejects an existing target atomically.
     return syscall(SYS_renameat2, AT_FDCWD, source, AT_FDCWD, target, RENAME_NOREPLACE) == 0 ? 0 : errno;
@@ -101,12 +104,15 @@ done:
 #else
 // The current directory model uses POSIX-style canonical paths. Fail before
 // making changes on targets without the checked native operations.
-int32_t diret_regular(const char *path, int32_t copying, int64_t *bytes) {
-    (void)path; (void)copying; (void)bytes;
+int32_t diret_source(const char *path, int32_t copying, int64_t *bytes, int32_t *directory) {
+    (void)path; (void)copying; (void)bytes; (void)directory;
     return ENOSYS;
 }
 int32_t diret_absent(const char *path) { (void)path; return ENOSYS; }
-int32_t diret_rename_new(const char *source, const char *target) { (void)source; (void)target; return ENOSYS; }
+int32_t diret_rename_new(const char *source, const char *target, int32_t directory) {
+    (void)source; (void)target; (void)directory;
+    return ENOSYS;
+}
 int32_t diret_copy_new(const char *source, const char *target, int64_t expected_size) {
     (void)source; (void)target; (void)expected_size;
     return ENOSYS;
@@ -114,3 +120,14 @@ int32_t diret_copy_new(const char *source, const char *target, int64_t expected_
 #endif
 
 const char *diret_file_error(int32_t error) { return strerror(error); }
+
+#ifdef _WIN32
+#include <direct.h>
+#endif
+int32_t diret_mkdir_new(const char *path) {
+#ifdef _WIN32
+    return _mkdir(path) == 0 ? 0 : errno;
+#else
+    return mkdir(path, 0777) == 0 ? 0 : errno;
+#endif
+}

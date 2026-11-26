@@ -67,8 +67,13 @@ main := proc(args: ..Str) {
     assert(probe(app, pid, display, report, "source.txt").text == refreshed.text)
     // C-x C-f still opens the native picker from a directory buffer.
     chord(display, 120); chord(display, 102)
-    dialog := wait_window(app, pid, "Open file"); XSetInputFocus(display, dialog, 2, 0); XFlush(display); tap(display, 65307)
-    for _ in 0..100 { if find_window("Open file") == 0 { break }; sleep_ms(25) }
+    dialog := wait_window(app, pid, "Open file")
+    // GTK can register the title before its chooser accepts key input. Retry
+    // only while that exact window exists, so Escape cannot reach Tiled.
+    for _ in 0..25 {
+        if find_window("Open file") != dialog { break }
+        XSetInputFocus(display, dialog, 2, 0); XFlush(display); tap(display, 65307)
+    }
     require(app, pid, find_window("Open file") == 0, "cancelled picker remained open")
     XSetInputFocus(display, window, 2, 0); XFlush(display)
     assert(probe(app, pid, display, report, "source.txt").text == refreshed.text)
@@ -95,7 +100,15 @@ main := proc(args: ..Str) {
     restored := probe(again, next_pid, display, report, "source.txt")
     assert(restored.text == before_save.text && restored.point == before_save.point)
     tap(display, 65293); assert(probe(again, next_pid, display, report, "original").text == "original\n")
+    diret(display); probe(again, next_pid, display, report, "source.txt")
+    chord(display, 61, 65505); type_text(display, "new folder/sub")
+    made := probe(again, next_pid, display, report, "d new folder/")
+    assert(selected_line(made) == "d new folder/" && File.is_dir(format(root, "/new folder/sub")))
+    chord(display, 114, 65505); type_text(display, "renamed folder")
+    tree := probe(again, next_pid, display, report, "d renamed folder/")
+    assert(selected_line(tree) == "d renamed folder/" && File.is_dir(format(root, "/renamed folder/sub")))
+    assert(!File.exists(format(root, "/new folder")))
     close_app(again, next_pid, display, next_window); XCloseDisplay(display)
     assert(File.readfile(path) == "original\n")
-    println("PASS: real Diret C-x d/M-x, directory/parent navigation, Enter file visits, unsaved-buffer/undo preservation, refresh anchors, read-only keys, native picker, m/U/C/R and directory session restoration")
+    println("PASS: real Diret C-x d/M-x, navigation and file visits, undo, refresh, native picker, marks, copy, + mkdir, R file/directory rename, and session restoration")
 }

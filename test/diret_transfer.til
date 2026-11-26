@@ -36,7 +36,7 @@ main := proc() {
     assert(saved.error == "" && saved.version == 7 && saved.editor.buffers[listing].diret.marks.len() == 0 && !saved.editor.buffers[listing].text.contains("* a.txt"))
 
     mut prompt := EditorBufferPrompt(); prompt.begin_diret_transfer(editor, true, message)
-    assert(prompt.mini.active && prompt.mini.label.contains("2 marked files"))
+    assert(prompt.mini.active && prompt.mini.label.contains("2 marked entries"))
     prompt.mini.input = "target dir"
     File.writefile(format(child, "/a.txt"), "leave this alone") // Last source in raw-byte order.
     assert(prompt.accept(editor) == "" && prompt.mini.hint.contains("destination") && !File.exists(diret_join_path(child, raw)))
@@ -74,9 +74,58 @@ main := proc() {
     assert(!File.exists(renamed) && File.readfile(moved) == "saved first" && editor.buffers[0].filename == moved)
     assert(editor.buffers[target_id].text.contains("renamed.org") && !editor.buffers[listing].text.contains("renamed.org"))
     collision := format(child, "/a.txt")
-    assert(diret_copy_new(moved.c_str, collision.c_str, 11) != 0 && diret_rename_new(moved.c_str, collision.c_str) != 0)
+    assert(diret_copy_new(moved.c_str, collision.c_str, 11) != 0 && diret_rename_new(moved.c_str, collision.c_str, 0) != 0)
     assert(File.readfile(moved) == "saved first" && File.readfile(collision) == "saved first")
+
+    // Create a subtree from the listing; select its first new visible entry.
+    prompt.begin_diret_create_directory(editor.buffers[listing]); assert(prompt.mini.input == format(root, "/"))
+    prompt.mini.input = "blocked"; prompt.cancel_with_editor(editor)
+    assert(!File.exists(format(root, "/blocked")))
+    prompt.begin_diret_create_directory(editor.buffers[listing]); prompt.mini.input = "target dir/a.txt/no"
+    assert(prompt.accept(editor) == "" && prompt.mini.active && prompt.mini.hint.contains("Cannot create directory"))
+    prompt.mini.input = "dangling/"; assert(prompt.accept(editor) == "" && prompt.mini.hint.contains("Cannot create directory"))
+    prompt.mini.input = "new space/./ignored/../nested/"
+    assert(prompt.accept(editor).contains("Created directory") && !prompt.mini.active)
+    created := format(root, "/new space"); nested := format(created, "/nested")
+    assert(File.is_dir(nested) && !File.exists(format(created, "/ignored")))
+    row := editor.buffers[listing].diret.selected(editor.nodes[editor.focused].view.cursor)
+    assert(row >= 0 && editor.buffers[listing].diret.entries[row.to_usize()].name == "new space")
+    prompt.begin_diret_create_directory(editor.buffers[listing]); prompt.mini.input = "new space/nested"
+    assert(prompt.accept(editor) == "" && prompt.mini.hint.contains("Cannot create directory"))
+    editor.switch_buffer(target_id); prompt.mini.input = "wrong listing"
+    assert(prompt.accept(editor) == "" && prompt.mini.hint.contains("no longer current") && !File.exists(format(root, "/wrong listing")))
+    prompt.cancel_with_editor(editor)
+
+    // Rename and move a nonempty directory with hidden directory buffers and
+    // an edited file open. Their identities, marks, and undo stay intact.
+    nested_file := format(nested, "/inside.txt"); File.writefile(nested_file, "saved nested")
+    assert(editor_diret_open(editor, created, message)); created_id := current(editor)
+    editor_diret_mark(editor, "diret-mark", message)
+    assert(editor_diret_open(editor, nested, message)); nested_id := current(editor)
+    assert(editor_diret_visit(editor, message)); nested_file_id := current(editor)
+    editor.insert("unsaved "); nested_edits := editor.buffers[nested_file_id].undo.nodes.len()
+    editor.switch_buffer(listing); select_entry(editor, "new space")
+    move_tree := editor_diret_selection(editor, false, message)
+    assert(!editor_diret_transfer(editor, move_tree, "new space/nested", message) && message.contains("into itself"))
+    collision_id := editor.add_buffer(format(root, "/would collide/nested/inside.txt"), "draft")
+    assert(!editor_diret_transfer(editor, move_tree, "would collide", message) && message.contains("already visited"))
+    assert(editor.kill_buffer(collision_id))
+    editor_diret_mark(editor, "diret-mark", message); select_entry(editor, "new space")
+    assert(editor_diret_transfer(editor, move_tree, "renamed tree", message))
+    tree := format(root, "/renamed tree")
+    assert(!File.exists(created) && File.readfile(format(tree, "/nested/inside.txt")) == "saved nested")
+    assert(editor.buffers[listing].diret.marks.has("renamed tree") && !editor.buffers[listing].diret.marks.has("new space"))
+    assert(editor.buffers[created_id].diret.root == tree && editor.buffers[created_id].diret.marks.has("nested"))
+    assert(editor.buffers[nested_id].diret.root == format(tree, "/nested"))
+    renamed_selection := editor_diret_selection(editor, false, message)
+    assert(editor_diret_transfer(editor, renamed_selection, "target dir", message))
+    final_root := format(child, "/renamed tree")
+    assert(editor.buffers[created_id].diret.root == final_root && editor.buffers[target_id].text.contains("renamed tree/"))
+    assert(editor.buffers[nested_id].diret.root == format(final_root, "/nested"))
+    assert(editor.buffers[nested_file_id].filename == format(final_root, "/nested/inside.txt"))
+    assert(editor.buffers[nested_file_id].text == "unsaved saved nested" && editor.buffers[nested_file_id].undo.nodes.len() == nested_edits)
+    editor.switch_buffer(nested_file_id); assert(editor.undo_edit() && editor.buffers[nested_file_id].text == "saved nested")
     commands := EditorCommands.new(); key := commands.keys.sequence_binding("text", false, true, "C-x C-f")
     assert(key >= 0 && commands.keys.bindings[key.to_usize()].command == "open-file-dialog")
-    println("PASS: real Diret marks and snapshot behavior, literal batch copies, preflight collision and symlink/FIFO checks, cancellation, refresh, and rename with live buffer and undo preservation")
+    println("PASS: Diret marks/snapshots, literal copies, nested directory creation, file/tree moves, no overwrite, refreshed listings and unsaved buffer/undo preservation")
 }

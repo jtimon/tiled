@@ -4,11 +4,12 @@ import("editor_files")
 
 realpath_str := ext_proc(path: Str) returns Str {}
 link_c("diret_files.c")
-diret_regular := ext_proc(path: I8, shallow copying: I32, mut bytes: I64) returns shallow I32 {}
+diret_source := ext_proc(path: I8, shallow copying: I32, mut bytes: I64, mut directory: I32) returns shallow I32 {}
 diret_absent := ext_proc(path: I8) returns shallow I32 {}
 diret_copy_new := ext_proc(source: I8, target: I8, shallow expected_size: I64) returns shallow I32 {}
-diret_rename_new := ext_proc(source: I8, target: I8) returns shallow I32 {}
+diret_rename_new := ext_proc(source: I8, target: I8, shallow directory: I32) returns shallow I32 {}
 diret_file_error := ext_proc(shallow error: I32) returns ref I8 {}
+diret_mkdir_new := ext_proc(path: I8) returns shallow I32 {}
 
 editor_diret_publish := func(mut editor: EditorState, id: USize, own data: DiretData, renamed: Map(Str, Str) = Map(Str, Str).new()) {
     ref mut buffer: EditorBuffer = editor.buffers[id]
@@ -125,6 +126,80 @@ priv diret_path_error := proc(path: Str, error: I32) returns Str {
     ref detail: I8 = diret_file_error(error)
     return format(git_path_display(path), ": ", Str.from_c_str(detail))
 }
+priv diret_input_path := proc(root: Str, input: Str, mut message: Str) returns Str {
+    mut path := input.clone()
+    if path == "~" || path.starts_with("~/") {
+        home := get_env("HOME")
+        if home.len() == 0 { message = "HOME is unavailable"; return "" }
+        path = format(home, path.substr(1, path.len() - 1))
+    }
+    if path.len() == 0 || path.contains(Str.from_byte(0)) { message = "Enter a destination path"; return "" }
+    if !path.starts_with("/") && !(host_os() == "windows" && File.is_absolute(path)) { path = diret_join_path(root, path) }
+    return path
+}
+
+editor_diret_create_directory := proc(mut editor: EditorState, origin: I64, root: Str, input: Str, mut message: Str) returns Bool {
+    id := editor.nodes[editor.focused].view.buffer
+    if root.len() == 0 || editor.buffers[id].diret.root != root || editor.buffers[id].session_id != origin {
+        message = "The Diret listing is no longer current"; return false
+    }
+    mut path := diret_input_path(root, input, message)
+    if path.len() == 0 { return false }
+    mut parent := "/"
+    if host_os() == "windows" {
+        path = path.replace("\\", "/")
+        if !path.starts_with("/") { parent = path.substr(0, 3).clone(); path = path.substr(3, path.len() - 3).clone() }
+    }
+    // Expand dot components before any filesystem writes. In particular,
+    // `missing/../new` must not leave behind a directory named `missing`.
+    mut components := Vec(Str).new()
+    for part: Str in path.split("/") {
+        if part.len() == 0 || part == "." { continue }
+        if part == ".." { if components.len() > 0 { components.remove_at(components.len() - 1)! } }
+        else { components.push(own part.clone()) }
+    }
+    if components.len() == 0 { message = "Cannot create directory: the root already exists"; return false }
+
+    mut affected := ""; mut first := ""; mut failure := ""
+    for i in 0..components.len() {
+        ref part: Str = components[i]
+        mut next := diret_join_path(parent, part)
+        intermediate := i + 1 < components.len()
+        if intermediate && File.is_dir(next) { parent = next; continue }
+        if affected.len() == 0 {
+            // Refresh the real listing even when the input traverses a link.
+            resolved := realpath_str(parent)
+            if resolved.len() == 0 { message = format("Cannot resolve directory: ", git_path_display(parent)); return false }
+            parent = resolved; next = diret_join_path(parent, part)
+        }
+        error := diret_mkdir_new(next.c_str)
+        if error != 0 {
+            if intermediate && File.is_dir(next) { parent = next; continue }
+            failure = format("Cannot create directory: ", diret_path_error(next, error)); break
+        }
+        if affected.len() == 0 { affected = parent.clone(); first = part.clone() }
+        parent = next
+    }
+
+    message = failure.clone()
+    if failure.len() == 0 { message = format("Created directory: ", git_path_display(parent)) }
+    else if affected.len() > 0 { message = format(failure, "; created parents under ", git_path_display(affected)) }
+    if affected.len() > 0 {
+        for listing: USize in editor.live_buffers() {
+            if editor.buffers[listing].diret.root != affected { continue }
+            mut detail := ""
+            if !editor_diret_refresh(editor, listing, detail) { message = format(message, "; ", detail); continue }
+            if listing == id {
+                for entry: DiretEntry in editor.buffers[id].diret.entries {
+                    if entry.name != first { continue }
+                    ref mut view: EditorView = editor.nodes.get_mut(editor.focused)!.view
+                    view.cursor = entry.start.clone(); view.clear_mark(); break
+                }
+            }
+        }
+    }
+    return failure.len() == 0
+}
 DiretTransfer := struct {
     origin: I64 = 0
     root := ""
@@ -141,23 +216,40 @@ editor_diret_selection := func(editor: EditorState, copying: Bool, mut message: 
         selected := data.selected(view.cursor)
         if selected >= 0 && data.entries[selected.to_usize()].name != ".." { transfer.names.push(own data.entries[selected.to_usize()].name.clone()) }
     }
-    if transfer.names.len() == 0 { message = "Select a file or mark the files to operate on" }
+    if transfer.names.len() == 0 { message = "Select or mark entries to operate on" }
     return transfer
 }
-DiretTransferFile := struct { name := ""; source := ""; target := ""; bytes: I64 = 0 }
+DiretTransferFile := struct { name := ""; source := ""; target := ""; bytes: I64 = 0; directory: I32 = 0 }
+priv diret_path_matches := func(path: Str, base: Str, directory: I32) returns Bool {
+    return path == base || (directory != 0 && path.starts_with(format(base, "/")))
+}
+priv diret_rebased_path := func(path: Str, item: DiretTransferFile) returns Str {
+    return format(item.target, path.substr(item.source.len(), path.len() - item.source.len()))
+}
+priv editor_diret_rebase := func(mut editor: EditorState, item: DiretTransferFile, mut moved: Vec(USize)) {
+    for id: USize in editor.live_buffers() {
+        ref mut buffer: EditorBuffer = editor.buffers.get_mut(id)!
+        if diret_path_matches(buffer.filename, item.source, item.directory) {
+            buffer.filename = diret_rebased_path(buffer.filename, item)
+            buffer.syntax.select(buffer.filename)
+            if !buffer.org_mode() { buffer.update_lines() }
+            buffer.auto_revert_stamp = ""; buffer.auto_revert_path = ""
+            buffer.auto_revert_pending = false; buffer.auto_revert_note = ""
+        }
+        if item.directory != 0 && diret_path_matches(buffer.diret.root, item.source, item.directory) {
+            buffer.diret.root = diret_rebased_path(buffer.diret.root, item)
+            buffer.label = format("*Diret: ", git_path_display(buffer.diret.root), "*")
+            moved.push(own id.clone())
+        }
+    }
+}
 editor_diret_transfer := proc(mut editor: EditorState, transfer: DiretTransfer, input: Str, mut message: Str) returns Bool {
     id := editor.nodes[editor.focused].view.buffer
     if transfer.names.len() == 0 || editor.buffers[id].session_id != transfer.origin || editor.buffers[id].diret.root != transfer.root {
         message = "The Diret selection is no longer current"; return false
     }
-    mut destination := input.clone()
-    if destination == "~" || destination.starts_with("~/") {
-        home := get_env("HOME")
-        if home.len() == 0 { message = "HOME is unavailable"; return false }
-        destination = format(home, destination.substr(1, destination.len() - 1))
-    }
-    if destination.len() == 0 || destination.contains(Str.from_byte(0)) { message = "Enter a destination path"; return false }
-    if !File.is_absolute(destination) { destination = diret_join_path(transfer.root, destination) }
+    destination := diret_input_path(transfer.root, input, message)
+    if destination.len() == 0 { return false }
     directory := File.is_dir(destination)
     if !directory && (transfer.names.len() > 1 || destination.ends_with("/")) { message = "Choose an existing destination directory"; return false }
     slash := (destination.rfind("/") + 1).to_usize()
@@ -177,8 +269,16 @@ editor_diret_transfer := proc(mut editor: EditorState, transfer: DiretTransfer, 
         if name == ".." || name == "." || name.contains("/") || name.contains(Str.from_byte(0)) { message = "Invalid Diret entry"; return false }
         source := diret_join_path(transfer.root, name)
         mut target := diret_join_path(parent, name); if !directory { target = diret_join_path(parent, basename) }
-        mut bytes: I64 = 0; checked := diret_regular(source.c_str, copying, bytes)
-        if checked != 0 { message = format("Cannot use source (regular files only): ", diret_path_error(source, checked)); return false }
+        mut bytes: I64 = 0; mut tree: I32 = 0
+        checked := diret_source(source.c_str, copying, bytes, tree)
+        if checked != 0 {
+            mut label := "Cannot rename source (regular files and directories only): "
+            if transfer.copying { label = "Cannot copy source (regular files only): " }
+            message = format(label, diret_path_error(source, checked)); return false
+        }
+        if tree != 0 && diret_path_matches(parent, source, tree) {
+            message = "Cannot move a directory into itself"; return false
+        }
         if transfer.copying {
             total = total + bytes
             if total > 67108864 { message = "Copy selection exceeds 64 MiB"; return false }
@@ -186,33 +286,30 @@ editor_diret_transfer := proc(mut editor: EditorState, transfer: DiretTransfer, 
         absent := diret_absent(target.c_str)
         if absent != 0 { message = format("Cannot create destination: ", diret_path_error(target, absent)); return false }
         for open_id: USize in editor.live_buffers() {
-            if editor.buffers[open_id].filename == target { message = format("Destination is already visited: ", git_path_display(target)); return false }
+            ref open: EditorBuffer = editor.buffers[open_id]
+            if diret_path_matches(open.filename, target, tree) || (tree != 0 && diret_path_matches(open.diret.root, target, tree)) {
+                message = format("Destination is already visited: ", git_path_display(target)); return false
+            }
         }
-        plan.push(own DiretTransferFile(name = name.clone(), source = source, target = target, bytes = bytes))
+        plan.push(own DiretTransferFile(name = name.clone(), source = source, target = target, bytes = bytes, directory = tree))
     }
 
-    mut done: I64 = 0; mut failure := ""; mut renamed := Map(Str, Str).new()
+    mut done: I64 = 0; mut failure := ""; mut renamed := Map(Str, Str).new(); mut moved := Vec(USize).new()
     for item: DiretTransferFile in plan {
         mut error: I32 = 0
         if transfer.copying { error = diret_copy_new(item.source.c_str, item.target.c_str, item.bytes) }
-        else { error = diret_rename_new(item.source.c_str, item.target.c_str) }
+        else { error = diret_rename_new(item.source.c_str, item.target.c_str, item.directory) }
         if error != 0 { failure = diret_path_error(item.target, error); break }
         done++
         if !transfer.copying {
             if parent == transfer.root { renamed.set(item.name, own basename.clone()) }
-            for open_id: USize in editor.live_buffers() {
-                ref mut buffer: EditorBuffer = editor.buffers.get_mut(open_id)!
-                if buffer.filename != item.source { continue }
-                buffer.filename = item.target.clone(); buffer.syntax.select(buffer.filename)
-                if !buffer.org_mode() { buffer.update_lines() }
-                buffer.auto_revert_stamp = ""; buffer.auto_revert_path = ""
-                buffer.auto_revert_pending = false; buffer.auto_revert_note = ""
-            }
+            editor_diret_rebase(editor, item, moved)
         }
     }
     if done == 0 { message = format("Diret: ", failure); return false }
     mut action := "Renamed"; if transfer.copying { action = "Copied" }
-    message = format(action, " ", done.to_str(), " file(s)")
+    mut noun := " file(s)"; if !transfer.copying { noun = " item(s)" }
+    message = format(action, " ", done.to_str(), noun)
     if failure.len() > 0 { message = format(message, "; stopped: ", failure) }
     for listing: USize in editor.live_buffers() {
         root := editor.buffers[listing].diret.root.clone()
@@ -220,6 +317,10 @@ editor_diret_transfer := proc(mut editor: EditorState, transfer: DiretTransfer, 
         if root == transfer.root { ok = editor_diret_refresh(editor, listing, detail, renamed) }
         else if root == parent { ok = editor_diret_refresh(editor, listing, detail) }
         if !ok { message = format(message, "; ", detail) }
+    }
+    for listing: USize in moved {
+        mut detail := ""
+        if !editor_diret_refresh(editor, listing, detail) { message = format(message, "; ", detail) }
     }
     return true // A partial batch must close the prompt; do not retry old names.
 }

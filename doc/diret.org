@@ -30,7 +30,8 @@ Each view retains its own cursor/scroll state.
 | m / u | diret-mark / diret-unmark | Mark / unmark the entry and advance |
 | U | diret-unmark-all | Clear all marks in this listing |
 | C | diret-copy | Copy marked files, or the file at point |
-| R | diret-rename | Rename/move marked files, or the file at point |
+| R | diret-rename | Rename/move marked entries, or the entry at point |
+| + | diret-create-directory | Create a directory and any missing parents |
 
 The first child is selected when a new listing opens; an empty directory selects
 =../=. Enter follows directory symlinks. File visits reuse an already-open buffer,
@@ -48,26 +49,35 @@ tiled_bind("global", "C-x d", "diret")
 tiled_bind("diret", "g", "diret-refresh")
 #+end_src
 
-** Marked files, copying and moving
+** Creating directories
+
+=+= opens =Create directory:= with the listed directory as the editable path.
+Relative names resolve from the listing. Enter creates the directory and any
+missing parents; an existing destination is an error, and C-g cancels. Diret
+refreshes the affected listing and selects the first newly created directory
+when it is visible in the current listing.
+
+** Marking, copying and moving
 
 Like Dired, Diret shows marks as =*= and uses marked entries in preference to
 the entry at point. Marks are shared by all views of the listing and survive
 refresh by raw entry name. They are not saved in workspaces. The parent entry
 cannot be marked. =C= and =R= open an editable destination path starting in the
-listed directory. A single file can use a new name or an existing directory;
-multiple files require an existing directory. C-g cancels the prompt.
+listed directory. A single entry can use a new name or an existing directory;
+multiple entries require an existing directory. C-g cancels the prompt.
 
-The first transfer slice handles regular files. Copy reads saved bytes, not
-unsaved editor text. Rename/move updates any live source buffer's filename and
-keeps its unsaved edits and undo history. An in-directory rename also follows
-the entry and its mark. Affected visible or hidden directory buffers refresh.
+Copy handles regular files and reads their saved bytes. Rename/move handles
+regular files and directory trees. Open file buffers and Diret listings inside
+a moved tree follow the new path, keeping their unsaved edits, undo history,
+and listing marks. An in-directory rename also follows the entry and its mark.
+Affected visible or hidden directory buffers refresh.
 
 Existing destinations (including dangling symlinks and live buffers for absent
 paths) are protected. The batch is preflighted; if an operation subsequently
 fails, Diret stops and reports which portion completed. Completed operations
 are filesystem changes, not editor undo. Copies are synchronous and bounded to
 64 MiB per batch; moves use the filesystem rename and report cross-filesystem
-errors. Transfer behavior is verified on Linux. Directory and symlink
+errors. Transfer behavior is verified on Linux. Directory copies, symlink
 transfers, overwrites, deletion and editable listings are future work.
 
 ** Identity, refresh and restoration
@@ -107,6 +117,7 @@ hidden files, directory/broken links, FIFO rejection, existing unsaved buffers,
 read-only core/guest APIs, distinct live/hidden view anchors, prompt rollback,
 failed refresh and checkpoint round trips. The Xvfb driver checks real C-x d/
 M-x dispatch, Enter directory/file visits, parent/entry navigation, return/undo
-preservation, refresh, native-picker cancellation, marking/copy/rename keys and session restoration using
+preservation, refresh, native-picker cancellation, marking/copy/rename keys,
+directory creation and session restoration using
 private configuration. =test/install_gui.til= also runs that driver against the
 relocated application after removing its private build/compiler/SDK inputs.
