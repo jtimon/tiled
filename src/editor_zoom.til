@@ -9,6 +9,7 @@ editor_zoom_context := func(editor: EditorState, index: USize) returns Str {
     if buffer.commit.root.len() > 0 { return "git-commit" }
     if buffer.diff.original.len() > 0 { return "diff" }
     if buffer.diret.root.len() > 0 { return "diret" }
+    if buffer.pdf { return "pdf" }
     if view.image.showing(buffer.filename) { return "image" }
     if image_format(buffer.filename).len() > 0 { return "image-source" }
     if buffer.org_mode() { return "org" }
@@ -33,7 +34,7 @@ editor_zoom := func(mut editor: EditorState, command: Str, base: I32, mut messag
     ref mut view : EditorView = node.view
     ref mut buffer : EditorBuffer = editor.buffers.get_mut(view.buffer)!
     if buffer.terminal >= 0 { message = "Zoom requires a text or image view"; return true }
-    if view.image.showing(buffer.filename) {
+    if buffer.pdf || view.image.showing(buffer.filename) {
         old := view.image.scale
         if direction == 0 { view.image.fit = false; view.image.scale = 1.0; view.image.x = 0.0; view.image.y = 0.0 }
         else {

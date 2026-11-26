@@ -25,6 +25,7 @@ editor_buffer_choices := func(editor: EditorState, preferred: USize) returns Vec
         else { flags = format(flags, "  ") }
         mut filename := buffer.filename.clone()
         if filename.len() == 0 { filename = "[no file]" }
+        if buffer.pdf { filename = format("[read-only PDF] ", git_path_display(buffer.filename)) }
         if buffer.terminal >= 0 {
             filename = "[terminal running]"
             if !buffer.terminal_running { filename = format("[terminal exited ", buffer.terminal_status.to_str(), "]") }

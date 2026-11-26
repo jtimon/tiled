@@ -1,0 +1,57 @@
+mode gui
+import("pdf_fixture")
+import("terminal_gui_helpers")
+import("config_helpers")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(95) }
+ctrl := proc(display: Dynamic, key: UPtr) { send(display, 65507, 1); tap(display, key); send(display, 65507, 0); sleep_ms(85) }
+pixel := proc(display: Dynamic, window: UPtr, x: I32, y: I32) returns UPtr {
+    ref image: Dynamic = XGetImage(display, window, x, y, 1, 1, 0xFFFFFF, 2)
+    assert(!is_null(image)); color := XGetPixel(image, 0, 0).band(0xFFFFFF)
+    XDestroyImage(image); return color
+}
+check := proc(app: Cmd, pid: I64, display: Dynamic, window: UPtr, x: I32, expected: UPtr) {
+    for _ in 0..180 {
+        if pixel(display, window, x, 250) == expected { return }
+        if app.poll() { break }; sleep_ms(50)
+    }
+    require(app, pid, false, "PDF page pixels did not appear")
+}
+launch := proc(home: Str, args: ..Str) returns Cmd {
+    app := Cmd.new(format(get_cwd_str(), "/bin/tiled"), ..args)
+    app.cwd(home).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "/usr/bin:/bin")
+    app.stdout_to(format(get_cwd_str(), "/tmp/terminal-gui-app.log")).stderr_to_stdout(); return app
+}
+main := proc(args: ..Str) {
+    root := get_cwd_str(); home := format(root, "/tmp/pdf-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+    file := format(home, "/pages.pdf"); original := pdf_fixture(); File.writefile(file, original)
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    File.writefile(format(home, "/.config/tiled/init.til"), format("mode lib\ninit := proc() { mut c := tiled_options(); c.tile_left = false; c.width = 960; c.height = 640; c.font_size = 20; c.font_path = ", fixture_quote(query.out()), "; c.session.name = \"pdf\"; tiled_configure(c) }\n"))
+    if args.len() > 0 {
+        path := args[0].clone(); start := (path.rfind("/") + 1).to_usize()
+        exported := launch(home, "--no-session", path); exported_pid := exported.start()
+        exported_window := wait_window(exported, exported_pid, format("Tiled - ", path.substr(start, path.len() - start)))
+        name := get_env("DISPLAY"); ref exported_display: Dynamic = XOpenDisplay(name.c_str)
+        check(exported, exported_pid, exported_display, exported_window, 480, 0xffffff)
+        close_app(exported, exported_pid, exported_display, exported_window); XCloseDisplay(exported_display)
+        println("PASS: exported PDF opens and renders inside Tiled: ", path)
+        return
+    }
+    app := launch(home, file); pid := app.start(); window := wait_window(app, pid, "Tiled - pages.pdf")
+    display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str)
+    XSetInputFocus(display, window, 2, 0); XFlush(display)
+    check(app, pid, display, window, 480, 0xff0000)
+    tap(display, 110); check(app, pid, display, window, 480, 0x0000ff)
+    ctrl(display, 120); tap(display, 51) // Split the PDF without opening a second buffer.
+    check(app, pid, display, window, 240, 0x0000ff); check(app, pid, display, window, 720, 0x0000ff)
+    tap(display, 112)
+    // Split keeps the original pane focused; only that page should change.
+    check(app, pid, display, window, 240, 0xff0000); check(app, pid, display, window, 720, 0x0000ff)
+    ctrl(display, 120); ctrl(display, 115); assert(File.readfile(file) == original)
+    close_app(app, pid, display, window)
+    restored := launch(home); next_pid := restored.start(); next_window := wait_window(restored, next_pid, "Tiled - pages.pdf")
+    check(restored, next_pid, display, next_window, 240, 0xff0000); check(restored, next_pid, display, next_window, 720, 0x0000ff)
+    close_app(restored, next_pid, display, next_window); XCloseDisplay(display)
+    assert(File.readfile(file) == original)
+    println("PASS: PDF renders inside Tiled, next/previous pages, independent split panes, untouched disk bytes and restored page positions")
+}

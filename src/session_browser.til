@@ -108,6 +108,7 @@ namespace:
             for b : EditorBuffer in saved.editor.buffers {
                 mut flags := "text"
                 if b.filename.len() == 0 { flags = "draft" }
+                if b.pdf { flags = "PDF; read-only file reference" }
                 if b.restored_terminal { flags = "terminal output; NOT attached" }
                 if b.dirty { flags = format(flags, "; modified") }
                 mut location := b.filename.clone()

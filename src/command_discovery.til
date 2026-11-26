@@ -40,7 +40,8 @@ namespace:
         if context == "isearch" { return name == "isearch-forward" || name == "isearch-backward" || name == "accept" || command_key(name) != 0 }
         if context == "sessions" { return name == "list-sessions" || name == "refresh-sessions" || name == "accept" || command_key(name) != 0 }
         if context == "minibuffer" { return name == "accept" || command_key(name) != 0 }
-        if zoom_direction(name) != 2 { return d.editor_host && (context == "text" || context == "image-source" || context == "image" || context == "git-log" || context == "git-commit" || context == "diff" || context == "diret" || context == "org") }
+        if zoom_direction(name) != 2 { return d.editor_host && (context == "text" || context == "image-source" || context == "image" || context == "pdf" || context == "git-log" || context == "git-commit" || context == "diff" || context == "diret" || context == "org") }
+        if name == "pdf-next-page" || name == "pdf-previous-page" || name == "pdf-refresh" { return d.editor_host && context == "pdf" }
         if d.editor_host && (name == "git-status" || name == "git-log") { return true }
         if name == "git-refresh" || name == "git-next" || name == "git-previous" || name == "git-quit" || name == "git-visit" || name == "git-visit-file" { return d.editor_host && context == "git-log" }
         if name == "git-commit-refresh" || name == "git-commit-next" || name == "git-commit-previous" || name == "git-commit-quit" || name == "git-commit-visit-file" { return d.editor_host && context == "git-commit" }
@@ -56,8 +57,8 @@ namespace:
             if name == tab { return true }
         }
         if name == "session-save" || name == "reload-config" { return true }
-        if context != "image" && name == "copy" { return true }
-        if context != "image" && context != "git-log" && context != "git-commit" && context != "diff" && context != "diret" && name == "paste" { return true }
+        if context != "image" && context != "pdf" && name == "copy" { return true }
+        if context != "image" && context != "pdf" && context != "git-log" && context != "git-commit" && context != "diff" && context != "diret" && name == "paste" { return true }
         if d.editor_host {
             for frame : Str in array(Str, "switch-to-buffer-other-frame", "make-frame-command", "delete-frame", "other-frame") { if frame == name { return true } }
             for tab : Str in array(Str, "tab-bar-mode", "tab-new", "tab-close", "tab-next", "tab-previous", "tab-duplicate", "tab-close-other", "tab-recent", "tab-last", "tab-rename", "tab-switch", "new-draft") { if tab == name { return true } }
@@ -74,6 +75,7 @@ namespace:
         if context == "image" {
             return name.starts_with("image-") || name == "save-buffer" || name == "auto-revert-mode"
         }
+        if context == "pdf" { return name.starts_with("image-") && name != "image-text-mode" && name != "image-toggle-display" }
         if context == "git-log" || context == "git-commit" || context == "diff" || context == "diret" {
             for read: Str in array(Str, "set-mark", "left", "right", "up", "down", "home", "end", "beginning-of-buffer", "end-of-buffer", "select-all", "goto-line", "forward-word", "backward-word", "forward-paragraph", "backward-paragraph", "isearch-forward", "isearch-backward", "scroll-up", "scroll-down") { if name == read { return true } }
             return false

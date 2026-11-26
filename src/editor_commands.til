@@ -95,6 +95,10 @@ namespace:
         c.bind("image", "Down", "image-pan-down", true)
         c.bind("image", "C-g", "cancel")
         c.bind("image", "Escape", "cancel")
+        for name: Str in array(Str, "pdf-next-page", "pdf-previous-page", "pdf-refresh") { c.keys.declare(name) }
+        for key: Str in array(Str, "n", "PageDown", "Space") { c.bind("pdf", key, "pdf-next-page", true) }
+        for key: Str in array(Str, "p", "PageUp", "Backspace") { c.bind("pdf", key, "pdf-previous-page", true) }
+        c.bind("pdf", "g", "pdf-refresh")
         c.bind("sessions", "F5", "refresh-sessions")
         c.bind("sessions", "F6", "list-sessions")
         for name : Str in array(Str, "quit", "save-buffer", "session-save", "open-file-dialog", "switch-buffer", "list-buffers", "kill-buffer", "new-terminal",

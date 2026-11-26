@@ -25,7 +25,7 @@ namespace:
         for index : USize in editor.visible_views() {
             ref view : EditorView = editor.nodes[index].view
             ref buffer : EditorBuffer = editor.buffers[view.buffer]
-            if buffer.terminal >= 0 || view.image.showing(buffer.filename) { continue }
+            if buffer.terminal >= 0 || buffer.pdf || view.image.showing(buffer.filename) { continue }
             pixels := buffer.text_scale.pixels(size.cast(I64))
             found := fonts.documents.index(pixels)
             if found >= 0 {

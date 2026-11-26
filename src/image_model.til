@@ -1,5 +1,14 @@
 mode lib
 
+PDF_MAX_PAGES: I64 = 1000000
+
+pdf_filename := func(path: Str) returns Bool {
+    n := path.len()
+    if n < 4 || path.get(n - 4) != '.' { return false }
+    return (path.get(n - 3) == 'p' || path.get(n - 3) == 'P') &&
+        (path.get(n - 2) == 'd' || path.get(n - 2) == 'D') && (path.get(n - 1) == 'f' || path.get(n - 1) == 'F')
+}
+
 // Presentation belongs to each view; bytes continue to belong to the buffer.
 image_format := func(path: Str) returns Str {
     for suffix : Str in array(Str, "svg", "png", "bmp", "jpg", "jpeg", "gif", "webp") {

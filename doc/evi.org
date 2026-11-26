@@ -3,10 +3,9 @@
 Evi (Emacs Vi Inspired) is Tiled's opt-in vi/Vim/Neovim-style editing profile,
 named in the tradition of Emacs's Evil. Emacs-style interaction is the default.
 
-In =init.til=, switch the import from =emacs_defaults= to =vim_defaults= and
-keep the call to =apply_editor_defaults()=. The current =vim_defaults.til=
-helper enables Evi; if you have an older local copy, set
-=config.evi_mode = true= in =init= before calling =tiled_configure(config)=.
+In =init.til=, uncomment =config.evi_mode = true= (or add it in =init= before
+calling =tiled_configure(config)= if using an older template). The current
+=vim_defaults.til= helper also enables Evi via =apply_editor_defaults()=.
 Apply the change with =M-x reload-config=. The mode line shows =[NORMAL]=,
 =[INSERT]= or =[VISUAL]= for the current text pane.
 

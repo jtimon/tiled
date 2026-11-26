@@ -108,7 +108,7 @@ runtime/SDK and separate host configuration. See [[file:doc/install.org][install
 - [[file:doc/themes-and-file-modes.org][Compatible themes, file modes and initial Til highlighting]]
 - [[file:doc/editing.org][Word/paragraph movement, line/word kills and shared kill-ring yank/pop]]
 - [[file:doc/unicode.org][Unicode input, grapheme editing and rendering]]
-- [[file:doc/images.org][Image/SVG buffers, source views and generated-chart refresh]]
+- [[file:doc/images.org][Image and PDF buffers, source views and generated-chart refresh]]
 - [[file:doc/zoom.org][Emacs-style text/image zoom and Ctrl-wheel controls]]
 - [[file:doc/scrolling.org][Text wheel scrolling and optional proportional scroll bars]]
 - [[file:doc/git.org][Magit-style Git status and short log]]

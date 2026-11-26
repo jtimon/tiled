@@ -7,7 +7,7 @@ realpath_str := ext_proc(path: Str) returns Str {}
 priv editor_file_buffer := func(editor: EditorState, path: Str) returns I64 {
     for id: USize in editor.live_buffers() {
         ref buffer: EditorBuffer = editor.buffers[id]
-        if !buffer.readonly() && buffer.terminal < 0 && buffer.filename == path { return id.to_i64() }
+        if (!buffer.readonly() || buffer.pdf) && buffer.terminal < 0 && buffer.filename == path { return id.to_i64() }
     }
     return -1
 }
@@ -20,6 +20,11 @@ editor_visit_file := proc(mut editor: EditorState, path: Str, mut message: Str) 
     existing = editor_file_buffer(editor, resolved)
     if existing >= 0 { editor.switch_buffer(existing.to_usize()); message = "Selected existing file buffer"; return true }
     mut error: I32 = 0; stamp := editor_revert_stamp(resolved, error)
+    if error == 0 && (pdf_filename(path) || pdf_filename(resolved)) {
+        id := editor.add_buffer(resolved, "")
+        { ref mut buffer: EditorBuffer = editor.buffers.get_mut(id)!; buffer.pdf = true }
+        editor.switch_buffer(id); message = format("Opened PDF ", git_path_display(path)); return true
+    }
     mut text := ""; if error == 0 { text = editor_revert_read(resolved, stamp, error) }
     if error != 0 { message = format("Cannot open file (error ", error.to_str(), "): ", git_path_display(path)); return false }
     editor.show_buffer(resolved, text); message = format("Opened ", git_path_display(path)); return true

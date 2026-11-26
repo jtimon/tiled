@@ -3,6 +3,8 @@ import("editor_model")
 import("text_view")
 import("image_svg")
 import("window_input")
+import("editor_autorevert")
+import("pdf_job")
 
 image_source_visible := func(editor: EditorState, id: USize) returns Bool {
     for index : USize in editor.visible_views() {
@@ -50,10 +52,45 @@ namespace:
     }
 }
 
-// One GPU resource per live buffer, shared by all its independently positioned
-// views. This pool is never part of clonable editor/session/layout state.
+// PDF pages belong to visible panes so a split can show two different pages.
+PdfPane := struct {
+    node: I64 = 0; owner: I64 = 0; revision: I64 = -1; page: I64 = 0
+    path := ""
+    raster := ImageAsset()
+    job := PdfJob()
+namespace:
+    clone := func(_pane: PdfPane) returns PdfPane { panic("PDF pane owners cannot be cloned") }
+    close := proc(mut pane: PdfPane) {
+        pane.job.cancel(); pane.raster.close()
+        pane.node = 0; pane.owner = 0; pane.revision = -1; pane.page = 0; pane.path = ""
+        pane.raster.note = ""; pane.job.png = ""; pane.job.pages = 0
+    }
+    sync := proc(mut pane: PdfPane, node: I64, buffer: EditorBuffer, mut view: EditorView, mut svg: SvgBackend, now: I64) {
+        if pane.node != node || pane.owner != buffer.session_id || pane.revision != buffer.text_revision || pane.path != buffer.filename {
+            pane.close(); pane.node = node.clone(); pane.owner = buffer.session_id
+            pane.revision = buffer.text_revision; pane.path = buffer.filename.clone()
+        }
+        if pane.page != view.pdf_page {
+            pane.job.cancel(); pane.raster.close()
+            pane.page = view.pdf_page; pane.raster.note = "Rendering PDF page..."
+            mut error: I32 = 0
+            editor_revert_stamp(pane.path, error)
+            if error != 0 { pane.raster.note = "PDF file is not an available regular file"; return }
+            pane.job.start(pane.path, pane.page, pane.job.pages)
+        } else if pane.job.process.is_none() { return }
+        if !pane.job.poll() { return }
+        if pane.job.error.len() > 0 { pane.raster.note = pane.job.error.clone(); return }
+        pane.page = pane.job.page; view.pdf_page = pane.page
+        pane.raster.decode(svg, "png", pane.job.png, now)
+        pane.raster.attempted = ""; pane.job.png = ""
+    }
+}
+
+// Image buffers share a texture; visible PDF panes each own their page raster.
+// These pools are never part of clonable editor/session/layout state.
 EditorImages := struct {
     assets := Vec(ImageAsset).new()
+    pdf_panes := Vec(PdfPane).new()
     svg := SvgBackend()
 namespace:
     visible := func(_images: EditorImages, editor: EditorState, id: USize) returns Bool {
@@ -69,7 +106,7 @@ namespace:
             ref mut asset : ImageAsset = images.assets[id]
             ref mut buffer : EditorBuffer = editor.buffers[id]
             format := image_format(buffer.filename)
-            if !buffer.alive || buffer.terminal >= 0 || format.len() == 0 {
+            if !buffer.alive || buffer.terminal >= 0 || buffer.pdf || format.len() == 0 {
                 asset.close(); asset.owner = 0; asset.attempted = ""; asset.attempted_at = -1; asset.note = ""
                 continue
             }
@@ -82,18 +119,49 @@ namespace:
             if asset.attempted_at >= 0 && asset.attempted == buffer.text && (asset.note.len() == 0 || now - asset.attempted_at < 5000) { continue }
             asset.decode(images.svg, format, buffer.text, now)
         }
+        mut shown := Set(USize).new()
+        for index: USize in editor.visible_views() {
+            ref mut node: EditorNode = editor.nodes.get_mut(index)!
+            ref buffer: EditorBuffer = editor.buffers[node.view.buffer]
+            if !buffer.pdf { continue }
+            while images.pdf_panes.len() <= index { images.pdf_panes.push(own PdfPane()) }
+            ref mut pane: PdfPane = images.pdf_panes.get_mut(index)!
+            pane.sync(node.session_id, buffer, node.view, images.svg, now)
+            shown.add(own index.clone())
+        }
+        for i in 0..images.pdf_panes.len() {
+            if !shown.has(i) && images.pdf_panes[i].owner != 0 { images.pdf_panes.get_mut(i)!.close() }
+        }
     }
     close := proc(mut images: EditorImages) {
         for i in 0..images.assets.len() { ref mut asset : ImageAsset = images.assets[i]; asset.close() }
+        for i in 0..images.pdf_panes.len() { images.pdf_panes.get_mut(i)!.close() }
     }
     command := func(mut images: EditorImages, mut editor: EditorState, command: Str, mut message: Str) returns Bool {
+        if command == "pdf-next-page" || command == "pdf-previous-page" || command == "pdf-refresh" {
+            index := editor.focused
+            ref mut view: EditorView = editor.nodes.get_mut(index)!.view
+            ref mut buffer: EditorBuffer = editor.buffers.get_mut(view.buffer)!
+            if !buffer.pdf { message = "This command requires a PDF buffer"; return true }
+            if command == "pdf-refresh" { buffer.text_revision++; message = "Reloading PDF"; return true }
+            if index >= images.pdf_panes.len() || images.pdf_panes[index].owner != buffer.session_id || images.pdf_panes[index].job.pages == 0 {
+                message = "PDF page count is unavailable; g retries"; return true
+            }
+            pages := images.pdf_panes[index].job.pages
+            if command == "pdf-next-page" && view.pdf_page < pages { view.pdf_page++ }
+            else if command == "pdf-previous-page" && view.pdf_page > 1 { view.pdf_page-- }
+            else { message = "No further PDF page"; return true }
+            view.image.x = 0.0; view.image.y = 0.0; view.image.dragging = false
+            return true
+        }
         if command != "image-mode" && command != "image-text-mode" && command != "image-toggle-display" &&
             command != "image-zoom-in" && command != "image-zoom-out" && command != "image-actual-size" &&
             command != "image-fit-window" && command != "image-pan-left" && command != "image-pan-right" &&
             command != "image-pan-up" && command != "image-pan-down" { return false }
         ref mut view : EditorView = editor.nodes[editor.focused].view
         ref buffer : EditorBuffer = editor.buffers[view.buffer]
-        if buffer.terminal >= 0 || image_format(buffer.filename).len() == 0 { message = "Image mode requires a recognized image filename"; return true }
+        if buffer.terminal >= 0 || (!buffer.pdf && image_format(buffer.filename).len() == 0) { message = "Image mode requires a recognized image filename"; return true }
+        if buffer.pdf && (command == "image-text-mode" || command == "image-toggle-display") { message = "PDF buffers display pages"; return true }
         if command == "image-text-mode" { view.image.presentation = -1 }
         else if command == "image-toggle-display" {
             if view.image.showing(buffer.filename) { view.image.presentation = -1 } else { view.image.presentation = 1 }
@@ -107,7 +175,8 @@ namespace:
         if command == "image-pan-up" { view.image.y = view.image.y - 40.0 }
         if command == "image-pan-down" { view.image.y = view.image.y + 40.0 }
         view.image.dragging = false
-        if view.image.showing(buffer.filename) {
+        if buffer.pdf { message = "PDF view; n/p change page" }
+        else if view.image.showing(buffer.filename) {
             if view.buffer < images.assets.len() && (command == "image-mode" || command == "image-toggle-display") {
                 ref mut asset : ImageAsset = images.assets[view.buffer]
                 asset.attempted_at = -1
@@ -120,7 +189,8 @@ namespace:
         mouse := frame_mouse_position()
         for index : USize in editor.views() {
             ref mut view : EditorView = editor.nodes[index].view
-            if !view.image.showing(editor.buffers[view.buffer].filename) { continue }
+            ref buffer: EditorBuffer = editor.buffers[view.buffer]
+            if !buffer.pdf && !view.image.showing(buffer.filename) { continue }
             rect := editor.nodes[index].rect.clone()
             inside := mouse.x >= rect.x.to_f32() && mouse.x < (rect.x + rect.width).to_f32() && mouse.y >= rect.y.to_f32() && mouse.y < (rect.y + rect.height - line_h - 8).to_f32()
             if inside && frame_mouse_pressed(0) { view.image.dragging = true; view.image.mouse_x = mouse.x; view.image.mouse_y = mouse.y }
@@ -134,9 +204,20 @@ namespace:
         }
     }
     draw := proc(images: EditorImages, mut editor: EditorState, index: USize, font: Font, size: I32, line_h: I32, colors: ImageColors = ImageColors(), input_active: Bool = true) {
+        ref buffer: EditorBuffer = editor.buffers[editor.nodes[index].view.buffer]
+        if buffer.pdf {
+            ref pane: PdfPane = images.pdf_panes[index]
+            mut caption := format("PDF ", pane.page.to_str())
+            if pane.job.pages > 0 { caption = format(caption, "/", pane.job.pages.to_str()) }
+            images.draw_raster(editor, index, pane.raster, caption, font, size, line_h, colors, input_active)
+        } else {
+            ref asset: ImageAsset = images.assets[editor.nodes[index].view.buffer]
+            images.draw_raster(editor, index, asset, format("Image[", image_format(buffer.filename), "]"), font, size, line_h, colors, input_active)
+        }
+    }
+    draw_raster := proc(_images: EditorImages, mut editor: EditorState, index: USize, asset: ImageAsset, caption: Str, font: Font, size: I32, line_h: I32, colors: ImageColors, input_active: Bool) {
         ref mut view : EditorView = editor.nodes[index].view
         ref buffer : EditorBuffer = editor.buffers[view.buffer]
-        ref asset : ImageAsset = images.assets[view.buffer]
         rect := editor.nodes[index].rect.clone()
         body_h := rect.height - line_h - 8
         if body_h <= 0 || rect.width <= 0 { return }
@@ -166,7 +247,7 @@ namespace:
         mut background := colors.background.clone(); mut ink := colors.muted.clone()
         if active { background = colors.highlight.clone(); ink = colors.foreground.clone() }
         DrawRectangle(rect.x, rect.y + body_h, rect.width, line_h + 8, background)
-        mut label := format("Image[", image_format(buffer.filename), "]", dimensions, " ", editor.buffer_name(view.buffer))
+        mut label := format(caption, dimensions, " ", editor.buffer_name(view.buffer))
         if buffer.dirty { label = format(label, " *") }
         if buffer.auto_revert_active { label = format(label, " [AR]") }
         if active { DrawRectangle(rect.x, rect.y + body_h, rect.width, 2, colors.cursor) }

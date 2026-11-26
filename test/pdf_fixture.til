@@ -1,0 +1,24 @@
+mode lib
+
+// A plain two-page PDF with distinct solid colors, no fonts or tools needed.
+pdf_fixture := func() returns Str {
+    mut pdf := Str.with_capacity(1024); pdf.push_str("%PDF-1.4\n")
+    mut offsets := Vec(USize).new()
+    for obj: Str in array(Str, "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources <<>> /Contents 5 0 R >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources <<>> /Contents 6 0 R >>",
+        "<< /Length 26 >>\nstream\n1 0 0 rg 0 0 200 200 re f\nendstream",
+        "<< /Length 26 >>\nstream\n0 0 1 rg 0 0 200 200 re f\nendstream") {
+        offsets.push(own pdf.len())
+        pdf.push_str(format(offsets.len().to_str(), " 0 obj\n", obj, "\nendobj\n"))
+    }
+    xref := pdf.len()
+    pdf.push_str("xref\n0 7\n0000000000 65535 f \n")
+    for offset: USize in offsets {
+        digits := offset.to_str()
+        pdf.push_str("0000000000".substr(0, I64.to_usize(10) - digits.len())); pdf.push_str(format(digits, " 00000 n \n"))
+    }
+    pdf.push_str(format("trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n", xref.to_str(), "\n%%EOF\n"))
+    return pdf
+}

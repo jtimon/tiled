@@ -25,6 +25,8 @@ append_newline := proc() throws TiledBufferError {
 init := proc() {
     apply_editor_defaults()
     mut config := tiled_options()
+    // Uncomment for Evi mode (vi/Vim/Neovim-style modal editing).
+    // config.evi_mode = true
     config.maximized = false
     config.tile_left = true
     // Dimensions used when both maximized and tile_left are false.

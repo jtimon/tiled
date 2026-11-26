@@ -83,17 +83,17 @@ editor_save_buffer := proc(mut editor: EditorState, id: USize, mut message: Str)
     return true
 }
 
-editor_open := proc(mut editor: EditorState) returns Bool {
+editor_open := proc(mut editor: EditorState, mut message: Str) {
     ref buffer : EditorBuffer = editor.buffers[editor.nodes[editor.focused].view.buffer]
     mut directory := editor_dialog_directory(buffer.filename)
     if buffer.diret.root.len() > 0 { directory = format(buffer.diret.root, "/") }
     if buffer.commit.root.len() > 0 { directory = format(buffer.commit.root, "/") }
     if buffer.diff.newer.len() > 0 { directory = editor_diff_directory(buffer.diff.newer) }
     selected := editor_open_dialog("Open file", directory)
-    if selected.len() == 0 { return false }
+    if selected.len() == 0 { return }
     path := editor_file_path(selected)
-    editor.show_buffer(path, File.readfile(path))
-    return true
+    if pdf_filename(selected) || pdf_filename(path) { editor_visit_file(editor, selected, message) }
+    else { editor.show_buffer(path, File.readfile(path)); message = "Opened!" }
 }
 
 editor_key_owner := func(editor: EditorState, prompting: Bool, evi: Bool) returns Str {
@@ -142,7 +142,7 @@ editor_mouse_text := proc(mut editor: EditorState, fonts: EditorTextFonts, base:
         ref mut node : EditorNode = editor.nodes[index]
         ref mut view : EditorView = node.view
         ref buffer : EditorBuffer = editor.buffers[view.buffer]
-        if buffer.terminal >= 0 || view.image.showing(buffer.filename) { continue }
+        if buffer.terminal >= 0 || buffer.pdf || view.image.showing(buffer.filename) { continue }
         size := buffer.text_scale.pixels(base.cast(I64))
         slot_index := fonts.index(size); assert(slot_index >= 0)
         ref font : Font = fonts.slots[slot_index.to_usize()].text.font
@@ -387,17 +387,20 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
     restored := editor_restore_session(session, initial_editor, frame)
     mut filename := options.operand.clone()
     if !options.has_operand && !restored { filename = config.initial_file.clone() }
+    mut status_msg := session.notice.clone()
     if filename.len() > 0 {
-        filename = editor_file_path(filename)
-        if !restored {
+        resolved := editor_file_path(filename)
+        if pdf_filename(filename) || pdf_filename(resolved) {
+            editor_visit_file(initial_editor, filename, status_msg)
+        } else if !restored {
+            filename = resolved.clone()
             initial_editor = EditorState.new(filename, File.readfile(filename))
             initial_editor.tabs_visible = config.tabs_visible; initial_editor.tab_bar_show = config.tab_bar_show
         }
-        else { initial_editor.show_buffer(filename, File.readfile(filename)) }
+        else { initial_editor.show_buffer(resolved, File.readfile(resolved)) }
     }
     live_editor_adopt(own initial_editor)
     ref mut editor : EditorState = live_editor_state()
-    mut status_msg := session.notice.clone()
     mut status_timer : I64 = 10000
     mut key_state := KeyState()
     mut discovery := CommandDiscovery()
@@ -611,7 +614,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     ref buffer : EditorBuffer = editor.buffers[node.view.buffer]
                     context := editor_evi_context(editor, wheel_target, config.evi_mode)
                     mut selected := node.view.selected(); mut primary := true
-                    if context == "image" { selected = false }
+                    if context == "image" || context == "pdf" { selected = false }
                     if buffer.terminal >= 0 {
                         selected = node.view.terminal_viewport.selection.active()
                         primary = !terminals.slots[buffer.terminal.to_usize()].terminal.screen.alternate_active
@@ -620,7 +623,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     if found < 0 {
                         wheel_steps.owner = ""
                         editor.edit_boundary()
-                        if context == "image" {
+                        if context == "image" || context == "pdf" {
                             ref mut image_view : EditorView = editor.nodes[wheel_target].view
                             image_view.image.y = image_view.image.y - amount * 40.0
                         } else if buffer.terminal >= 0 { terminals.wheel(editor, (amount * 3).to_i64(), x, y, line_h + 8) }
@@ -629,7 +632,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     wheel_command = config.commands.keys.bindings[found.to_usize()].command.clone()
                     owner := format(node.session_id.to_str(), ":", buffer.session_id.to_str(), ":", key.to_str(), ":", mods.to_str(), ":", wheel_command)
                     mut count: I64 = 0; wheel_scroll_rows = 0
-                    if buffer.terminal < 0 && context != "image" && (wheel_command == "scroll-up" || wheel_command == "scroll-down") {
+                    if buffer.terminal < 0 && context != "image" && context != "pdf" && (wheel_command == "scroll-up" || wheel_command == "scroll-down") {
                         if dy == 0 { wheel_steps.owner = ""; key = window_next_event(mods, action); continue }
                         size := buffer.text_scale.pixels(font_size.cast(I64)); slot := text_fonts.ensure(font_path, size)
                         content_h := text_line_height(text_fonts.slots[slot].text.font, size)
@@ -658,7 +661,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
             terminal := editor.buffers[current].terminal
             prompting := prompt.mini.active || exit_prompt.mini.active || undo_prompt.mini.active
             mut context := editor_evi_context(editor, editor.focused, config.evi_mode)
-            image_view := terminal < 0 && editor.nodes[editor.focused].view.image.showing(editor.buffers[current].filename)
+            image_view := terminal < 0 && (editor.buffers[current].pdf || editor.nodes[editor.focused].view.image.showing(editor.buffers[current].filename))
             mut selected := editor.nodes[editor.focused].view.selected()
             mut primary := true
             if terminal >= 0 {
@@ -1046,8 +1049,8 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 editor_save_buffer(editor, id, status_msg)
                 status_timer = 2000
             }
-            if open && editor_open(editor) {
-                status_msg = "Opened!"
+            if open {
+                editor_open(editor, status_msg)
                 status_timer = 2000
             }
             if pointer && editor.current_frame == original_frame && editor.focused == wheel_target && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active && original_focus < editor.nodes.len() {
@@ -1081,6 +1084,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 if id < images.assets.len() { text_font.include(images.assets[id].note) }
                 text_font.include(buffer.auto_revert_note)
             }
+            for pane: PdfPane in images.pdf_panes { text_font.include(pane.raster.note) }
             text_font.prompt(prompt.mini); text_font.prompt(exit_prompt.mini); text_font.prompt(discovery.mini); text_font.prompt(undo_prompt.mini)
             text_font.include(status_msg); text_font.refresh(); font = text_font.font.clone()
             BeginTextureMode(ui.surface.target)
@@ -1090,7 +1094,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 if editor.buffers[id].terminal >= 0 {
                     editor_draw_terminal(terminals, editor, index, font, font_size, line_h,
                         frame_id == editor.selected_frame && !prompt.mini.active && !exit_prompt.mini.active && !discovery.active() && !undo_prompt.mini.active, config.theme)
-                } else if editor.nodes[index].view.image.showing(editor.buffers[id].filename) { images.draw(editor, index, font, font_size, line_h, themed_images(config.theme), frame_id == editor.selected_frame) }
+                } else if editor.buffers[id].pdf || editor.nodes[index].view.image.showing(editor.buffers[id].filename) { images.draw(editor, index, font, font_size, line_h, themed_images(config.theme), frame_id == editor.selected_frame) }
                 else {
                     size := editor.buffers[id].text_scale.pixels(font_size.cast(I64))
                     slot_index := text_fonts.index(size); assert(slot_index >= 0)

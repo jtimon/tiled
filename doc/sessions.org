@@ -179,9 +179,11 @@ read-only resource kind and directory, also refreshing displayed snapshots.
 and full object ID; focused restored snapshots reload the commit while remaining
 read-only on failure. [[file:diff.org][Two-file diff buffers]] use =tiled-session-9= with a =diff= resource,
 original/new file paths and a read-only snapshot. The focused diff reloads on
-display; a failed refresh leaves the snapshot available. Other resource kinds
-retain their existing minimum versions.
-The codec stores resource data, not memory layouts or GPU handles. Tiled accepts versions 1–9;
+display; a failed refresh leaves the snapshot available. [[file:images.org][PDF buffers]] use
+=tiled-session-10= to store a read-only file reference and each view's page
+number. The PDF and its rendered pages are not embedded in the workspace.
+Other resource kinds retain their existing minimum versions.
+The codec stores resource data, not memory layouts or GPU handles. Tiled accepts versions 1–10;
 versions 1–4 restore as one frame (versions 1–3 have one layout
 tab; versions 1/2 use default zoom state); unknown versions
 are preserved rather than guessed at. Zoom fields reject malformed/nonfinite

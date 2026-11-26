@@ -30,7 +30,7 @@ namespace:
         for index : USize in editor.visible_views() {
             ref view : EditorView = editor.nodes[index].view
             ref buffer : EditorBuffer = editor.buffers[view.buffer]
-            if buffer.terminal >= 0 || view.image.showing(buffer.filename) { continue }
+            if buffer.terminal >= 0 || buffer.pdf || view.image.showing(buffer.filename) { continue }
             slot_index := fonts.ensure(path, buffer.text_scale.pixels(base.cast(I64)))
             ref mut slot : EditorTextFont = fonts.slots[slot_index]
             slot.needed = true; slot.text.include(buffer.text)

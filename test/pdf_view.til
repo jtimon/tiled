@@ -1,0 +1,47 @@
+mode gui
+import("pdf_fixture")
+import("../src/pdf_job")
+import("../src/editor_files")
+import("../src/editor_session")
+import("../src/editor_zoom")
+
+get_cwd_str := ext_proc() returns Str {}
+finish := proc(mut job: PdfJob) {
+    for _ in 0..2000 { if job.poll() { return }; sleep_ms(10) }
+    panic("PDF render did not finish")
+}
+main := proc(args: ..Str) {
+    if args.len() > 0 {
+        mut missing := PdfJob(); missing.start(args[0], 1); finish(missing)
+        assert(missing.error.contains("Poppler") && missing.png == "")
+        println("PASS: missing Poppler is reported without a page raster")
+        return
+    }
+    root := format(get_cwd_str(), "/tmp/pdf-view-", process_id().to_str(), " space"); assert(mkdir_p(root) == 0)
+    path := format(root, "/-report.PdF"); bytes := pdf_fixture(); File.writefile(path, bytes)
+    mut job := PdfJob(); job.start(path, 90); finish(job)
+    if job.error.len() > 0 { panic(job.error) }
+    assert(job.pages == 2 && job.page == 2 && image_raster_allowed("png", job.png))
+    assert(image_u32(job.png, 16, false) <= PDF_PAGE_PIXELS && image_u32(job.png, 20, false) <= PDF_PAGE_PIXELS)
+    second := job.png.clone(); job.start(path, 1, job.pages); finish(job)
+    assert(job.error == "" && job.page == 1 && job.png != second)
+    job.start(path, 2); job.cancel(); assert(job.child == 0 && job.process.is_none())
+    bad := format(root, "/broken.pdf"); File.writefile(bad, "invalid")
+    job.start(bad, 1); finish(job); assert(job.error.contains("PDF preview failed") && job.png == "")
+
+    mut editor := EditorState.new("", "draft"); mut message := ""
+    assert(editor_visit_file(editor, path, message)); id := editor.nodes[editor.focused].view.buffer
+    assert(editor.buffers[id].pdf && editor.buffers[id].readonly() && editor.buffers[id].text == "")
+    assert(editor_zoom_context(editor, editor.focused) == "pdf")
+    editor.insert("DO NOT WRITE"); assert(editor.buffers[id].text == "" && !editor.buffers[id].dirty)
+    editor.switch_buffer(0); assert(editor_visit_file(editor, path, message))
+    assert(editor.nodes[editor.focused].view.buffer == id && editor.buffers.len() == 2)
+    { ref mut view: EditorView = editor.nodes.get_mut(editor.focused)!.view; view.pdf_page = 2 }
+    saved := EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())
+    assert(!saved.contains("%PDF"))
+    restored := EditorCheckpoint.decode(saved)
+    assert(restored.error == "" && restored.version == 10 && restored.editor.buffers[id].pdf)
+    assert(restored.editor.nodes[restored.editor.focused].view.pdf_page == 2)
+    assert(File.readfile(path) == bytes)
+    println("PASS: Poppler page count, bounded one-page PNG, invalid PDF and reaped cancellation; read-only buffer reuse and PDF path/page checkpoints")
+}

@@ -21,7 +21,7 @@ editor_scroll_mouse := proc(mut editor: EditorState, fonts: EditorTextFonts, bas
     if !enabled || !frame_mouse_pressed(0) { return false }
     for index: USize in editor.views() {
         ref node: EditorNode = editor.nodes[index]; ref buffer: EditorBuffer = editor.buffers[node.view.buffer]
-        if buffer.terminal >= 0 || node.view.image.showing(buffer.filename) { continue }
+        if buffer.terminal >= 0 || buffer.pdf || node.view.image.showing(buffer.filename) { continue }
         size := buffer.text_scale.pixels(base.cast(I64)); slot := fonts.index(size); assert(slot >= 0)
         line_h := text_line_height(fonts.slots[slot.to_usize()].text.font, size)
         g := editor_scroll_geometry(editor, index, line_h, ui_line_h, enabled)

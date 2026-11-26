@@ -1,0 +1,94 @@
+mode lib
+import("std/sys")
+import("std/file")
+import("command_process")
+import("image_model")
+import("git_text")
+
+PDF_PAGE_PIXELS: I64 = 1800
+
+priv pdf_page_count := func(info: Str) returns I64 {
+    if info.len() > 1048576 { return 0 }
+    for line: Str in info.split("\n") {
+        if !line.starts_with("Pages:") { continue }
+        digits := line.strip_prefix("Pages:").trim()
+        if digits.len() == 0 || digits.len() > 7 { return 0 }
+        for c in digits { if c < '0' || c > '9' { return 0 } }
+        n := digits.to_i64(); if n <= PDF_MAX_PAGES { return n }
+    }
+    return 0
+}
+priv pdf_command_ref := func(process: Option(Cmd)) returns ref Cmd {
+    switch process { case .Some(command): return command; case: panic("missing PDF subprocess") }
+}
+PdfJob := struct {
+    process := Option(Cmd).None
+    child: I64 = 0
+    started: I64 = 0
+    timeout_ms: I64 = 15000
+    path := ""
+    page: I64 = 1
+    pages: I64 = 0
+    png := ""
+    error := ""
+namespace:
+    priv clone := func(_job: PdfJob) returns PdfJob { panic("PDF process owners cannot be cloned") }
+    cancel := func(mut job: PdfJob) {
+        if job.child > 0 { assert(command_process_stop(job.child) == 0); job.child = 0 }
+        job.process = Option(Cmd).None
+    }
+    delete := func(own job: PdfJob, call_free: Bool = true) {
+        if job.child > 0 { assert(command_process_stop(job.child) == 0) }
+        own job.process.delete(false); own job.path.delete(false); own job.png.delete(false); own job.error.delete(false)
+        if call_free { free(own job) }
+    }
+    launch := proc(mut job: PdfJob, own command: Cmd) {
+        command.env("LC_ALL", "C").capture()
+        job.started = clock_ms(); job.child = command.start()
+        if job.child > 0 { job.process = Option(Cmd).Some(own command) }
+        else { job.child = 0; job.error = "Could not start the PDF renderer; check for Poppler utilities" }
+    }
+    render := proc(mut job: PdfJob) {
+        if job.page > job.pages { job.page = job.pages }
+        number := job.page.to_str()
+        // Pick a single bounded raster, written to stdout. No output path is
+        // passed to the tool, and the absolute input cannot be an option.
+        command := Cmd.new("pdftoppm", "-f", number, "-l", number, "-singlefile", "-scale-to", PDF_PAGE_PIXELS.to_str(), "-png", job.path)
+        job.launch(own command)
+    }
+    start := proc(mut job: PdfJob, path: Str, page: I64, pages: I64 = 0) {
+        job.cancel(); job.path = path.clone(); job.page = page.clone(); job.pages = pages.clone()
+        job.png = ""; job.error = ""
+        if !File.is_absolute(path) || path.contains(Str.from_byte(0)) || page < 1 || pages < 0 || pages > PDF_MAX_PAGES {
+            job.error = "Invalid PDF path or page"; return
+        }
+        if pages > 0 { job.render() }
+        else { command := Cmd.new("pdfinfo", path); job.launch(own command) }
+    }
+    poll := proc(mut job: PdfJob) returns Bool {
+        if job.process.is_none() { return true }
+        if clock_ms() - job.started > job.timeout_ms {
+            job.cancel(); job.error = "PDF renderer timed out"; return true
+        }
+        ref command: Cmd = pdf_command_ref(job.process)
+        if !command.poll() { return false }
+        job.child = 0
+        status := command.status()
+        if status != 0 {
+            if status == 127 { job.error = "PDF preview requires Poppler (pdfinfo and pdftoppm) on PATH" }
+            else { job.error = format("PDF preview failed: ", git_display(command.err())) }
+        } else if job.pages == 0 {
+            job.pages = pdf_page_count(command.out())
+            if job.pages == 0 { job.error = "Could not read the PDF page count" }
+            else { job.process = Option(Cmd).None; job.render(); return job.process.is_none() }
+        } else {
+            png := command.out()
+            if !image_raster_allowed("png", png) || image_u32(png, 16, false) > PDF_PAGE_PIXELS || image_u32(png, 20, false) > PDF_PAGE_PIXELS {
+                job.error = "Invalid PDF page image"
+            }
+            else { job.png = png.clone() }
+        }
+        job.process = Option(Cmd).None
+        return true
+    }
+}

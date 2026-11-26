@@ -33,6 +33,7 @@ EditorBuffer := struct {
     commit := GitCommitData()
     diff := FileDiff()
     diret := DiretData() // A nonempty root identifies a read-only directory buffer.
+    pdf := false // File reference only; pages and the renderer live outside the document text.
     dirty := false
     disk_text := ""
     label := ""
@@ -69,7 +70,7 @@ namespace:
         buffer.visible.update(buffer.lines, buffer.folds)
     }
     org_mode := func(buffer: EditorBuffer) returns Bool { return !buffer.readonly() && file_mode(buffer.filename, buffer.terminal >= 0) == FileMode.Org }
-    readonly := func(buffer: EditorBuffer) returns Bool { return buffer.git.root.len() > 0 || buffer.diret.root.len() > 0 || buffer.commit.root.len() > 0 || buffer.diff.original.len() > 0 }
+    readonly := func(buffer: EditorBuffer) returns Bool { return buffer.pdf || buffer.git.root.len() > 0 || buffer.diret.root.len() > 0 || buffer.commit.root.len() > 0 || buffer.diff.original.len() > 0 }
     styled_spans := func(buffer: EditorBuffer) returns ref Vec(TextSpan) {
         if buffer.git.root.len() > 0 { return buffer.git.spans }
         if buffer.commit.root.len() > 0 { return buffer.commit.spans }
@@ -78,6 +79,7 @@ namespace:
         return buffer.syntax.spans
     }
     readonly_message := func(buffer: EditorBuffer) returns Str {
+        if buffer.pdf { return "PDF buffers are read-only" }
         if buffer.diret.root.len() > 0 { return "Diret buffers are read-only" }
         if buffer.commit.root.len() > 0 { return "Commit buffers are read-only" }
         if buffer.diff.original.len() > 0 { return "Diff buffers are read-only" }
@@ -97,6 +99,7 @@ EditorView := struct {
     scroll_x : I32 = 0
     terminal_viewport := TerminalViewport.new()
     image := ImageViewport()
+    pdf_page: I64 = 1
     evi_mode := EviMode.Normal
     evi_anchor: USize = 0
 namespace:
