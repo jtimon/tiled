@@ -1,7 +1,7 @@
 mode lib
 
 import("emacs_defaults")
-// import("vim_defaults") // Alternative starter; normal/visual modes are pending.
+// import("vim_defaults") // Opt into Evi mode; use :q and Enter to quit.
 
 // Copy init/preset files and themes/ to $XDG_CONFIG_HOME/tiled/ (default ~/.config/tiled/).
 // Tiled supplies its API as a host prelude.

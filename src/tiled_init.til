@@ -18,7 +18,7 @@ tiled_read_config := proc(mut error: Str) returns TiledConfig {
         scratch_text = options.scratch_text.clone(), font_path = options.font_path.clone(),
         font_size = options.font_size, theme_path = options.theme_path.clone(), tabs_visible = options.tabs_visible, tab_bar_show = options.tab_bar_show,
         auto_revert = options.auto_revert, auto_revert_interval_ms = options.auto_revert_interval_ms,
-        scroll_bar = options.scroll_bar, mouse_wheel_lines = options.mouse_wheel_lines,
+        scroll_bar = options.scroll_bar, mouse_wheel_lines = options.mouse_wheel_lines, evi_mode = options.evi_mode,
         session = SessionConfig(enabled = options.session.enabled, restore = options.session.restore,
             name = options.session.name.clone(), interval_ms = options.session.interval_ms))
     for i in 0..startup.tiled_command_count() {

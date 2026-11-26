@@ -1,0 +1,57 @@
+mode gui
+import("terminal_gui_helpers")
+import("config_helpers")
+
+tap := proc(display: Dynamic, key: UPtr) { send(display, key, 1); send(display, key, 0); sleep_ms(90) }
+chord := proc(display: Dynamic, key: UPtr, modifier: UPtr = 65507) { send(display, modifier, 1); tap(display, key); send(display, modifier, 0); sleep_ms(90) }
+ex := proc(display: Dynamic, command: Str) { chord(display, 59, 65505); type_text(display, command); sleep_ms(140) }
+report_text := proc(app: Cmd, pid: I64, display: Dynamic, report: Str) returns Str {
+    File.remove(report); tap(display, 65481)
+    for _ in 0..100 { if File.exists(report) || app.poll() { break }; sleep_ms(25) }
+    require(app, pid, File.exists(report), "missing Evi report")
+    return File.readfile(report)
+}
+main := proc(args: ..Str) {
+    root := get_cwd_str(); mut binary := format(root, "/bin/tiled")
+    if args.len() > 0 { binary = args[0].clone() }
+    if !File.is_absolute(binary) { binary = format(root, "/", binary) }
+    home := format(root, "/tmp/evi-gui-", process_id().to_str()); assert(mkdir_p(format(home, "/.config/tiled")) == 0)
+    init := format(home, "/.config/tiled/init.til"); report := format(home, "/report")
+    path := format(home, "/modal.txt"); File.writefile(path, "alpha beta\n")
+    query := Cmd.new("fc-match", "--format=%{file}", "monospace"); query.capture_out(); query.run_checked()
+    File.writefile(format(home, "/.config/tiled/vim_defaults.til"), File.readfile("defaults/vim_defaults.til"))
+    source := format("mode lib\nimport(\"std/file\")\nimport(\"vim_defaults\")\n",
+        "probe := proc() throws TiledBufferError { h := tiled_current_buffer()?; File.writefile(", fixture_quote(report), ", tiled_buffer_text(h)?) }\n",
+        "init := proc() { apply_editor_defaults(); mut c := tiled_options(); c.tile_left = false; c.session.enabled = false; c.font_path = ", fixture_quote(query.out()),
+        "; tiled_configure(c); tiled_command(\"probe\", \"probe\"); tiled_bind(\"global\", \"F12\", \"probe\"); tiled_bind(\"evi-normal\", \"F8\", \"evi-append-line-end\") }\n")
+    File.writefile(init, source)
+    app := Cmd.new(binary, "--no-session", path); app.cwd(home).env("HOME", home).env("XDG_CONFIG_HOME", "").env("PATH", "/usr/bin:/bin")
+    app.stdout_to(format(root, "/tmp/terminal-gui-app.log")).stderr_to_stdout(); pid := app.start()
+    window := wait_window(app, pid, "Tiled - modal.txt")
+    display_name := get_env("DISPLAY"); ref display: Dynamic = XOpenDisplay(display_name.c_str)
+    XSetInputFocus(display, window, 2, 0); XFlush(display)
+    type_keys(display, "qz"); assert(report_text(app, pid, display, report) == "alpha beta\n")
+    type_keys(display, "iXYZ"); tap(display, 65307)
+    assert(report_text(app, pid, display, report) == "XYZalpha beta\n")
+    type_keys(display, "0v"); tap(display, 108); tap(display, 108); tap(display, 120)
+    assert(report_text(app, pid, display, report) == "alpha beta\n")
+    tap(display, 117); assert(report_text(app, pid, display, report) == "XYZalpha beta\n")
+    chord(display, 114); assert(report_text(app, pid, display, report) == "alpha beta\n")
+    tap(display, 65477); type_keys(display, "!"); tap(display, 65307)
+    assert(report_text(app, pid, display, report) == "alpha beta!\n")
+    ex(display, "q"); chord(display, 103)
+    assert(report_text(app, pid, display, report) == "alpha beta!\n" && File.readfile(path) == "alpha beta\n")
+    ex(display, "w"); assert(File.readfile(path) == "alpha beta!\n")
+    File.writefile(init, source.replace("apply_editor_defaults(); ", ""))
+    chord(display, 120, 65513); type_text(display, "reload-config"); sleep_ms(200)
+    type_keys(display, "q"); assert(report_text(app, pid, display, report).contains("q"))
+    File.writefile(init, source)
+    chord(display, 120, 65513); type_text(display, "reload-config"); sleep_ms(200)
+    tap(display, 117); assert(report_text(app, pid, display, report) == "alpha beta!\n")
+    ex(display, "q")
+    for _ in 0..100 { if app.poll() { break }; sleep_ms(25) }
+    require(app, pid, app.poll(), "Evi :q did not close Tiled")
+    assert(app.wait() == 0 && File.readfile(path) == "alpha beta!\n")
+    XCloseDisplay(display)
+    println("PASS: real Evi opt-in, Normal/Insert/Visual, undo/redo, key customization, safe :q and :w, and reload back to Emacs and Evi")
+}

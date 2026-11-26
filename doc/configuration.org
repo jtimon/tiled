@@ -251,8 +251,8 @@ Save text with =C-x C-s= (or the existing =M-s= alias). Ctrl+S no longer saves.
 The built-in Emacs-style editor bindings are grouped in =src/emacs_defaults.til=
 and applied before user init overrides. The installed user helper
 =emacs_defaults.til= adds the Emacs cursor bindings and removes selection-specific
-Ctrl+X cutting. =vim_defaults.til= is an insert-style starter, not full modal
-editing; see [[file:install.org][first-install configuration]] and [[file:../issues/open/11.org][#11]].
+Ctrl+X cutting. The alternative =vim_defaults.til= enables [[file:evi.org][Evi mode]],
+the opt-in modal profile. Set =config.evi_mode = true= to enable it directly.
 
 *** Buffer commands
 

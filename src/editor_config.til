@@ -24,4 +24,5 @@ TiledConfig := struct {
     auto_revert_interval_ms : I64 = 5000
     scroll_bar := true
     mouse_wheel_lines: I64 = 1
+    evi_mode := false
 }

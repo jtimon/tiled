@@ -1,0 +1,62 @@
+mode gui
+import("../src/editor_evi")
+import("../src/editor_commands")
+import("../src/command_discovery")
+import("../src/editor_session")
+
+apply := func(mut editor: EditorState, name: Str) {
+    mut message := ""
+    editor.begin_edit_command(name); editor_evi_command(editor, name, message); editor.end_edit_command()
+    assert(message == "")
+}
+binding := func(keys: Keymaps, context: Str, label: Str) returns Str {
+    i := keys.sequence_binding(context, false, true, label)
+    if i < 0 { return "" }
+    return keys.bindings[i.to_usize()].command.clone()
+}
+main := proc() {
+    mut editor := EditorState.new("x.txt", "áβ猫 word\n  second\n")
+    mut commands := EditorCommands.new()
+    mut state := KeyState()
+    assert(editor_evi_context(editor, editor.focused, false) == "text")
+    assert(editor_evi_context(editor, editor.focused, true) == "evi-normal:text")
+    assert(binding(commands.keys, "evi-normal:text", "C-x C-f") == "open-file-dialog")
+    assert(binding(commands.keys, "evi-normal:org", "C-c C-o") == "org-open-at-point")
+    assert(binding(commands.keys, "evi-normal:text", "q") == "")
+    assert(state.event(commands.keys, "evi-normal:text", false, true, 0x732b, 0, 3).kind == 3)
+    assert(state.event(commands.keys, "evi-insert:text", false, true, 0x732b, 0, 3).kind == 0)
+    assert(state.event(commands.keys, "terminal", false, true, 0x732b, 0, 3).kind == 0)
+    assert(state.event(commands.keys, "evi-normal:text", false, true, 71, 0, 1).kind == 2)
+    assert(state.event(commands.keys, "evi-normal:text", false, true, 256, 0, 1).command == "evi-normal-mode")
+    commands.bind("evi-normal", "F8", "evi-append")
+    assert(binding(commands.keys, "evi-normal:text", "F8") == "evi-append" && binding(commands.keys, "text", "F8") == "")
+    mut discovery := CommandDiscovery(context = "evi-normal:org")
+    assert(discovery.available("evi-ex") && discovery.available("org-open-at-point") && !discovery.available("evi-yank-selection"))
+    discovery.context = "evi-visual:org"; assert(discovery.available("evi-yank-selection"))
+
+    apply(editor, "evi-visual-mode"); assert(editor.selected_text() == "á")
+    apply(editor, "evi-right"); assert(editor.selected_text() == "áβ")
+    apply(editor, "evi-left"); assert(editor.selected_text() == "á")
+    apply(editor, "evi-normal-mode"); apply(editor, "evi-right"); apply(editor, "evi-visual-mode")
+    apply(editor, "evi-left"); assert(editor.selected_text() == "áβ")
+    apply(editor, "evi-yank-selection"); assert(editor.kill_ring.current() == "áβ" && editor.selected_text() == "")
+    apply(editor, "evi-delete-char"); assert(editor.buffers[0].text.starts_with("β猫"))
+    assert(editor.undo_edit()); assert(editor.buffers[0].text.starts_with("áβ猫"))
+    apply(editor, "evi-word-next"); assert(editor.nodes[editor.focused].view.cursor == editor.buffers[0].text.find("word").to_usize())
+    apply(editor, "evi-buffer-end"); assert(editor.nodes[editor.focused].view.cursor == editor.buffers[0].text.find("second").to_usize())
+    apply(editor, "evi-append-line-end"); editor.type_text("!"); apply(editor, "evi-normal-mode")
+    assert(editor.buffers[0].text.ends_with("second!\n"))
+    apply(editor, "evi-buffer-start"); apply(editor, "evi-visual-mode"); apply(editor, "evi-change-selection")
+    editor.type_text("Ω"); apply(editor, "evi-normal-mode")
+    assert(editor.buffers[0].text.starts_with("Ωβ猫"))
+    apply(editor, "evi-put-after"); assert(editor.buffers[0].text.starts_with("Ωáβ猫"))
+
+    apply(editor, "evi-insert-mode")
+    id := editor.add_buffer("note.org", "* Head\nBody\n"); editor.switch_buffer(id)
+    assert(editor_evi_context(editor, editor.focused, true) == "evi-normal:org")
+    editor.switch_buffer(0); assert(editor_evi_context(editor, editor.focused, true) == "evi-insert:text")
+    workspace := EditorCheckpoint.decode(EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new()))
+    assert(workspace.error == "" && workspace.version == 5 && workspace.editor.nodes[workspace.editor.focused].view.evi_mode == EviMode.Normal)
+    editor_evi_reset(editor); assert(editor_evi_context(editor, editor.focused, true) == "evi-normal:text")
+    println("PASS: Evi keys and discovery, modal input isolation, inclusive grapheme selections, motions and edits, per-view history and runtime-only modes")
+}

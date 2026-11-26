@@ -101,10 +101,10 @@ The init enables =import("emacs_defaults")= with the alternative
 alternative. Personal overrides go after the preset call.
 
 The Emacs helper makes Ctrl+A/E/B/F/P/N operate as line/cursor movements and
-keeps Ctrl+X as a prefix with a selected region. The Vim helper is explicitly an
-insert-style starter: Escape cancels instead of quitting and Ctrl+H deletes.
-It does not yet provide normal/visual modes, operators or counts; those remain
-in [[file:../issues/open/11.org][#11]]. Ordinary letter keys continue to insert text.
+keeps Ctrl+X as a prefix with a selected region. The Vim helper enables
+[[file:evi.org][Evi mode]], which starts in Normal. Use =i= to insert, Escape to return
+to Normal, and =:q= then Enter to quit. Existing copies of the older Vim helper
+can enable Evi with =config.evi_mode = true=.
 
 Any nonempty config directory is kept intact, even if it lacks init.til or has
 only hidden files or a sessions subdirectory. Missing helpers are not merged into it, and no existing user

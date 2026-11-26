@@ -1,0 +1,148 @@
+mode lib
+import("editor_zoom")
+
+editor_evi_context := func(editor: EditorState, index: USize, enabled: Bool) returns Str {
+    base := editor_zoom_context(editor, index)
+    if !enabled || (base != "text" && base != "org" && base != "image-source") { return base }
+    state := editor.nodes[index].view.evi_mode
+    return format(evi_map(state), ":", base)
+}
+priv evi_map := func(state: EviMode) returns Str {
+    if state == EviMode.Insert { return "evi-insert" }
+    if state == EviMode.Visual { return "evi-visual" }
+    return "evi-normal"
+}
+editor_evi_indicator := func(editor: EditorState, index: USize, enabled: Bool) returns Str {
+    context := editor_evi_context(editor, index, enabled)
+    if context.starts_with("evi-insert:") { return "[INSERT] " }
+    if context.starts_with("evi-visual:") { return "[VISUAL] " }
+    if context.starts_with("evi-normal:") { return "[NORMAL] " }
+    return ""
+}
+priv vim_reset_view := func(mut view: EditorView, text: Str) {
+    if view.evi_mode == EviMode.Visual { view.cursor = view.evi_point(text); view.clear_mark() }
+    view.evi_mode = EviMode.Normal
+}
+editor_evi_reset := func(mut editor: EditorState) {
+    for index: USize in editor.all_views() {
+        ref mut node: EditorNode = editor.nodes.get_mut(index)!
+        vim_reset_view(node.view, editor.buffers[node.view.buffer].text)
+        for j in 0..node.history.len() {
+            ref mut view: EditorView = node.history.get_mut(j)!
+            vim_reset_view(view, editor.buffers[view.buffer].text)
+        }
+    }
+}
+editor_evi_leave_visual := func(mut editor: EditorState) {
+    ref mut view: EditorView = editor.nodes.get_mut(editor.focused)!.view
+    if view.evi_mode != EviMode.Visual { return }
+    view.cursor = view.evi_point(editor.buffers[view.buffer].text); view.clear_mark()
+}
+priv vim_line_last := func(text: Str, point: USize) returns USize {
+    start := text_line_start(text, point); end := grapheme_floor(text, text_line_end(text, point))
+    if end > start { return text_previous(text, end) }
+    return start
+}
+priv vim_normal_point := func(text: Str, point: USize) returns USize {
+    last := vim_line_last(text, point)
+    if point > last { return last }
+    return point.clone()
+}
+priv vim_line_first := func(text: Str, point: USize) returns USize {
+    mut start := text_line_start(text, point)
+    while start < text.len() && (text.get(start) == ' ' || text.get(start) == '\t') { start++ }
+    return grapheme_floor(text, start)
+}
+priv vim_word_class := func(text: Str, point: USize) returns I64 {
+    code := text.read_utf8(point).value
+    if code == 32 || (code >= 9 && code <= 13) { return 0 }
+    if text_word_character(code) { return 1 }
+    return 2
+}
+priv vim_word := func(text: Str, point: USize, forward: Bool) returns USize {
+    mut at := point.clone()
+    if forward {
+        if at == text.len() { return at }
+        kind := vim_word_class(text, at)
+        while at < text.len() && vim_word_class(text, at) == kind { at = text_next(text, at) }
+        while at < text.len() && vim_word_class(text, at) == 0 { at = text_next(text, at) }
+        return at
+    }
+    if at == 0 { return at }
+    at = text_previous(text, at)
+    while at > 0 && vim_word_class(text, at) == 0 { at = text_previous(text, at) }
+    kind := vim_word_class(text, at)
+    while at > 0 {
+        previous := text_previous(text, at)
+        if vim_word_class(text, previous) != kind { break }
+        at = previous
+    }
+    return at
+}
+priv vim_select := func(mut view: EditorView, text: Str, point: USize, anchor: USize) {
+    view.clear_mark(); view.evi_mode = EviMode.Visual; view.evi_anchor = anchor.clone(); view.mark_active = true
+    if point >= anchor { view.mark = anchor.clone(); view.cursor = text_next(text, point) }
+    else { view.mark = text_next(text, anchor); view.cursor = point.clone() }
+}
+priv vim_motion := func(mut editor: EditorState, command: Str) {
+    ref mut view: EditorView = editor.nodes.get_mut(editor.focused)!.view
+    ref mut buffer: EditorBuffer = editor.buffers.get_mut(view.buffer)!
+    ref text: Str = buffer.text
+    visual := view.evi_mode == EviMode.Visual; anchor := view.evi_anchor.clone()
+    view.cursor = vim_normal_point(text, view.evi_point(text)); view.clear_mark()
+    point := view.cursor.clone()
+    if command == "evi-up" { editor.move_cursor(265) }
+    else if command == "evi-down" { editor.move_cursor(264) }
+    else if command == "evi-left" && point > text_line_start(text, point) { view.cursor = text_previous(text, point) }
+    else if command == "evi-right" && point < vim_line_last(text, point) { view.cursor = text_next(text, point) }
+    else if command == "evi-word-next" || command == "evi-word-prev" {
+        buffer.update_lines()
+        next := vim_word(text, point, command == "evi-word-next")
+        view.cursor = buffer.folds.skip(next, command == "evi-word-next")
+    } else if command == "evi-line-start" { view.cursor = text_line_start(text, point) }
+    else if command == "evi-line-end" { view.cursor = vim_line_last(text, point) }
+    else if command == "evi-buffer-start" || command == "evi-buffer-end" {
+        mut target: USize = 0
+        if command == "evi-buffer-end" { target = text.len(); if target > 0 && text.get(target - 1) == '\n' { target-- } }
+        buffer.update_lines(); view.cursor = buffer.folds.normalize(vim_line_first(text, target))
+    }
+    view.cursor = vim_normal_point(text, view.cursor)
+    if visual { vim_select(view, text, view.cursor, anchor) }
+}
+editor_evi_command := func(mut editor: EditorState, command: Str, mut message: Str) {
+    ref mut view: EditorView = editor.nodes.get_mut(editor.focused)!.view
+    ref text: Str = editor.buffers[view.buffer].text
+    if command == "evi-normal-mode" {
+        if view.evi_mode == EviMode.Insert && view.cursor > text_line_start(text, view.cursor) { view.cursor = text_previous(text, view.cursor) }
+        editor_evi_leave_visual(editor); view.clear_mark(); view.evi_mode = EviMode.Normal
+    } else if command == "evi-visual-mode" {
+        if view.evi_mode == EviMode.Visual { editor_evi_leave_visual(editor) }
+        else { point := vim_normal_point(text, view.cursor); vim_select(view, text, point, point) }
+    } else if command == "evi-insert-mode" || command == "evi-append" || command == "evi-insert-line-start" || command == "evi-append-line-end" {
+        editor_evi_leave_visual(editor); view.clear_mark()
+        if command == "evi-insert-line-start" { view.cursor = vim_line_first(text, view.cursor) }
+        else if command == "evi-append-line-end" { view.cursor = grapheme_floor(text, text_line_end(text, view.cursor)) }
+        else if command == "evi-append" && view.cursor < grapheme_floor(text, text_line_end(text, view.cursor)) { view.cursor = text_next(text, view.cursor) }
+        view.evi_mode = EviMode.Insert
+    } else if command == "evi-put-after" || command == "evi-put-before" {
+        payload := editor.kill_ring.current()
+        if payload.len() == 0 { message = "Kill ring is empty"; return }
+        editor_evi_leave_visual(editor); view.clear_mark()
+        if command == "evi-put-after" && view.cursor < grapheme_floor(text, text_line_end(text, view.cursor)) { view.cursor = text_next(text, view.cursor) }
+        editor.insert(payload)
+        if view.cursor > text_line_start(editor.buffers[view.buffer].text, view.cursor) { view.cursor = text_previous(editor.buffers[view.buffer].text, view.cursor) }
+    } else if command == "evi-delete-char" || command == "evi-delete-selection" || command == "evi-change-selection" || command == "evi-yank-selection" {
+        start := view.selection_start(); mut end := view.selection_end()
+        if command == "evi-delete-char" && !view.selected() && view.cursor < grapheme_floor(text, text_line_end(text, view.cursor)) {
+            end = text_next(text, view.cursor)
+        }
+        if start >= end { editor_evi_leave_visual(editor); return }
+        payload := text.substr(start, end - start).clone()
+        editor.kill_ring.add(payload)
+        view.clear_mark(); view.cursor = start.clone()
+        if command != "evi-yank-selection" { editor.replace(start, end - start, "") }
+        if command == "evi-change-selection" { view.evi_mode = EviMode.Insert }
+        else { view.cursor = vim_normal_point(editor.buffers[view.buffer].text, view.cursor) }
+    } else { vim_motion(editor, command) }
+    editor.edit_boundary()
+}

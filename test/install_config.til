@@ -11,6 +11,7 @@ load_preset := proc(path: Str, emacs: Bool) {
     config := tiled_startup_config()
     mut keys := KeyState()
     if emacs {
+        assert(!config.evi_mode)
         assert(keys.event(config.commands.keys, "text", false, true, 65, 2, 1).command == "home")
         assert(keys.event(config.commands.keys, "text", true, true, 88, 2, 1).kind == 2)
         keys.cancel()
@@ -24,9 +25,10 @@ load_preset := proc(path: Str, emacs: Bool) {
             assert(wheel >= 0 && config.commands.keys.bindings[wheel.to_usize()].command == "zoom-in")
         }
     } else {
-        assert(keys.event(config.commands.keys, "text", false, true, 256, 0, 1).command == "cancel")
-        assert(keys.event(config.commands.keys, "text", false, true, 72, 2, 1).command == "backspace")
-        assert(keys.event(config.commands.keys, "text", false, true, 72, 0, 1).kind == 0)
+        assert(config.evi_mode)
+        assert(keys.event(config.commands.keys, "evi-normal:text", false, true, 73, 0, 1).command == "evi-insert-mode")
+        assert(keys.event(config.commands.keys, "evi-insert:text", false, true, 72, 2, 1).command == "backspace")
+        assert(keys.event(config.commands.keys, "evi-insert:text", false, true, 256, 0, 1).command == "evi-normal-mode")
     }
     own guests.delete(); own vm.delete()
 }

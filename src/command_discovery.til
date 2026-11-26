@@ -1,6 +1,7 @@
 mode lib
 import("keymap")
 import("minibuffer")
+import("evi_keys")
 
 CommandDiscovery := struct {
     mini := Minibuffer()
@@ -22,32 +23,41 @@ namespace:
         d.mini.active = false; d.reading = false; d.inspection.cancel()
     }
     available := func(d: CommandDiscovery, name: Str) returns Bool {
+        if evi_edit_command(name) {
+            modal := keymap_modal(d.context)
+            if !d.editor_host || modal.len() == 0 { return false }
+            if name.ends_with("-selection") { return modal == "evi-visual" }
+            return true
+        }
+        return d.available_in(name, keymap_base(d.context))
+    }
+    priv available_in := func(d: CommandDiscovery, name: Str, context: Str) returns Bool {
         if name == "forward-key" { return false } // No originating key in M-x.
         for custom : Str in d.custom { if custom == name { return true } }
-        for command : Str in d.text_commands { if command == name { return (d.context == "text" || d.context == "image-source" || d.context == "org") && d.selected } }
-        for command : Str in d.general_commands { if command == name { return d.context == "text" || d.context == "image-source" || d.context == "git-log" || d.context == "git-commit" || d.context == "diff" || d.context == "diret" || d.context == "org" } }
+        for command : Str in d.text_commands { if command == name { return (context == "text" || context == "image-source" || context == "org") && d.selected } }
+        for command : Str in d.general_commands { if command == name { return context == "text" || context == "image-source" || context == "git-log" || context == "git-commit" || context == "diff" || context == "diret" || context == "org" } }
         if name == "execute-command" || name == "describe-key" || name == "cancel" || name == "ignore" || name == "quit" { return true }
-        if d.context == "isearch" { return name == "isearch-forward" || name == "isearch-backward" || name == "accept" || command_key(name) != 0 }
-        if d.context == "sessions" { return name == "list-sessions" || name == "refresh-sessions" || name == "accept" || command_key(name) != 0 }
-        if d.context == "minibuffer" { return name == "accept" || command_key(name) != 0 }
-        if zoom_direction(name) != 2 { return d.editor_host && (d.context == "text" || d.context == "image-source" || d.context == "image" || d.context == "git-log" || d.context == "git-commit" || d.context == "diff" || d.context == "diret" || d.context == "org") }
+        if context == "isearch" { return name == "isearch-forward" || name == "isearch-backward" || name == "accept" || command_key(name) != 0 }
+        if context == "sessions" { return name == "list-sessions" || name == "refresh-sessions" || name == "accept" || command_key(name) != 0 }
+        if context == "minibuffer" { return name == "accept" || command_key(name) != 0 }
+        if zoom_direction(name) != 2 { return d.editor_host && (context == "text" || context == "image-source" || context == "image" || context == "git-log" || context == "git-commit" || context == "diff" || context == "diret" || context == "org") }
         if d.editor_host && (name == "git-status" || name == "git-log") { return true }
-        if name == "git-refresh" || name == "git-next" || name == "git-previous" || name == "git-quit" || name == "git-visit" || name == "git-visit-file" { return d.editor_host && d.context == "git-log" }
-        if name == "git-commit-refresh" || name == "git-commit-next" || name == "git-commit-previous" || name == "git-commit-quit" || name == "git-commit-visit-file" { return d.editor_host && d.context == "git-commit" }
+        if name == "git-refresh" || name == "git-next" || name == "git-previous" || name == "git-quit" || name == "git-visit" || name == "git-visit-file" { return d.editor_host && context == "git-log" }
+        if name == "git-commit-refresh" || name == "git-commit-next" || name == "git-commit-previous" || name == "git-commit-quit" || name == "git-commit-visit-file" { return d.editor_host && context == "git-commit" }
         if name == "diff" { return d.editor_host }
-        if name == "diff-hunk-next" || name == "diff-hunk-prev" || name == "diff-goto-source" || name == "diff-refresh" || name == "diff-quit" { return d.editor_host && d.context == "diff" }
-        if name == "fold-toggle" || name == "fold-show" || name == "fold-hide" || name == "fold-show-all" || name == "fold-hide-all" || name == "fold-cycle-all" { return d.editor_host && (d.context == "git-log" || d.context == "git-commit" || d.context == "diff" || d.context == "org") }
-        if name == "org-cycle" || name == "org-next-visible-heading" || name == "org-previous-visible-heading" || name == "outline-up-heading" || name == "org-open-at-point" { return d.editor_host && d.context == "org" }
+        if name == "diff-hunk-next" || name == "diff-hunk-prev" || name == "diff-goto-source" || name == "diff-refresh" || name == "diff-quit" { return d.editor_host && context == "diff" }
+        if name == "fold-toggle" || name == "fold-show" || name == "fold-hide" || name == "fold-show-all" || name == "fold-hide-all" || name == "fold-cycle-all" { return d.editor_host && (context == "git-log" || context == "git-commit" || context == "diff" || context == "org") }
+        if name == "org-cycle" || name == "org-next-visible-heading" || name == "org-previous-visible-heading" || name == "outline-up-heading" || name == "org-open-at-point" { return d.editor_host && context == "org" }
         if d.editor_host && name == "diret" { return true }
         for local: Str in array(Str, "diret-visit", "diret-up", "diret-refresh", "diret-next", "diret-previous", "diret-quit", "diret-mark", "diret-unmark", "diret-unmark-all", "diret-copy", "diret-rename", "diret-create-directory") {
-            if name == local { return d.editor_host && d.context == "diret" }
+            if name == local { return d.editor_host && context == "diret" }
         }
         for tab : Str in array(Str, "new-tab", "close-tab", "next-tab", "previous-tab", "move-tab-left", "move-tab-right", "toggle-tabs", "show-tabs", "hide-tabs") {
             if name == tab { return true }
         }
         if name == "session-save" || name == "reload-config" { return true }
-        if d.context != "image" && name == "copy" { return true }
-        if d.context != "image" && d.context != "git-log" && d.context != "git-commit" && d.context != "diff" && d.context != "diret" && name == "paste" { return true }
+        if context != "image" && name == "copy" { return true }
+        if context != "image" && context != "git-log" && context != "git-commit" && context != "diff" && context != "diret" && name == "paste" { return true }
         if d.editor_host {
             for frame : Str in array(Str, "switch-to-buffer-other-frame", "make-frame-command", "delete-frame", "other-frame") { if frame == name { return true } }
             for tab : Str in array(Str, "tab-bar-mode", "tab-new", "tab-close", "tab-next", "tab-previous", "tab-duplicate", "tab-close-other", "tab-recent", "tab-last", "tab-rename", "tab-switch", "new-draft") { if tab == name { return true } }
@@ -56,15 +66,15 @@ namespace:
                 "list-sessions", "reload-config",
                 "split-below", "split-right", "other-view", "close-view", "only-view") { if common == name { return true } }
         }
-        if d.context == "terminal" {
+        if context == "terminal" {
             if name == "cancel-selection" { return true }
             if name == "send-prefix" { return d.editor_host }
             return d.primary && (name == "scroll-page-up" || name == "scroll-page-down")
         }
-        if d.context == "image" {
+        if context == "image" {
             return name.starts_with("image-") || name == "save-buffer" || name == "auto-revert-mode"
         }
-        if d.context == "git-log" || d.context == "git-commit" || d.context == "diff" || d.context == "diret" {
+        if context == "git-log" || context == "git-commit" || context == "diff" || context == "diret" {
             for read: Str in array(Str, "set-mark", "left", "right", "up", "down", "home", "end", "beginning-of-buffer", "end-of-buffer", "select-all", "goto-line", "forward-word", "backward-word", "forward-paragraph", "backward-paragraph", "isearch-forward", "isearch-backward", "scroll-up", "scroll-down") { if name == read { return true } }
             return false
         }

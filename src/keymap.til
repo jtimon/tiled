@@ -97,6 +97,25 @@ key_sequence := func(text: Str) returns Str {
     if error.len() > 0 { panic(error) }; return result
 }
 
+// An Evi map overlays the file mode; e.g. evi-normal:org keeps Org commands
+// and the ordinary fallback maps without duplicating their bindings.
+keymap_modal := func(context: Str) returns Str {
+    if context.starts_with("evi-") {
+        colon := context.find(":")
+        if colon >= 0 { return context.substr(0, colon.to_usize()).clone() }
+        return context.clone()
+    }
+    return ""
+}
+keymap_base := func(context: Str) returns Str {
+    if context.starts_with("evi-") {
+        colon := context.find(":")
+        if colon >= 0 { start := colon.to_usize() + 1; return context.substr(start, context.len() - start).clone() }
+        return "text"
+    }
+    return context.clone()
+}
+
 KeyBinding := struct {
     map := ""
     sequence := ""
@@ -128,7 +147,7 @@ namespace:
         k.bindings = kept; k.names = names; return removed
     }
     binding_error := func(k: Keymaps, map: Str, keys: Str, command: Str = "", repeat: Bool = false, remove: Bool = false) returns Str {
-        if map != "global" && map != "text" && map != "text-selection" && map != "terminal" &&
+        if map != "global" && map != "text" && map != "text-selection" && map != "terminal" && map != "evi-normal" && map != "evi-insert" && map != "evi-visual" &&
             map != "terminal-selection" && map != "terminal-primary" && map != "minibuffer" && map != "isearch" && map != "sessions" && map != "git-log" && map != "git-commit" && map != "diff" && map != "diret" && map != "org" && map != "image" && map != "image-source" && map != "zoom-adjust" && map != "prefix" {
             return format("unknown keymap: ", map)
         }
@@ -182,10 +201,20 @@ namespace:
         }
         return result
     }
-    resolve := func(k: Keymaps, context: Str, selected: Bool, primary: Bool, sequence: Str, prefix_key: Str = "") returns I64 {
+    resolve := func(k: Keymaps, active: Str, selected: Bool, primary: Bool, sequence: Str, prefix_key: Str = "") returns I64 {
+        modal := keymap_modal(active); context := keymap_base(active)
         mut found : I64 = -1
+        if modal.len() > 0 && prefix_key == "256:0/" {
+            found = k.lookup(modal, prefix_key)
+            if found != -1 { return found }
+            return k.lookup("prefix", key_sequence("C-g"))
+        }
         if prefix_key.len() > 0 { found = k.lookup("prefix", prefix_key) }
         if found != -1 { return found }
+        if modal.len() > 0 {
+            found = k.lookup(modal, sequence)
+            if found != -1 { return found }
+        }
         if context == "isearch" {
             found = k.lookup("isearch", sequence)
             if found != -1 { return found }
@@ -267,12 +296,14 @@ namespace:
         if action == 3 {
             suppress := s.suppress_text && mods.band(15) == s.last_mods
             s.suppress_text = false
-            if suppress || s.pending.len() > 0 { return KeyDispatch(kind = 3) }
+            modal := keymap_modal(context)
+            if suppress || s.pending.len() > 0 || modal == "evi-normal" || modal == "evi-visual" { return KeyDispatch(kind = 3) }
             return KeyDispatch()
         }
         if action != 1 && action != 2 { return KeyDispatch(kind = 3) }
         if key >= 340 && key <= 347 { return KeyDispatch(kind = 3) }
-        if s.adjusting && (context == "text" || context == "image-source" || context == "image" || context == "git-log" || context == "git-commit" || context == "diff" || context == "diret" || context == "org") {
+        base := keymap_base(context)
+        if s.adjusting && (base == "text" || base == "image-source" || base == "image" || base == "git-log" || base == "git-commit" || base == "diff" || base == "diret" || base == "org") {
             repeat := maps.lookup("zoom-adjust", KeyStroke(key = key, mods = mods.band(15)).tag())
             if repeat >= 0 {
                 ref binding : KeyBinding = maps.bindings[repeat.to_usize()]

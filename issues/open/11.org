@@ -1,6 +1,6 @@
 # priority: low
 # category: features
-** OPEN #11 Provide Vim-style editing through a configurable preset
+** WIP #11 Add Evi mode for vi/Vim/Neovim-style editing
 
 Keep Emacs-style interaction as the default, while offering an opt-in modal
 editing profile familiar to vi, Vim and Neovim users, similar in purpose to
@@ -9,8 +9,21 @@ Use those systems as references rather than reproducing every historical quirk.
 Document deliberate differences and the supported subset instead of claiming
 full compatibility prematurely.
 
-This is low priority. The initial user is replacing parts of an Emacs and
-xfce4-terminal workflow; making that default workflow solid comes first.
+Emacs and Vim/Neovim users are Tiled's first audiences. Make both workflows
+configurable over the same editor core.
+
+*** First slice implemented
+
+[[file:../../doc/evi.org][Evi mode]] (Emacs Vi Inspired) provides opt-in Normal, Insert and characterwise Visual states,
+motions, basic edits and put/undo/redo, plus a command prompt for =:w=, =:q=
+and =:wq=. The profile is selected by =vim_defaults.til= or =config.evi_mode=;
+state is per pane's buffer view and is not persisted. Mode-specific bindings
+are configurable. Remaining modal features below keep this issue open.
+
+Both hosts build. The ASAN model covers Unicode selections, configurable maps,
+prompt and terminal contexts, and view/history state. The Xvfb test exercises
+mode transitions, undo/redo, =:q= with unsaved changes, saving, and profile
+reload. It also passes on the relocated host. Logs: =tmp/evi_*.log=.
 
 *** Direction
 
@@ -19,9 +32,8 @@ Select the editing profile through the ordinary user =init.til= and its
 no need for a separate Evil-mode subsystem or a second editor implementation.
 Emacs Evil remains a reference, not a required architecture or package.
 
-The preset selects and configures native modal/keymap behavior. The underlying
-normal/insert/visual-state support still needs implementation; merely shipping
-the helper or rebinding letters must not be represented as working Vim editing.
+The preset selects and configures native modal/keymap behavior. Extend the
+implemented Normal/Insert/Visual foundation rather than claiming Vim parity.
 
 - Implement modal state and keymaps over the same buffers, views, selections,
   named commands and editing primitives as the Emacs-style profile. Do not

@@ -1,12 +1,9 @@
 mode lib
 
-// Vim insert-style STARTER ONLY: normal/visual modes, operators, counts and
-// text objects are not implemented yet (issue #11). Letters still insert text.
-// This helper provides a place to select/customize that future profile without
-// adding another init entry point or pretending that h/j/k/l is a modal editor.
+// Opt in to Evi mode, Tiled's Vim-style profile (issue #11). Use :q and Enter to quit.
 apply_editor_defaults := proc() {
-    tiled_bind("text", "Escape", "cancel") // Do not quit the application on Escape.
+    mut config := tiled_options(); config.evi_mode = true; tiled_configure(config)
     tiled_unbind("text", "C-h") // Remove the Emacs describe-key prefix first.
     tiled_bind("text", "C-h", "backspace", true)
-    // Saving currently uses C-x C-s; search uses C-s/C-r or M-x.
+    // Override modal bindings through the evi-normal, evi-insert and evi-visual maps.
 }

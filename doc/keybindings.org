@@ -149,6 +149,8 @@ runtime adoption here applies to command registrations and bindings.
 *** Contexts and precedence
 
 - Text: =text-selection= (when nonempty), then =text=, then =global=.
+- Evi: the =evi-normal=, =evi-insert= or =evi-visual= map takes precedence over
+  the underlying text/file-mode maps. See [[file:evi.org][Evi mode]] for opt-in and keys.
 - Org: =text-selection= (when nonempty), =org=, =text=, then =global=.
   Tab folds a heading or indents ordinary text; Shift-Tab cycles the outline.
   C-c prefixes heading/parent navigation and local file-link visits. See [[file:org.org][Org mode]].

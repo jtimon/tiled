@@ -25,6 +25,7 @@ import("editor_line_editing")
 import("editor_scroll_view")
 import("font_paths")
 import("editor_org")
+import("editor_evi")
 
 link_c("editor_save.c")
 editor_write_file := ext_proc(path: I8, text: I8, shallow length: UPtr) returns shallow I32 {}
@@ -95,9 +96,9 @@ editor_open := proc(mut editor: EditorState) returns Bool {
     return true
 }
 
-editor_key_owner := func(editor: EditorState, prompting: Bool) returns Str {
+editor_key_owner := func(editor: EditorState, prompting: Bool, evi: Bool) returns Str {
     current := editor.nodes[editor.focused].view.buffer
-    mut context := editor_zoom_context(editor, editor.focused)
+    mut context := editor_evi_context(editor, editor.focused, evi)
     if prompting { context = "minibuffer" }
     return format(editor.focused.to_str(), ":", current.to_str(), ":", context)
 }
@@ -167,6 +168,7 @@ editor_mouse_text := proc(mut editor: EditorState, fonts: EditorTextFonts, base:
             pos = next
         }
         if inside && frame_mouse_pressed(0) {
+            view.clear_mark()
             view.mark = pos; view.mark_active = true; view.mark_explicit = false; view.dragging = true
         }
         view.cursor = pos
@@ -175,7 +177,7 @@ editor_mouse_text := proc(mut editor: EditorState, fonts: EditorTextFonts, base:
 }
 
 editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size: I32, line_h: I32,
-                        ui_font: Font, ui_size: I32, ui_line_h: I32, palette: ResolvedTheme, input_active: Bool = true, scroll_bar: Bool = true) {
+                        ui_font: Font, ui_size: I32, ui_line_h: I32, palette: ResolvedTheme, input_active: Bool = true, scroll_bar: Bool = true, evi: Bool = false) {
     ref mut node : EditorNode = editor.nodes[index]
     ref mut view : EditorView = node.view
     ref mut buffer : EditorBuffer = editor.buffers[view.buffer]
@@ -194,9 +196,10 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
     mode_h := ui_line_h + 8
     geometry := editor_scroll_prepare(editor, index, line_h, ui_line_h, scroll_bar)
     text_h := geometry.body_height; visible := geometry.visible_rows
-    cursor_row := buffer.visible.row(buffer.lines, view.cursor)
-    start := text_line_start(buffer.text, view.cursor)
-    column := view.cursor - start
+    point := view.evi_point(buffer.text)
+    cursor_row := buffer.visible.row(buffer.lines, point)
+    start := text_line_start(buffer.text, point)
+    column := point - start
     before_cursor := buffer.text.substr(start, column).clone()
     cursor_px := editor_text_width(font, before_cursor, size, tab_width)
     gutter := editor_text_width(font, buffer.lines.starts.len().to_str(), size) + 20
@@ -304,7 +307,8 @@ editor_draw_view := proc(mut editor: EditorState, index: USize, font: Font, size
         name = format(name, " [Diff, read-only]")
         if buffer.diff.snapshot { name = format(name, " [saved snapshot]") }
     }
-    position := format("Ln ", (buffer.lines.row(view.cursor) + 1).to_str(), " Col ", (grapheme_count(buffer.text, start, view.cursor) + 1).to_str())
+    name = format(editor_evi_indicator(editor, index, evi), name)
+    position := format("Ln ", (buffer.lines.row(point) + 1).to_str(), " Col ", (grapheme_count(buffer.text, start, point) + 1).to_str())
     if buffer.text_scale.amount != 0 { name = format(name, " [", size.to_str(), "px]") }
     position_w := editor_text_width(ui_font, position, ui_size)
     mut name_w := rect.width - 16
@@ -554,7 +558,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
             if !session.save(data) { status_msg = session.notice.clone(); status_timer = 10000; println(status_msg) }
         }
         had_prefix := key_state.pending.len() > 0
-        mut key_owner := editor_key_owner(editor, prompt.mini.active || exit_prompt.mini.active || undo_prompt.mini.active)
+        mut key_owner := editor_key_owner(editor, prompt.mini.active || exit_prompt.mini.active || undo_prompt.mini.active, config.evi_mode)
         if discovery.active() { key_owner = format(key_owner, ":discovery") }
         key_state.context(key_owner)
         if had_prefix && key_state.pending.len() == 0 { status_msg = ""; status_timer = 0 }
@@ -605,7 +609,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     wheel_target = target.to_usize()
                     ref node : EditorNode = editor.nodes[wheel_target]
                     ref buffer : EditorBuffer = editor.buffers[node.view.buffer]
-                    context := editor_zoom_context(editor, wheel_target)
+                    context := editor_evi_context(editor, wheel_target, config.evi_mode)
                     mut selected := node.view.selected(); mut primary := true
                     if context == "image" { selected = false }
                     if buffer.terminal >= 0 {
@@ -653,26 +657,19 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
             current := editor.nodes[editor.focused].view.buffer
             terminal := editor.buffers[current].terminal
             prompting := prompt.mini.active || exit_prompt.mini.active || undo_prompt.mini.active
-            mut context := "text"
+            mut context := editor_evi_context(editor, editor.focused, config.evi_mode)
             image_view := terminal < 0 && editor.nodes[editor.focused].view.image.showing(editor.buffers[current].filename)
             mut selected := editor.nodes[editor.focused].view.selected()
             mut primary := true
             if terminal >= 0 {
-                context = "terminal"
                 selected = editor.nodes[editor.focused].view.terminal_viewport.selection.active()
                 primary = !terminals.slots[terminal.to_usize()].terminal.screen.alternate_active
             }
-            if image_view { context = "image"; selected = false }
-            else if terminal < 0 && image_format(editor.buffers[current].filename).len() > 0 { context = "image-source" }
-            else if editor.buffers[current].git.root.len() > 0 { context = "git-log" }
-            else if editor.buffers[current].commit.root.len() > 0 { context = "git-commit" }
-            else if editor.buffers[current].diff.original.len() > 0 { context = "diff" }
-            else if editor.buffers[current].diret.root.len() > 0 { context = "diret" }
-            else if editor.buffers[current].org_mode() { context = "org" }
+            if image_view { selected = false }
             if prompting { context = "minibuffer"; selected = false }
             if prompt.search.active { context = "isearch" }
             if prompt.browsing_sessions() { context = "sessions" }
-            owner := editor_key_owner(editor, prompting)
+            owner := editor_key_owner(editor, prompting, config.evi_mode)
             discovery.refresh(config.commands.keys, owner, context, selected, primary)
             mut dispatch := KeyDispatch()
             if action == 5 { dispatch = KeyDispatch(kind = 1, command = mouse_command.clone(), named = true) }
@@ -744,6 +741,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     if ui.commit.process.is_some() { ui.commit.fail(editor, "request cancelled", status_msg) }
                     ui.diff.cancel()
                     if !prompt.browsing_sessions() {
+                        editor_evi_leave_visual(editor)
                         editor.nodes[editor.focused].view.clear_mark()
                         editor.nodes[editor.focused].view.terminal_viewport.selection.clear()
                     }
@@ -782,6 +780,15 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                             }
                             status_timer = 4000
                         }
+                    } else if command == "accept" && prompt.kind.is(BufferPromptKind.EviEx) {
+                        ex := prompt.mini.input.trim()
+                        if editor.buffers[current].session_id != prompt.evi_ex_source {
+                            prompt.cancel(); status_msg = "Ex command cancelled: target changed"
+                        } else if ex == "q" || ex == "quit" { prompt.cancel(); quit = true }
+                        else if ex == "w" || ex == "write" || ex == "wq" {
+                            prompt.cancel()
+                            if editor_save_buffer(editor, current, status_msg) && ex == "wq" { quit = true }
+                        } else { prompt.mini.hint = "Supported commands: :w, :q, :wq" }
                     } else if command == "accept" && prompt.choosing_diff() {
                         original := prompt.accept_diff()
                         if original.len() > 0 {
@@ -795,6 +802,12 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                         else if exit_prompt.mini.active { exit_prompt.mini.key(mapped, command_mods.band(1) != 0) }
                         else { prompt.mini.key(mapped, command_mods.band(1) != 0); prompt.search_changed(editor) }
                     }
+                } else if evi_edit_command(command) {
+                    if keymap_modal(context).len() == 0 { status_msg = "This command requires Evi mode in a text buffer" }
+                    else if command == "evi-ex" {
+                        editor_evi_leave_visual(editor)
+                        prompt.begin_evi_ex(editor.buffers[current].session_id)
+                    } else { editor_evi_command(editor, command, status_msg) }
                 } else if command == "diff" {
                     ref buffer: EditorBuffer = editor.buffers[current]
                     mut filename := buffer.filename.clone()
@@ -883,7 +896,9 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 } else if editor.buffers[current].readonly() && editor_readonly_command(command) {
                     status_msg = editor.buffers[current].readonly_message()
                 } else if command == "reload-config" {
+                    previous_evi := config.evi_mode
                     if editor_reload_configuration(loader, config, guests, editor, text_font, text_fonts, terminals, font_path, status_msg) {
+                        if config.evi_mode != previous_evi { editor_evi_reset(editor) }
                         font_size = config.font_size; font = text_font.font.clone()
                         line_h = text_line_height(font, font_size); footer_h = line_h + 8
                         min_view_h = line_h * 2 + 16 + footer_h; min_view_w = font_size * 8 + 40
@@ -974,7 +989,9 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     if command == "scroll-down" { rows = 0 - rows }
                     editor_scroll_rows(editor, editor.focused, rows, content_h, line_h, config.scroll_bar)
                 }
-                else if editor_clipboard(editor, command, status_msg) {
+                else if command == "set-mark" && editor.nodes[editor.focused].view.evi_mode == EviMode.Visual {
+                    editor_evi_leave_visual(editor); editor_clipboard(editor, command, status_msg)
+                } else if editor_clipboard(editor, command, status_msg) {
                 } else if command == "undo" {
                     if !editor.undo_edit() { status_msg = "No earlier undo history" }
                 } else if command == "redo" {
@@ -988,21 +1005,23 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                 } else if editor_line_command(editor, command, status_msg) {
                 }
                 else if command == "beginning-of-buffer" || command == "end-of-buffer" {
+                    editor_evi_leave_visual(editor)
                     mut extend := command_mods.band(1) != 0
                     // Shift forms < and > here; it is not a selection modifier.
                     if !dispatch.named && mods.band(4) != 0 && (key == 44 || key == 46) { extend = false }
                     editor.move_buffer(command == "end-of-buffer", extend)
                 }
-                else if editor.move_text_unit(command, command_mods.band(1) != 0) {
+                else if command == "forward-word" || command == "backward-word" || command == "forward-paragraph" || command == "backward-paragraph" {
+                    editor_evi_leave_visual(editor); editor.move_text_unit(command, command_mods.band(1) != 0)
                 }
-                else if command == "select-all" { editor.select_all() }
+                else if command == "select-all" { editor_evi_leave_visual(editor); editor.select_all() }
                 else if command == "goto-line" { prompt.begin(editor, BufferPromptKind.GotoLine) }
-                else if command == "isearch-forward" || command == "isearch-backward" { prompt.begin_search(editor, command == "isearch-backward") }
+                else if command == "isearch-forward" || command == "isearch-backward" { editor_evi_leave_visual(editor); prompt.begin_search(editor, command == "isearch-backward") }
                 else if command == "backspace" { editor.backspace(true) }
                 else if command == "delete" { editor.delete_forward(true) }
                 else {
                     mapped := command_key(command)
-                    if mapped >= 262 && mapped <= 269 { editor.select_move(mapped, command_mods.band(1) != 0) }
+                    if mapped >= 262 && mapped <= 269 { editor_evi_leave_visual(editor); editor.select_move(mapped, command_mods.band(1) != 0) }
                     else if command != "forward-key" { status_msg = format("Unavailable in text: ", command) }
                 }
                 editor.end_edit_command()
@@ -1076,7 +1095,7 @@ start_editor_configured := proc(mut config: TiledConfig, mut guests: EditorGuest
                     size := editor.buffers[id].text_scale.pixels(font_size.cast(I64))
                     slot_index := text_fonts.index(size); assert(slot_index >= 0)
                     ref content_font : Font = text_fonts.slots[slot_index.to_usize()].text.font
-                    editor_draw_view(editor, index, content_font, size, text_line_height(content_font, size), font, font_size, line_h, config.theme, frame_id == editor.selected_frame, config.scroll_bar)
+                    editor_draw_view(editor, index, content_font, size, text_line_height(content_font, size), font, font_size, line_h, config.theme, frame_id == editor.selected_frame, config.scroll_bar, config.evi_mode)
                 }
             }
             if editor.tab_bar_visible() {

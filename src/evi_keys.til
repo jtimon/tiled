@@ -1,0 +1,36 @@
+mode lib
+import("keymap")
+
+evi_edit_command := func(name: Str) returns Bool {
+    if !name.starts_with("evi-") { return false }
+    for command: Str in array(Str, "evi-normal-mode", "evi-insert-mode", "evi-append", "evi-insert-line-start", "evi-append-line-end", "evi-visual-mode",
+        "evi-left", "evi-right", "evi-down", "evi-up", "evi-word-next", "evi-word-prev", "evi-line-start", "evi-line-end", "evi-buffer-start", "evi-buffer-end",
+        "evi-delete-char", "evi-delete-selection", "evi-change-selection", "evi-yank-selection", "evi-put-after", "evi-put-before", "evi-ex") {
+        if command == name { return true }
+    }
+    return false
+}
+evi_keymaps := func(mut keys: Keymaps) {
+    for map: Str in array(Str, "evi-normal", "evi-visual", "evi-insert") {
+        keys.declare("evi-normal-mode"); keys.bind(map, "Escape", "evi-normal-mode")
+        if map == "evi-insert" { continue }
+        for pair: Str in array(Str, "h:left", "j:down", "k:up", "l:right", "Left:left", "Down:down", "Up:up", "Right:right",
+            "w:word-next", "b:word-prev", "0:line-start", "S-4:line-end", "Home:line-start", "End:line-end") {
+            parts := pair.split(":"); name := format("evi-", parts[1]); keys.declare(name); keys.bind(map, parts[0], name, true)
+        }
+        keys.declare("evi-buffer-start"); keys.bind(map, "g g", "evi-buffer-start")
+        keys.declare("evi-buffer-end"); keys.bind(map, "S-g", "evi-buffer-end")
+        keys.declare("evi-visual-mode"); keys.bind(map, "v", "evi-visual-mode")
+    }
+    for pair: Str in array(Str, "i:insert-mode", "a:append", "S-i:insert-line-start", "S-a:append-line-end", "x:delete-char", "p:put-after", "S-p:put-before") {
+        parts := pair.split(":"); name := format("evi-", parts[1]); keys.declare(name); keys.bind("evi-normal", parts[0], name)
+    }
+    keys.declare("evi-ex"); keys.bind("evi-normal", "S-;", "evi-ex"); keys.bind("evi-normal", ":", "evi-ex")
+    keys.bind("evi-normal", "Enter", "evi-down", true); keys.bind("evi-normal", "Backspace", "evi-left", true)
+    keys.bind("evi-normal", "Delete", "evi-delete-char", true)
+    keys.bind("evi-normal", "u", "undo"); keys.bind("evi-normal", "C-r", "redo")
+    for pair: Str in array(Str, "d:delete-selection", "x:delete-selection", "c:change-selection", "y:yank-selection") {
+        parts := pair.split(":"); name := format("evi-", parts[1]); keys.declare(name); keys.bind("evi-visual", parts[0], name)
+    }
+    keys.bind("evi-visual", "Delete", "evi-delete-selection")
+}

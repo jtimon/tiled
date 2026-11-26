@@ -21,7 +21,7 @@
 *** [[./open/80.org][#80]] Add tired-gui, a standalone Thunar-inspired file explorer
 *** [[./open/81.org][#81]] Translate whole Org documents to LaTeX and reuse export tools
 ** Low
-*** [[./open/11.org][#11]] Provide Vim-style editing through a configurable preset
+*** [[./open/11.org][#11]] Add Evi mode for vi/Vim/Neovim-style editing
 * Backends
 ** Medium
 *** [[./open/61.org][#61]] Extract mode theme into Tiled after upstream user-defined codegen support

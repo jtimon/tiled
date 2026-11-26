@@ -7,7 +7,7 @@ import("session_browser")
 import("editor_diret")
 import("editor_diff")
 
-BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine, Search, Sessions, SessionDetails, TabRename, TabSwitch, OtherFrame, Diret, DiffNew, DiffOriginal, DiretTransfer, DiretCreateDirectory }
+BufferPromptKind := enum { None, Switch, List, Kill, ConfirmKill, GotoLine, Search, Sessions, SessionDetails, TabRename, TabSwitch, OtherFrame, Diret, DiffNew, DiffOriginal, DiretTransfer, DiretCreateDirectory, EviEx }
 
 editor_buffer_choices := func(editor: EditorState, preferred: USize) returns Vec(MinibufferChoice) {
     mut ids := Vec(USize).new()
@@ -52,8 +52,14 @@ EditorBufferPrompt := struct {
     diff_directory := ""
     diff_default := ""
     diff_newer := ""
+    evi_ex_source: I64 = 0
 
 namespace:
+    begin_evi_ex := func(mut self: EditorBufferPrompt, source: I64) {
+        self.cancel(); self.kind = BufferPromptKind.EviEx; self.evi_ex_source = source.clone()
+        self.mini.begin(":", Vec(MinibufferChoice).new())
+        self.mini.help = "w write   q quit   wq write and quit   Esc cancel"
+    }
     begin_diff := func(mut self: EditorBufferPrompt, directory: Str, current: Str) {
         self.cancel(); self.diff_directory = directory.clone(); self.diff_newer = ""
         self.diff_prompt(BufferPromptKind.DiffNew, "Diff new file", current)
@@ -186,6 +192,7 @@ namespace:
         self.mini.active = false
         self.kind = BufferPromptKind.None
         self.diret_origin = 0
+        self.evi_ex_source = 0
         self.diret_transfer = DiretTransfer()
     }
 

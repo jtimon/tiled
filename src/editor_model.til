@@ -85,6 +85,7 @@ namespace:
     }
 }
 
+EviMode := enum { Normal, Insert, Visual }
 EditorView := struct {
     buffer : USize = 0
     cursor : USize = 0
@@ -96,6 +97,8 @@ EditorView := struct {
     scroll_x : I32 = 0
     terminal_viewport := TerminalViewport.new()
     image := ImageViewport()
+    evi_mode := EviMode.Normal
+    evi_anchor: USize = 0
 namespace:
     selected := func(v: EditorView) returns Bool { return v.mark_active && v.mark != v.cursor }
     selection_start := func(v: EditorView) returns USize {
@@ -106,7 +109,16 @@ namespace:
         if v.selected() && v.mark > v.cursor { return v.mark }
         return v.cursor
     }
-    clear_mark := func(mut v: EditorView) { v.mark_active = false; v.mark_explicit = false; v.dragging = false }
+    clear_mark := func(mut v: EditorView) {
+        v.mark_active = false; v.mark_explicit = false; v.dragging = false
+        if v.evi_mode == EviMode.Visual { v.evi_mode = EviMode.Normal }
+    }
+    evi_point := func(v: EditorView, text: Str) returns USize {
+        // A forward Visual selection projects its inclusive point onto the
+        // ordinary half-open editor region. The caret stays on the grapheme.
+        if v.evi_mode == EviMode.Visual && v.cursor > v.evi_anchor { return text_previous(text, v.cursor) }
+        return v.cursor.clone()
+    }
 }
 
 EditorRect := struct {
@@ -219,6 +231,7 @@ editor_revert_point := func(old: Str, replacement: Str, position: USize) returns
     return grapheme_offset(replacement, start, end, column)
 }
 editor_revert_view := func(mut view: EditorView, old: Str, replacement: Str) {
+    if view.evi_mode == EviMode.Visual { view.cursor = view.evi_point(old); view.clear_mark() }
     view.cursor = editor_revert_point(old, replacement, view.cursor)
     if view.mark_active { view.mark = editor_revert_point(old, replacement, view.mark) }
     view.dragging = false
