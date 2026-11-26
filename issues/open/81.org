@@ -28,7 +28,9 @@ reuse existing tools for PDF and additional output formats.
 Follow Emacs Org's =C-c C-e= (org-export-dispatch), then =l= for the LaTeX
 submenu. Start with =l l= (write a LaTeX file) and =l p= (build a PDF directly
 from Org). Show the available choices in the dispatcher. Add =l o= (build and
-open the PDF) and =l L= (show LaTeX in a buffer) as follow-ups.
+open the PDF) and =l L= (show LaTeX in a buffer) as follow-ups. For =l o=,
+hand the finished PDF to the desktop's default viewer (=xdg-open= on Linux)
+after a successful build.
 
 Emacs also offers scope and output toggles inside the dispatcher: =C-s=
 switches between buffer and subtree, =C-v= toggles visible-only export,
