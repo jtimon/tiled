@@ -3,7 +3,8 @@
 ** OPEN #11 Provide Vim-style editing through a configurable preset
 
 Keep Emacs-style interaction as the default, while offering an opt-in modal
-editing profile familiar to Vim/Neovim users, similar in purpose to Emacs Evil.
+editing profile familiar to vi, Vim and Neovim users, similar in purpose to
+the Evil package for Emacs (=evil-mode=).
 Use those systems as references rather than reproducing every historical quirk.
 Document deliberate differences and the supported subset instead of claiming
 full compatibility prematurely.

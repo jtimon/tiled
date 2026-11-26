@@ -33,7 +33,9 @@ Tiled automatically saves/restores opened files, tabs and layout. Customize
 that behavior in =~/.config/tiled/init.til= (or =$XDG_CONFIG_HOME/tiled/init.til=);
 see [[file:doc/sessions.org][saved sessions]]. First launch and installation populate an absent or empty config
 directory with [[file:defaults/init.til][init.til]], Emacs/Vim starter helpers and editable dark/light
-themes; nonempty directories are preserved. For manual setup, copy the starter
+themes; nonempty directories are preserved. The Vim helper is an insert-style
+starter. An opt-in vi/Vim/Neovim-style modal profile, inspired by the Evil
+package for Emacs (=evil-mode=), is planned in [[file:issues/open/11.org][#11]]. For manual setup, copy the starter
 files and =themes/= directory as described in
 [[file:doc/configuration.org][configuration]]. Tiled interprets init in-process and supplies
 its API automatically to init and user helper modules; no binding import is needed.
