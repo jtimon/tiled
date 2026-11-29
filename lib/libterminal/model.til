@@ -319,7 +319,7 @@ namespace:
     }
 
     linefeed := func(mut s: TerminalScreen, soft: Bool = false, padding: Bool = false) {
-        ref mut last : TerminalCell = s.cells.get_mut(s.index(s.columns - 1, s.y))!
+        ref mut last : TerminalCell = s.cells[s.index(s.columns - 1, s.y)]
         last.wrap_next = soft
         last.wrap_padding = padding
         s.pending_wrap = false
@@ -388,7 +388,7 @@ namespace:
                 idx := s.index(x, s.y)
                 mut base := idx
                 if s.cells[idx].span == 0 && x > 0 { base-- }
-                ref mut cell: TerminalCell = s.cells.get_mut(base)!
+                ref mut cell: TerminalCell = s.cells[base]
                 cell.append(terminal_utf8(c))
             }
             return
@@ -466,7 +466,7 @@ namespace:
         mut value : I64 = 0
         mut private := false
         mut unsupported := false
-        for b in s.control {
+        for b: I8 in s.control {
             c := b.cast(U8).to_i64()
             if c == 63 { private = true }
             else if c >= 48 && c <= 57 { value = terminal_bound(value * 10 + c - 48, 0, 1000000) }
@@ -481,7 +481,7 @@ namespace:
         if p.len() > 1 { b = p[1] }
         if final == 104 || final == 108 {
             enabled := final == 104
-            for mode in p {
+            for mode: I64 in p {
                 if private {
                     switch mode {
                     case 1: s.application_cursor = enabled
@@ -540,7 +540,7 @@ namespace:
         case 84: s.scroll(s.top, s.bottom, 0 - n)
         case 103:
             if a == 0 { s.tabs[s.x.to_usize()] = false }
-            if a == 3 { for mut t in s.tabs { t = false } }
+            if a == 3 { for mut t: Bool in s.tabs { t = false } }
         case 109: s.sgr(p)
         case 110:
             if a == 5 { s.replies = format(s.replies, terminal_escape("[0n")) }

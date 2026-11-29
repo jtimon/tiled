@@ -1,5 +1,43 @@
 * Writable-reference/accessor feedback for Til #370, #490 and #491
 
+** Installed SDK checkpoint: e505cd681
+
+=til -v= reports =0.0.1-e505cd681= from =/usr/local/bin/til=. The installed
+Vec, typer and interpreter sources in =/usr/local/lib/til= match
+=e505cd681805c468d1c38d0a221bca9b691ca3f0=; the rebuilt runtime and core libraries
+carry the same revision. Tiled baseline: =5729098=.
+
+- The application uses indexing, =get= and =unsafe_get= in place of the removed
+  writable getters. Owned elements inherit the receiver's write permission;
+  stored read-only borrows stay read-only, including after a container clone.
+  The live editor and terminal state getters explicitly return writable borrows.
+  Terminal =cell_at= and =display_cell= remain read-only. The SDK also requires
+  explicit types on several collection loops.
+- =editor_fold_anchors= uses =mut ref view= to rebind a read-only local from
+  =node.view= to =node.history[j]=. The update path uses =mut ref mut view=
+  to rebind and edit. The ASAN =test/writable_accessors.til= and Git folding
+  tests pass. The reduced history field test accepts =node.view = node.history[0]=
+  and rejects the subsequent =node.view.n = 9= with =field 'view' is a read-only
+  reference; add 'mut' after 'ref' to grant writable access=. Rebinding a local
+  =ref mut p= is also rejected. Callback fixtures now declare writable fields
+  and parameters explicitly where they write through a borrow.
+- Both hosts and native libraries build with =./make.til=. ASAN accessor,
+  capture, reference/nested callback, teardown, config reload/rollback, runtime
+  command, tilminal init, Git/Org folding, terminal and PDF checks pass. Both
+  relocated GUI hosts pass the Xvfb suite, including interpreted guest init and
+  runtime commands after the private compiler and SDK are removed.
+
+The outer-interpreted probe =/usr/local/bin/til interpret tmp/git_log_interpreted_host_repro.til=
+now exits with status 1 and reports:
+
+#+begin_example
+tmp/git_log_interpreted_host_repro.til:216:58: error: cannot pass bare callable argument 1 ('TiledHostDispatch') to native function 'til_tiled_x5fstartup__tiled_host_attach' from the interpreter
+#+end_example
+
+GDB also reports exit code 01 without hitting a pending breakpoint on the
+exported attach symbol. The previous segfault is replaced by the intended
+diagnostic. Logs: =tmp/sdke505_*=, including =sdke505_attach_gdb.log=.
+
 ** Installed SDK retest: bc82c6dda
 
 Both hosts and native libraries build with =/usr/local/bin/til=,
@@ -235,16 +273,16 @@ selection remains a separate decision. The checkpoint requested after
 - [X] Re-run callback/schema/ASAN and relevant GUI checks. Report stage-specific
   results without treating legacy indexing/iteration as an accessor-policy choice.
 
-The outer-interpreted bare-callback crash remains independently unresolved; its
-existing minimal driver and revision-qualified trace below remain applicable.
+This checkpoint predates the outer-interpreted bare-callback diagnostic fix
+verified above at =e505cd681=.
 
 ** Real getters: writable state versus read-only cell queries
 
 =src/live_editor.til:live_editor_state= and
 =src/live_tilminal.til:live_tilminal_state= return aliases to mutable global
 state, and their actual callers edit buffers, tabs, commands and terminal
-viewports through those aliases. When migrating, these need writable returned
-contracts, e.g. =returns ref mut EditorState= and =returns ref mut TilminalTabs=.
+viewports through those aliases. With =e505cd681= they declare writable returned
+contracts: =returns ref mut EditorState= and =returns ref mut TilminalTabs=.
 The private global is the writable source. These aliases still require the
 attached live owner to survive; this is not an owned return or a VM keepalive.
 
@@ -301,9 +339,10 @@ These are migration examples, not a premature rewrite of every legacy field or
 host/guest schema. Borrow permissions and pointer layout/lifetimes are separate.
 =GuestVmOwner.vm= remains an owned unique VM, not a reference-slot substitute.
 
-** Explicit get_mut / unsafe_get_mut fit our owned-container writes
+** Historical explicit get_mut / unsafe_get_mut checkpoint
 
-Selected owned-container sites now spell the writable access explicitly:
+At =f30a14102=, selected sites spelled the writable access as follows; these
+calls have since migrated to receiver-aware indexing and getters:
 
 #+begin_src til
 // src/text_folding.til, TextFolds.set:
@@ -379,7 +418,7 @@ One intentional compatibility update was needed: =a40df86c0= rejects unknown
 literal escapes such as =\q=. The theme test now writes =\\q= for literal
 backslash-q and separately verifies rejection of the invalid spelling.
 
-The previously recorded optional outer-interpreted native host still segfaults
+At =ca8c7b1a3= the optional outer-interpreted native host still segfaulted
 when lending a bare callback to =tiled_host_attach=, through
 =til_closure_slot_clone -> Option__TiledHostDispatch_Some -> tiled_host_attach=.
 Rechecked with =gdb --batch -ex run -ex "bt 8" --args /usr/local/bin/til interpret

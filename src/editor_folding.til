@@ -3,12 +3,12 @@ import("editor_model")
 
 EditorFoldAnchor := struct { node: USize = 0; history: I64 = -1; top: USize = 0 }
 editor_fold_anchors := func(mut editor: EditorState, id: USize) returns Vec(EditorFoldAnchor) {
-    ref mut buffer: EditorBuffer = editor.buffers.get_mut(id)!; buffer.update_lines()
+    ref mut buffer: EditorBuffer = editor.buffers[id]; buffer.update_lines()
     mut anchors := Vec(EditorFoldAnchor).new()
     for index: USize in editor.all_views() {
         ref node: EditorNode = editor.nodes[index]
         for j in 0..node.history.len() + 1 {
-            ref mut view: EditorView = node.view; mut history: I64 = -1
+            mut ref view: EditorView = node.view; mut history: I64 = -1
             if j < node.history.len() { view = node.history[j]; history = j.to_i64() }
             if view.buffer != id { continue }
             top := text_scroll_bound(view.scroll_y.cast(I64), 0, buffer.visible.count(buffer.lines).to_i64() - 1).to_usize()
@@ -18,10 +18,10 @@ editor_fold_anchors := func(mut editor: EditorState, id: USize) returns Vec(Edit
     return anchors
 }
 editor_fold_finish := func(mut editor: EditorState, id: USize, anchors: Vec(EditorFoldAnchor)) {
-    ref mut buffer: EditorBuffer = editor.buffers.get_mut(id)!; buffer.update_lines()
+    ref mut buffer: EditorBuffer = editor.buffers[id]; buffer.update_lines()
     for anchor: EditorFoldAnchor in anchors {
-        ref mut node: EditorNode = editor.nodes.get_mut(anchor.node)!; ref mut view: EditorView = node.view
-        if anchor.history >= 0 { view = node.history.get_mut(anchor.history.to_usize())! }
+        ref mut node: EditorNode = editor.nodes[anchor.node]; mut ref mut view: EditorView = node.view
+        if anchor.history >= 0 { view = node.history[anchor.history.to_usize()] }
         point := buffer.folds.normalize(view.cursor)
         if point != view.cursor || (view.mark_active && buffer.folds.hidden(view.mark) >= 0) { view.clear_mark() }
         view.cursor = point; view.dragging = false
@@ -31,13 +31,13 @@ editor_fold_finish := func(mut editor: EditorState, id: USize, anchors: Vec(Edit
 // Replace generated contents while preserving point relative to a matching
 // provider heading in each view and its buffer history.
 editor_publish_folded_text := func(mut editor: EditorState, id: USize, text: Str, ranges: Vec(TextFold)) {
-    ref mut buffer: EditorBuffer = editor.buffers.get_mut(id)!
+    ref mut buffer: EditorBuffer = editor.buffers[id]
     mut anchors := editor_fold_anchors(editor, id)
     for i in 0..anchors.len() {
-        ref mut anchor: EditorFoldAnchor = anchors.get_mut(i)!
-        ref mut node: EditorNode = editor.nodes.get_mut(anchor.node)!
-        ref mut view: EditorView = node.view
-        if anchor.history >= 0 { view = node.history.get_mut(anchor.history.to_usize())! }
+        ref mut anchor: EditorFoldAnchor = anchors[i]
+        ref mut node: EditorNode = editor.nodes[anchor.node]
+        mut ref mut view: EditorView = node.view
+        if anchor.history >= 0 { view = node.history[anchor.history.to_usize()] }
         view.cursor = grapheme_floor(text, fold_refresh_point(buffer.folds, ranges, view.cursor, text.len()))
         anchor.top = fold_refresh_point(buffer.folds, ranges, anchor.top, text.len())
         view.clear_mark()

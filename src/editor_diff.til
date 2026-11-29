@@ -36,7 +36,7 @@ priv editor_diff_find := func(editor: EditorState, original: Str, newer: Str) re
     return -1
 }
 editor_diff_move := func(mut editor: EditorState, forward: Bool, mut message: Str) {
-    ref mut view: EditorView = editor.nodes.get_mut(editor.focused)!.view
+    ref mut view: EditorView = editor.nodes[editor.focused].view
     ref folds: TextFolds = editor.buffers[view.buffer].folds
     mut position: I64 = -1
     for hunk: TextFold in folds.ranges {
@@ -91,7 +91,7 @@ namespace:
     }
     refresh := proc(mut self: EditorDiff, mut editor: EditorState, id: USize, mut message: Str) {
         self.cancel()
-        ref mut buffer: EditorBuffer = editor.buffers.get_mut(id)!
+        ref mut buffer: EditorBuffer = editor.buffers[id]
         ref mut data: FileDiff = buffer.diff
         data.generation++; data.refresh_needed = false
         self.target_id = buffer.session_id; self.generation = data.generation
@@ -125,7 +125,7 @@ namespace:
         if result.error.len() > 0 {
             message = result.error.clone()
             if result.diagnostic.len() > 0 { message = format(message, ": ", git_display(result.diagnostic)) }
-            if id >= 0 { ref mut buffer: EditorBuffer = editor.buffers.get_mut(id.to_usize())!; buffer.recovery_note = message.clone() }
+            if id >= 0 { ref mut buffer: EditorBuffer = editor.buffers[id.to_usize()]; buffer.recovery_note = message.clone() }
             return true
         }
         if self.target_id == 0 {
@@ -135,7 +135,7 @@ namespace:
         }
         mut data := FileDiff(original = result.left.clone(), newer = result.right.clone(), patch = result.patch.clone(), identical = result.identical, generation = self.generation)
         text := data.render(); editor_publish_folded_text(editor, id.to_usize(), text, data.folds)
-        ref mut buffer: EditorBuffer = editor.buffers.get_mut(id.to_usize())!
+        ref mut buffer: EditorBuffer = editor.buffers[id.to_usize()]
         buffer.diff = data; buffer.label = format("*Diff: ", diff_filename(result.left), " -> ", diff_filename(result.right), "*")
         if self.target_id == 0 { editor.select_buffer(self.node, id.to_usize()) }
         message = "Differences loaded"; if result.identical { message = "Files are identical" }

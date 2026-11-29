@@ -26,7 +26,7 @@ editor_diret_publish := func(mut editor: EditorState, id: USize, own data: Diret
     for index: USize in editor.all_views() {
         ref mut node: EditorNode = editor.nodes[index]
         for j in 0..node.history.len() + 1 {
-            ref mut view: EditorView = node.view
+            mut ref mut view: EditorView = node.view
             if j < node.history.len() { view = node.history[j] }
             if view.buffer != id { continue }
             selected := buffer.diret.selected(view.cursor); mut next: I64 = -1
@@ -99,7 +99,7 @@ editor_diret_visit := proc(mut editor: EditorState, mut message: Str) returns Bo
 
 editor_diret_mark := func(mut editor: EditorState, command: Str, mut message: Str) {
     ref view: EditorView = editor.nodes[editor.focused].view
-    ref mut buffer: EditorBuffer = editor.buffers.get_mut(view.buffer)!
+    ref mut buffer: EditorBuffer = editor.buffers[view.buffer]
     ref mut data: DiretData = buffer.diret
     if command == "diret-unmark-all" {
         if data.marks.len() == 0 { message = "No marks"; return }
@@ -192,7 +192,7 @@ editor_diret_create_directory := proc(mut editor: EditorState, origin: I64, root
             if listing == id {
                 for entry: DiretEntry in editor.buffers[id].diret.entries {
                     if entry.name != first { continue }
-                    ref mut view: EditorView = editor.nodes.get_mut(editor.focused)!.view
+                    ref mut view: EditorView = editor.nodes[editor.focused].view
                     view.cursor = entry.start.clone(); view.clear_mark(); break
                 }
             }
@@ -228,7 +228,7 @@ priv diret_rebased_path := func(path: Str, item: DiretTransferFile) returns Str 
 }
 priv editor_diret_rebase := func(mut editor: EditorState, item: DiretTransferFile, mut moved: Vec(USize)) {
     for id: USize in editor.live_buffers() {
-        ref mut buffer: EditorBuffer = editor.buffers.get_mut(id)!
+        ref mut buffer: EditorBuffer = editor.buffers[id]
         if diret_path_matches(buffer.filename, item.source, item.directory) {
             buffer.filename = diret_rebased_path(buffer.filename, item)
             buffer.syntax.select(buffer.filename)

@@ -9,7 +9,7 @@ diff_append_patch := func(patch: UnifiedDiff, identity: Str, mut text: Str, mut 
     for line: DiffLine in patch.lines {
         start := text.len()
         if active >= 0 && (line.kind == DiffLineKind.Hunk || line.hunk < 0) {
-            ref mut range: TextFold = folds.get_mut(active.to_usize())!; range.end = start.clone(); active = -1
+            ref mut range: TextFold = folds[active.to_usize()]; range.end = start.clone(); active = -1
         }
         text.push_str(diff_display_line(line.text)); text.push_str("\n")
         mut face := TextFace.Comment
@@ -25,7 +25,7 @@ diff_append_patch := func(patch: UnifiedDiff, identity: Str, mut text: Str, mut 
         }
         if text.len() > start + 1 { spans.push(own TextSpan(start = start, end = text.len() - 1, face = face)) }
     }
-    if active >= 0 { ref mut range: TextFold = folds.get_mut(active.to_usize())!; range.end = text.len() }
+    if active >= 0 { ref mut range: TextFold = folds[active.to_usize()]; range.end = text.len() }
 }
 
 FileDiff := struct {

@@ -15,7 +15,7 @@ priv commit_buffer_index := func(editor: EditorState, identity: I64) returns I64
 editor_commit_publish := func(mut editor: EditorState, id: USize, own data: GitCommitData) {
     mut replacement := data; text := replacement.render()
     editor_publish_folded_text(editor, id, text, replacement.folds)
-    ref mut buffer: EditorBuffer = editor.buffers.get_mut(id)!; buffer.commit = replacement
+    ref mut buffer: EditorBuffer = editor.buffers[id]; buffer.commit = replacement
 }
 editor_commit_move := func(mut editor: EditorState, direction: I64) {
     ref mut view: EditorView = editor.nodes[editor.focused].view

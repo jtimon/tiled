@@ -121,27 +121,27 @@ namespace:
         }
         mut shown := Set(USize).new()
         for index: USize in editor.visible_views() {
-            ref mut node: EditorNode = editor.nodes.get_mut(index)!
+            ref mut node: EditorNode = editor.nodes[index]
             ref buffer: EditorBuffer = editor.buffers[node.view.buffer]
             if !buffer.pdf { continue }
             while images.pdf_panes.len() <= index { images.pdf_panes.push(own PdfPane()) }
-            ref mut pane: PdfPane = images.pdf_panes.get_mut(index)!
+            ref mut pane: PdfPane = images.pdf_panes[index]
             pane.sync(node.session_id, buffer, node.view, images.svg, now)
             shown.add(own index.clone())
         }
         for i in 0..images.pdf_panes.len() {
-            if !shown.has(i) && images.pdf_panes[i].owner != 0 { images.pdf_panes.get_mut(i)!.close() }
+            if !shown.has(i) && images.pdf_panes[i].owner != 0 { images.pdf_panes[i].close() }
         }
     }
     close := proc(mut images: EditorImages) {
         for i in 0..images.assets.len() { ref mut asset : ImageAsset = images.assets[i]; asset.close() }
-        for i in 0..images.pdf_panes.len() { images.pdf_panes.get_mut(i)!.close() }
+        for i in 0..images.pdf_panes.len() { images.pdf_panes[i].close() }
     }
     command := func(mut images: EditorImages, mut editor: EditorState, command: Str, mut message: Str) returns Bool {
         if command == "pdf-next-page" || command == "pdf-previous-page" || command == "pdf-refresh" {
             index := editor.focused
-            ref mut view: EditorView = editor.nodes.get_mut(index)!.view
-            ref mut buffer: EditorBuffer = editor.buffers.get_mut(view.buffer)!
+            ref mut view: EditorView = editor.nodes[index].view
+            ref mut buffer: EditorBuffer = editor.buffers[view.buffer]
             if !buffer.pdf { message = "This command requires a PDF buffer"; return true }
             if command == "pdf-refresh" { buffer.text_revision++; message = "Reloading PDF"; return true }
             if index >= images.pdf_panes.len() || images.pdf_panes[index].owner != buffer.session_id || images.pdf_panes[index].job.pages == 0 {

@@ -5,7 +5,7 @@ import("../gen/tiled_runtime")
 BufferBorrowValue := struct { text := ""; edits: I32 = 0 }
 BufferBorrowView := enum { None, Some: ref BufferBorrowValue }
 BufferCounterView := enum { None, Some: ref I64 }
-BufferBorrowPacket := struct { label := ""; ref text: Str; ref value: BufferBorrowValue; view := BufferBorrowView.None }
+BufferBorrowPacket := struct { label := ""; ref mut text: Str; ref mut value: BufferBorrowValue; view := BufferBorrowView.None }
 BufferBorrowFailure := enum { Empty, Packet: BufferBorrowPacket }
 BorrowBuffer := proc(own mut BufferBorrowPacket, I64) returns BufferBorrowPacket throws BufferBorrowFailure, TiledBufferError
 ReadBorrowedBuffer := func() returns BufferBorrowPacket
@@ -21,7 +21,7 @@ main := proc() {
     File.writefile(path, format("mode lib\n",
         "BufferBorrowValue := struct { text := \"\"; edits: I32 = 0 }\n",
         "BufferBorrowView := enum { None, Some: ref BufferBorrowValue }\nBufferCounterView := enum { None, Some: ref I64 }\n",
-        "BufferBorrowPacket := struct { label := \"\"; ref text: Str; ref value: BufferBorrowValue; view := BufferBorrowView.None }\n",
+        "BufferBorrowPacket := struct { label := \"\"; ref mut text: Str; ref mut value: BufferBorrowValue; view := BufferBorrowView.None }\n",
         "BufferBorrowFailure := enum { Empty, Packet: BufferBorrowPacket }\nmut saved := Option(BufferBorrowPacket).None\n",
         "borrow_buffer := proc(own mut packet: BufferBorrowPacket, action: I64) returns BufferBorrowPacket throws BufferBorrowFailure, TiledBufferError {\n",
         "ref mut text: Str = packet.text; ref mut value: BufferBorrowValue = packet.value; text.push_str(\"!\"); value.edits++; value.text = format(value.text, \"+\");\n",
@@ -116,7 +116,7 @@ main := proc() {
     // The installed C emitter must replace the owner slot, not rebind this alias (#466).
     mut slots := Array(OwnedBufferChoice).new(1)
     slots[0] = OwnedBufferChoice.Some(BufferBorrowValue(text = format("owned", " payload")))
-    ref mut slot: OwnedBufferChoice = slots[0]; slot = OwnedBufferChoice.None
+    ref mut slot: OwnedBufferChoice = slots[0]; move(OwnedBufferChoice, slot, own OwnedBufferChoice.None)
     assert(slots[0].is(OwnedBufferChoice.None))
     println("PASS: ordinary callback aliasing, owned-carrier isolation, nested/variadic/keyword borrows, live edits/undo, borrowed results/errors after VM teardown with live owners, borrowed stored-callable return slots, and enum slot replacement")
 }

@@ -25,16 +25,16 @@ priv vim_reset_view := func(mut view: EditorView, text: Str) {
 }
 editor_evi_reset := func(mut editor: EditorState) {
     for index: USize in editor.all_views() {
-        ref mut node: EditorNode = editor.nodes.get_mut(index)!
+        ref mut node: EditorNode = editor.nodes[index]
         vim_reset_view(node.view, editor.buffers[node.view.buffer].text)
         for j in 0..node.history.len() {
-            ref mut view: EditorView = node.history.get_mut(j)!
+            ref mut view: EditorView = node.history[j]
             vim_reset_view(view, editor.buffers[view.buffer].text)
         }
     }
 }
 editor_evi_leave_visual := func(mut editor: EditorState) {
-    ref mut view: EditorView = editor.nodes.get_mut(editor.focused)!.view
+    ref mut view: EditorView = editor.nodes[editor.focused].view
     if view.evi_mode != EviMode.Visual { return }
     view.cursor = view.evi_point(editor.buffers[view.buffer].text); view.clear_mark()
 }
@@ -85,8 +85,8 @@ priv vim_select := func(mut view: EditorView, text: Str, point: USize, anchor: U
     else { view.mark = text_next(text, anchor); view.cursor = point.clone() }
 }
 priv vim_motion := func(mut editor: EditorState, command: Str) {
-    ref mut view: EditorView = editor.nodes.get_mut(editor.focused)!.view
-    ref mut buffer: EditorBuffer = editor.buffers.get_mut(view.buffer)!
+    ref mut view: EditorView = editor.nodes[editor.focused].view
+    ref mut buffer: EditorBuffer = editor.buffers[view.buffer]
     ref text: Str = buffer.text
     visual := view.evi_mode == EviMode.Visual; anchor := view.evi_anchor.clone()
     view.cursor = vim_normal_point(text, view.evi_point(text)); view.clear_mark()
@@ -110,7 +110,7 @@ priv vim_motion := func(mut editor: EditorState, command: Str) {
     if visual { vim_select(view, text, view.cursor, anchor) }
 }
 editor_evi_command := func(mut editor: EditorState, command: Str, mut message: Str) {
-    ref mut view: EditorView = editor.nodes.get_mut(editor.focused)!.view
+    ref mut view: EditorView = editor.nodes[editor.focused].view
     ref text: Str = editor.buffers[view.buffer].text
     if command == "evi-normal-mode" {
         if view.evi_mode == EviMode.Insert && view.cursor > text_line_start(text, view.cursor) { view.cursor = text_previous(text, view.cursor) }

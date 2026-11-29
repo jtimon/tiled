@@ -36,7 +36,7 @@ main := proc(args: ..Str) {
     editor.insert("DO NOT WRITE"); assert(editor.buffers[id].text == "" && !editor.buffers[id].dirty)
     editor.switch_buffer(0); assert(editor_visit_file(editor, path, message))
     assert(editor.nodes[editor.focused].view.buffer == id && editor.buffers.len() == 2)
-    { ref mut view: EditorView = editor.nodes.get_mut(editor.focused)!.view; view.pdf_page = 2 }
+    { ref mut view: EditorView = editor.nodes[editor.focused].view; view.pdf_page = 2 }
     saved := EditorCheckpoint.encode(editor, SessionFrame(), Vec(SessionTerminalOutput).new(), Vec(USize).new())
     assert(!saved.contains("%PDF"))
     restored := EditorCheckpoint.decode(saved)

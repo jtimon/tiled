@@ -56,7 +56,7 @@ main := proc() {
         check(same_screen(s, whole), "every chunk split")
     }
     mut bytewise := TerminalScreen.new(12, 4)
-    for b in stream { bytewise.feed(Str.from_byte(b.cast(U8))) }
+    for b: I8 in stream { bytewise.feed(Str.from_byte(b.cast(U8))) }
     check(same_screen(bytewise, whole), "one byte chunks")
     mut copied := whole.clone()
     copied.feed("X")

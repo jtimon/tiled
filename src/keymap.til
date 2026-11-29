@@ -42,7 +42,7 @@ namespace:
             }
             if code == 0 && key.starts_with("F") {
                 digits := key.substr(1, key.len() - 1)
-                for c in digits { if c < '0' || c > '9' { error = format("unknown key: ", text); return KeyStroke() } }
+                for c: I8 in digits { if c < '0' || c > '9' { error = format("unknown key: ", text); return KeyStroke() } }
                 mut n : I64 = 0
                 if digits.len() <= 2 { n = digits.to_i64() }
                 if n >= 1 && n <= 25 { code = (289 + n).to_i32() }

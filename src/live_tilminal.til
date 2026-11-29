@@ -53,7 +53,7 @@ live_tilminal_adopt := proc(own tabs: TilminalTabs) {
     assert(!live_open); move(TilminalTabs, live_tabs, own tabs)
     handles.clear(); live_open = true; live_writable = true; api.tilminal_host_attach(terminal_dispatch)
 }
-live_tilminal_state := proc() returns ref TilminalTabs { noop_proc(); assert(live_open); return live_tabs }
+live_tilminal_state := proc() returns ref mut TilminalTabs { noop_proc(); assert(live_open); return live_tabs }
 live_tilminal_write_mode := proc(writable: Bool) returns Bool { noop_proc(); old := live_writable; live_writable = writable; return old }
 live_tilminal_close := proc() {
     api.tilminal_host_detach(); live_tabs.close(); handles.clear(); live_open = false; live_writable = true; live_tabs = TilminalTabs()

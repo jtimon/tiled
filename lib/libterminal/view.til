@@ -72,7 +72,7 @@ namespace:
     }
     glyph_font := proc(mut v: TerminalView, c: I64) returns Font {
         if c >= 32 && c <= 126 { return v.font }
-        for g in v.glyphs { if g.code == c { return g.font } }
+        for g: TerminalGlyph in v.glyphs { if g.code == c { return g.font } }
         mut codes := Vec(I32).new()
         // Every atlas includes its replacement glyph. A missing character
         // is expected with a finite font; raylib must never receive an
@@ -150,7 +150,7 @@ namespace:
         }
     }
     close := proc(v: TerminalView) {
-        for g in v.glyphs { UnloadFont(g.font) }
+        for g: TerminalGlyph in v.glyphs { UnloadFont(g.font) }
         UnloadFont(v.font)
     }
 }

@@ -20,12 +20,12 @@ namespace:
 }
 vm_capture_counts := func(capture: VmCapture) returns ref mut VmDropCounts { return capture.counts }
 vm_capture_counts_forward := func(capture: VmCapture) returns ref mut VmDropCounts { return vm_capture_counts(capture) }
-attach_editor_capture := func(mut config: TiledConfig, cell: I64, counts: VmDropCounts) {
+attach_editor_capture := func(mut config: TiledConfig, cell: I64, mut counts: VmDropCounts) {
     capture := VmCapture(cell = cell, counts = counts)
     action: EditorAction = proc(mut _editor: EditorState) [own capture] { noop_proc(); ref cell: I64 = capture.cell; assert(cell == 123) }
     config.commands.command("lifetime-probe", action)
 }
-attach_terminal_capture := func(mut config: TilminalConfig, cell: I64, counts: VmDropCounts) {
+attach_terminal_capture := func(mut config: TilminalConfig, cell: I64, mut counts: VmDropCounts) {
     capture := VmCapture(cell = cell, counts = counts)
     action: TilminalAction = proc(mut _terminal: Terminal, mut _viewport: TerminalViewport) [own capture] { noop_proc(); ref cell: I64 = capture.cell; assert(cell == 123) }
     config.commands.command("lifetime-probe", action)

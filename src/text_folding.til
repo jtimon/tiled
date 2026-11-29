@@ -32,7 +32,7 @@ namespace:
         }
         mut next := ranges.clone()
         for i in 0..next.len() {
-            ref mut range: TextFold = next.unsafe_get_mut(i)
+            ref mut range: TextFold = next.unsafe_get(i)
             for old: TextFold in folds.ranges { if old.key == range.key { range.closed = old.closed; break } }
         }
         folds.ranges = next; folds.revision++
@@ -75,7 +75,7 @@ namespace:
         return range.body - 1
     }
     set := func(mut folds: TextFolds, index: USize, closed: Bool) {
-        ref mut range: TextFold = folds.ranges.get_mut(index)!
+        ref mut range: TextFold = folds.ranges[index]
         if range.closed != closed { range.closed = closed; folds.revision++ }
     }
     any_closed := func(folds: TextFolds) returns Bool {

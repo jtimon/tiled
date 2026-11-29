@@ -85,7 +85,7 @@ live_editor_adopt := proc(own editor: EditorState) {
     api.tiled_host_attach(live_dispatch)
 }
 live_editor_begin := proc(filename: Str, text: Str) { live_editor_adopt(own EditorState.new(filename, text)) }
-live_editor_state := proc() returns ref EditorState { noop_proc(); assert(live_open); return live_state }
+live_editor_state := proc() returns ref mut EditorState { noop_proc(); assert(live_open); return live_state }
 live_editor_write_mode := proc(enabled: Bool) returns Bool {
     noop_proc(); previous := live_writable; live_writable = enabled; return previous
 }

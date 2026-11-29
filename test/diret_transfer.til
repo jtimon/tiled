@@ -7,7 +7,7 @@ get_cwd_str := ext_proc() returns Str {}
 
 current := func(editor: EditorState) returns USize { return editor.nodes[editor.focused].view.buffer }
 select_entry := func(mut editor: EditorState, name: Str) {
-    ref mut view: EditorView = editor.nodes.get_mut(editor.focused)!.view
+    ref mut view: EditorView = editor.nodes[editor.focused].view
     for entry: DiretEntry in editor.buffers[view.buffer].diret.entries {
         if entry.name == name { view.cursor = entry.start.clone(); return }
     }

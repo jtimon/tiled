@@ -243,6 +243,12 @@ pass interpretation and U32/U64 ASAN; writable accessors, VM capture teardown,
 callback/reload/rollback models and both relocated GUI hosts pass. See
 [[file:til-accessors.org][the installed SDK retest]].
 
+Installed =e505cd681= and its matching SDK build both hosts after migration
+to receiver-aware collection getters, separate reference-slot and referent
+permissions, and typed iteration. The callback, rollback, and relocated GUI
+checks pass. The outer-interpreted attach probe exits with the expected native
+FFI argument diagnostic. See [[file:til-accessors.org][the exact checkpoint and diagnostic]].
+
 The earlier =3bcf0e933= upgrade exposed a compiler cleanup bug for an ignored managed return value followed
 by an early return. The launchers now leave argument parsing to the actual
 application entry point instead of redundantly discarding =SessionArgs.parse='s

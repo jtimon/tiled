@@ -13,7 +13,7 @@ priv pdf_page_count := func(info: Str) returns I64 {
         if !line.starts_with("Pages:") { continue }
         digits := line.strip_prefix("Pages:").trim()
         if digits.len() == 0 || digits.len() > 7 { return 0 }
-        for c in digits { if c < '0' || c > '9' { return 0 } }
+        for c: I8 in digits { if c < '0' || c > '9' { return 0 } }
         n := digits.to_i64(); if n <= PDF_MAX_PAGES { return n }
     }
     return 0

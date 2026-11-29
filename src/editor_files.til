@@ -22,7 +22,7 @@ editor_visit_file := proc(mut editor: EditorState, path: Str, mut message: Str) 
     mut error: I32 = 0; stamp := editor_revert_stamp(resolved, error)
     if error == 0 && (pdf_filename(path) || pdf_filename(resolved)) {
         id := editor.add_buffer(resolved, "")
-        { ref mut buffer: EditorBuffer = editor.buffers.get_mut(id)!; buffer.pdf = true }
+        { ref mut buffer: EditorBuffer = editor.buffers[id]; buffer.pdf = true }
         editor.switch_buffer(id); message = format("Opened PDF ", git_path_display(path)); return true
     }
     mut text := ""; if error == 0 { text = editor_revert_read(resolved, stamp, error) }

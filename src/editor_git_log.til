@@ -54,7 +54,7 @@ editor_git_publish := func(mut editor: EditorState, id: USize, own data: GitLogD
     for index: USize in editor.all_views() {
         ref mut node: EditorNode = editor.nodes[index]
         for j in 0..node.history.len() + 1 {
-            ref mut view: EditorView = node.view
+            mut ref mut view: EditorView = node.view
             if j < node.history.len() { view = node.history[j] }
             if view.buffer != id { continue }
             mut heading_key := ""; heading := buffer.folds.heading_at(view.cursor)
